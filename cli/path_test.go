@@ -102,7 +102,7 @@ func TestNothingIsPressedWithoutAYes(t *testing.T) {
 
 func TestAnAnswerCanBeChangedBeforeThePress(t *testing.T) {
 	for meant, sent := range map[string]string{
-		"me": "me", "Only Me": "me", "m": "me", "Everyone": "everyone", "nobody": "nobody",
+		"me": "me", "Only Me": "me", "m": "m", "Everyone": "everyone", "nobody": "nobody",
 	} {
 		for _, lines := range []typed{{"audience=", meant}, {"audience=" + meant}} {
 			fake := atriumWith(t, map[string][]reply{prepareProject: {ok(garden)}})
@@ -124,13 +124,25 @@ func TestAnAnswerThatIsKeptStaysASuggestion(t *testing.T) {
 	isSent(t, fake, pressProject, `{"answers":{"name":"garden"},"seen":"what \u003cyou\u003e saw"}`)
 }
 
-func TestTwoChoicesWithTheSameBeginningAreNotGuessed(t *testing.T) {
-	asked := question{Choices: []choice{{Value: "blog"}, {Value: "blue"}, {Value: "bl"}}}
-	for typed, meant := range map[string]string{"b": "b", "blo": "blog", "bl": "bl"} {
+func TestABeginningIsNotTakenForAnotherChoice(t *testing.T) {
+	asked := question{Choices: []choice{{Value: "garden-site"}, {Value: "a", Text: "Same"}, {Value: "b", Text: "Same"}}}
+	for typed, meant := range map[string]string{"garden": "garden", "Garden-Site": "garden-site", "same": "same"} {
 		if found := asked.choiceFor(typed); found != meant {
 			t.Errorf("%s: got %q, want %q", typed, found, meant)
 		}
 	}
+}
+
+func TestAnAnswerThatNobodyAskedForCanBeLeftOutAtAQuestion(t *testing.T) {
+	fake := atriumWith(t, map[string][]reply{prepareProject: {ok(noName)}})
+	_, _ = atATerminal(fake.url, typed{"foo="}, "paths", "project", "foo=1")
+	isSent(t, fake, prepareProject, `{"answers":{"foo":"1"}}`, `{"answers":{}}`)
+}
+
+func TestWhatThePersonAnsweredIsNotSaidToBeChosenForThem(t *testing.T) {
+	given := strings.Replace(noName, `"value":"people","given":false`, `"value":"people","given":true`, 1)
+	out, _ := inAScript(atriumWith(t, map[string][]reply{prepareProject: {ok(given)}}).url, "paths", "project", "audience=people")
+	saysNot(t, out, "Already chosen for you")
 }
 
 func TestAWordThatIsNotUnderstoodSaysHowToChangeAnAnswer(t *testing.T) {
@@ -358,6 +370,8 @@ func TestAPressWithoutAnAnswerMayBeSaved(t *testing.T) {
 	for name, answer := range map[string]reply{
 		"unsure":     ok(`{"outcome":"unsure","obstacle":{"title":"Git does not answer","text":"It may be saved already.","silent":true}}`),
 		"silent":     {http.StatusServiceUnavailable, `{"obstacle":{"title":"GitHub does not answer","text":"Nothing changed.","silent":true}}`},
+		"new code":   {http.StatusCreated, `{}`},
+		"too late":   {http.StatusRequestTimeout, `{"error":"Too late"}`},
 		"fault":      {http.StatusInternalServerError, `{"error":"Atrium has a fault"}`},
 		"unreadable": ok(`{"outcome":`),
 		"unknown":    ok(`{"outcome":"new"}`),

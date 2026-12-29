@@ -161,7 +161,7 @@ func (w *walk) chosen(found *preparation) {
 	var rows [][]string
 	for _, asked := range found.Questions {
 		value := asked.Value.String()
-		if asked.Fault == "" && w.told[asked.Key] != value {
+		if asked.Fault == "" && !asked.Given && w.told[asked.Key] != value {
 			w.told[asked.Key] = value
 			rows = append(rows, asked.row())
 		}
@@ -278,9 +278,12 @@ func (w *walk) answer(found *preparation, asked question) (*preparation, error) 
 			return nil, w.goOn(err)
 		}
 		if typed != "" {
-			if key, _, isChange := strings.Cut(typed, "="); isChange && found.question(key) != nil {
-				now, _, err := w.changeAnswer(found, typed)
-				return now, err
+			if key, _, isChange := strings.Cut(typed, "="); isChange && (found.question(key) != nil || w.hasGiven(key)) {
+				now, isUnderstood, err := w.changeAnswer(found, typed)
+				if isUnderstood {
+					return now, err
+				}
+				continue
 			}
 			w.Answers[asked.Key] = asked.meant(typed)
 			return w.prepareAgain()
@@ -292,6 +295,11 @@ func (w *walk) answer(found *preparation, asked question) (*preparation, error) 
 	}
 }
 
+func (w *walk) hasGiven(key string) bool {
+	_, isGiven := w.Answers[key]
+	return isGiven
+}
+
 func (w *walk) changeAnswer(found *preparation, typed string) (now *preparation, isUnderstood bool, err error) {
 	key, value, isChange := strings.Cut(typed, "=")
 	if !isChange {
@@ -299,14 +307,13 @@ func (w *walk) changeAnswer(found *preparation, typed string) (now *preparation,
 		return nil, false, nil
 	}
 	asked := found.question(key)
-	_, isGiven := w.Answers[key]
 	switch {
 	case asked != nil && value == "":
 		now, err = w.answer(found, *asked)
 		return now, true, err
 	case asked != nil:
 		w.Answers[key] = asked.meant(value)
-	case isGiven && value == "":
+	case w.hasGiven(key) && value == "":
 		delete(w.Answers, key)
 	default:
 		w.line("Nothing here is called %s", key)
@@ -333,7 +340,6 @@ func (q question) choiceFor(typed string) string {
 		func(one choice) bool {
 			return strings.EqualFold(one.Text, typed) || strings.EqualFold(one.Value, typed)
 		},
-		func(one choice) bool { return strings.HasPrefix(one.Value, typed) },
 	}
 	for _, isMeant := range matches {
 		var found []string

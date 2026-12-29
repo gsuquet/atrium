@@ -286,7 +286,7 @@ func (a api) read(response *http.Response, found any) error {
 		return refusal.Obstacle
 	case code == http.StatusNotFound:
 		return notThere{clean(refusal.Error)}
-	case code >= 500:
+	case code < 400, code == http.StatusRequestTimeout, code >= 500:
 		return fmt.Errorf("%w (%s)", errNoAnswer, response.Status)
 	default:
 		return fmt.Errorf("Atrium refuses this: %s (%s)", clean(refusal.Error), response.Status)
