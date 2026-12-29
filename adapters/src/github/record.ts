@@ -44,8 +44,10 @@ export function titleOf({ project, summary }: Pressed): string {
 
 export const recordOf = (pressed: Pressed) => mark + JSON.stringify(pressed);
 
+export const lineIn = (message: string) => message.split("\n").find((one) => one.startsWith(mark));
+
 export function pressedIn(message: string): Pressed | undefined {
-  const line = message.split("\n").find((one) => one.startsWith(mark));
+  const line = lineIn(message);
   if (!line || line.length > longestRecord) return undefined;
   try {
     const found: unknown = JSON.parse(line.slice(mark.length));

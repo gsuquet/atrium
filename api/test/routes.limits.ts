@@ -13,6 +13,7 @@ import {
   exampleGitHub,
   file,
   files,
+  people,
   repository,
   send,
 } from "./example-atrium.test-support.ts";
@@ -84,7 +85,7 @@ function sendBy(wayIn: WayIn, address: string, body?: object) {
 
 async function busyGitHub(wayIn: WayIn) {
   const isAlone = wayIn === "its own key";
-  const github = exampleGitHub({ files, app, checks: isAlone ? ["files"] : [] });
+  const github = exampleGitHub({ files, people, app, checks: isAlone ? ["files"] : [] });
   const author = isAlone ? "atrium[bot]" : "sam";
   github.wait(Date.now() - github.time());
   const atrium = waysIn[wayIn](github.fetch);

@@ -70,6 +70,10 @@ export function createAtrium() {
       .filter((time) => time !== undefined && time !== "")
       .sort()[0];
 
+  createEffect(() => me().name, {
+    effect: (name) => kept.belongsTo(name),
+    error: () => undefined,
+  });
   createEffect(kept.muted, () => void noticesAgain(), { defer: true });
 
   const again = () =>

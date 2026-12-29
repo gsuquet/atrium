@@ -1,5 +1,5 @@
 import type { Change, ChangeState } from "@atrium/core";
-import { pressedIn } from "./record.ts";
+import { lineIn, pressedIn } from "./record.ts";
 
 interface Check {
   name?: string;
@@ -82,8 +82,12 @@ function whyClosed(title: string): "moved" | "stuck" | "closed" {
 
 export function withItsCommit(found: Pull, last: Landed[]): Pull {
   if (found.state !== "OPEN") return found;
-  const commit = last.find(({ message }) =>
-    message.split("\n", 1)[0]?.endsWith(` (#${found.number})`),
+  const record = lineIn(found.commits.nodes[0]?.commit.message ?? "");
+  const commit = last.find(
+    ({ message }) =>
+      record !== undefined &&
+      lineIn(message) === record &&
+      message.split("\n", 1)[0]?.endsWith(` (#${found.number})`),
   );
   return commit
     ? { ...found, state: "MERGED", mergedAt: commit.committedDate, mergeCommit: commit }

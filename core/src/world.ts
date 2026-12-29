@@ -11,7 +11,7 @@ import type {
   Resource,
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
-import { groupPath, personPath, projectPath } from "./files.ts";
+import { holderPath, projectPath } from "./files.ts";
 import type { Run } from "./follow.ts";
 import { asGroup, called, groupIn } from "./owners.ts";
 import { costAt } from "./places.ts";
@@ -50,11 +50,6 @@ export interface World {
   uncounted(owner: string): string | undefined;
   unowned: boolean;
 }
-
-const pathOf = (owner: string) => {
-  const group = groupIn(owner);
-  return group === undefined ? personPath(owner) : groupPath(group);
-};
 
 export function worldOf({
   who,
@@ -100,14 +95,15 @@ export function worldOf({
     const holder = group === undefined ? people.get(owner) : groups.get(group);
     return holder ? holder.limits : platform.limits;
   };
-  const unreadLimits = (owner: string) => faults.find(({ path }) => path === pathOf(owner))?.path;
+  const unreadLimits = (owner: string) =>
+    faults.find(({ path }) => path === holderPath(owner))?.path;
   const ownerOf = (name: string) =>
     projects.get(name)?.owner ?? faults.find((one) => one.path === projectPath(name))?.owner;
   const unreadable = (owner: string) => faults.filter((fault) => fault.owner === owner);
   const uncounted = (owner: string) => {
     const mistake = faults.find(
       ({ path, project: name }) =>
-        path === pathOf(owner) || (name !== undefined && (ownerOf(name) ?? owner) === owner),
+        path === holderPath(owner) || (name !== undefined && (ownerOf(name) ?? owner) === owner),
     );
     if (!mistake) return undefined;
     const { project: name, path } = mistake;

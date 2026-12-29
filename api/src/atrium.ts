@@ -13,6 +13,8 @@ const noAnswer: Obstacle = {
   silent: true,
 };
 
+const longestPath = 200;
+
 const notSetUp = (missing: readonly string[]): Obstacle => ({
   title: "Atrium is not set up yet",
   text: `The people who run the platform still have to give it ${missing.join(", ")}.`,
@@ -38,7 +40,8 @@ export function createAtrium(
     const app = createApp(open((one) => void told.push(one)));
     app.onError((error, c) => {
       const isGitHub = told.at(-1)?.fault !== undefined;
-      if (!isGitHub) log(JSON.stringify({ path: c.req.path, fault: String(error) }));
+      if (!isGitHub)
+        log(JSON.stringify({ path: c.req.path.slice(0, longestPath), fault: String(error) }));
       const noStore = { "Cache-Control": "no-store" };
       return isGitHub
         ? c.json({ obstacle: noAnswer }, 503, noStore)
@@ -48,8 +51,8 @@ export function createAtrium(
     const answer = new Response(found.body, found);
     if (version) answer.headers.set("Atrium-Version", version);
     if (told.length === 0) return answer;
-    const { pathname } = new URL(request.url);
-    log(JSON.stringify({ method: request.method, path: pathname, status: answer.status, told }));
+    const path = new URL(request.url).pathname.slice(0, longestPath);
+    log(JSON.stringify({ method: request.method, path, status: answer.status, told }));
     answer.headers.set(
       "Server-Timing",
       told.map(({ doing, milliseconds }) => `${nameOf(doing)};dur=${milliseconds}`).join(", "),

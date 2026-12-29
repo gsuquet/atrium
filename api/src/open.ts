@@ -1,5 +1,12 @@
 import { createAccess, type KeptCertificates, tool } from "@atrium/adapters/cloudflare-access";
-import { type App, createGitHub, type KeptKeys, keyOf, type Told } from "@atrium/adapters/github";
+import {
+  type App,
+  createGitHub,
+  isKey,
+  type KeptKeys,
+  keyOf,
+  type Told,
+} from "@atrium/adapters/github";
 import { createPasskeys, type KeptPasskeys } from "@atrium/adapters/passkeys";
 import type { openPretend } from "@atrium/adapters/pretend";
 import type { Adapters, Delivery, SignIn } from "@atrium/core";
@@ -30,8 +37,10 @@ const notYet: Delivery = {
   progress: async () => new Map(),
 };
 
-const keyIn = (request: Request) =>
-  /^bearer +(\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
+function keyIn(request: Request): string | undefined {
+  const key = /^bearer +(\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
+  return key && isKey(key) ? key : undefined;
+}
 
 const noSignIn = (error: unknown): SignIn => ({
   tool,

@@ -178,6 +178,19 @@ it("does not take a component for retired when its mark holds nothing", () => {
   expect(claims.find(({ component }) => component === "orders")?.runs).toBe(true);
 });
 
+it.each(["Shop.example.com", "shop", "shop.example.com@a.example"])(
+  "does not take %s for the address of an endpoint",
+  (name) => {
+    const file = `${shop}/endpoints/${name}.yaml`;
+    const { faults } = read(documents({ [file]: { to: "storefront", openTo: "internet" } }));
+    expect(faults).toContainEqual({
+      path: file,
+      project: "shop",
+      text: `${name} is not an address`,
+    });
+  },
+);
+
 it("keeps what it does not know, around the fields too", () => {
   const file = `${shop}/endpoints/shop.example.com.yaml`;
   const metadata = { name: "shop.example.com", labels: { season: "winter" } };

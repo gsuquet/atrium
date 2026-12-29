@@ -126,7 +126,7 @@ through Atrium once, to the secret store, and are never written to a commit or a
 
 | File in Git | What it holds |
 |---|---|
-| `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the limits, how long retired data is kept |
+| `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
 | `groups/<group>.yaml` | The limits of what the group owns together, and whether its people run the platform |
 | `people/<person>.yaml` | An exception: limits of their own, or that they run the platform |
 | `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs |
@@ -157,8 +157,9 @@ too; any other field that Atrium does not know is kept. It also stops what would
 costs cannot be counted. When a project file does not even say who owns it, that holds for everyone with a limit.
 
 The name of a component or a resource is used once in the whole platform, and stays taken while it is retired. An
-address that was closed can lead to another component of the same project. When a name is written twice by hand, the
-project that comes second in the alphabet stops.
+address that was closed can lead to another component of the same project. Only that project can open an address under
+one of its own, and nobody can open one that `platform.yaml` lists under `reserved`, such as the address of Atrium
+itself. When a name is written twice by hand, the project that comes second in the alphabet stops.
 
 A repository serves the projects of one owner. When a file written by hand uses it in the project of somebody else too,
 Atrium leaves its versions to Git.
@@ -177,6 +178,8 @@ leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-ou
   limit.
 * Who runs the platform has no limit when their own file says so. When the file of a group says so, the projects of the
   group have no limit, and its people have the usual one for projects of their own.
+* A name is written as the sign-in tool writes it. When only upper and lower case differ from the name of the file with
+  the limits, that is a mistake, and Atrium names the file.
 * When the sign-in tool does not answer, nobody comes in, because Atrium cannot know who left.
 
 Atrium does only what the person in front of it may do. It checks their rights, asks them to confirm, and writes and
