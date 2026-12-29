@@ -187,6 +187,19 @@ describe("A Worker that Cloudflare builds", () => {
     expect(found).toMatchObject({ state: "failed", stillRuns: false });
   });
 
+  it("failed when one component did and another says nothing", async () => {
+    const found = await progressOf(
+      (one) => {
+        one.add("admin");
+        one.deploy("shop", one.upload("shop"));
+        one.build("shop", "c1", "fail");
+        one.build("admin", "c1", "skipped");
+      },
+      ["live:shop", "live:admin"],
+    );
+    expect(found).toMatchObject({ state: "failed", stillRuns: true });
+  });
+
   it("allows for clocks that differ by less than a minute", async () => {
     const { cloudflare, delivery } = start();
     cloudflare.add("shop");

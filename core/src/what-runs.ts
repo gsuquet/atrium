@@ -46,7 +46,7 @@ function idOnLive(events: readonly Run[], held: string): string | undefined {
     } else if (comesBack) {
       return undefined;
     } else if (works) {
-      return version;
+      return run.moves?.from === version ? run.moves?.to : version;
     } else if (run.path === "component" || isLost(run)) {
       return undefined;
     } else if (run.path === "bring") {

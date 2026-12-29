@@ -39,7 +39,8 @@ Do both steps before you give Atrium access.
    give it when Atrium goes back a version.
 
 What is on the main branch has to go live by itself, for example with a build of Cloudflare. Atrium only moves the
-branch.
+branch. To see there whether the version is live, give the Worker the name of the component, and let Workers Builds
+build the main branch. If another tool deploys it, add the commit: `wrangler deploy --tag "$GITHUB_SHA"`.
 
 ## Give Atrium access
 

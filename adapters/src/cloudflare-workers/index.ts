@@ -51,14 +51,13 @@ const isSince = (time: string, at: string) => Date.parse(time) >= Date.parse(at)
 
 function together(parts: readonly (Progress | undefined)[]): Progress | undefined {
   const known = parts.filter((part) => part !== undefined);
-  const [first] = known;
-  if (!first || known.length < parts.length) return undefined;
   const failures = known.filter((part) => part.state === "failed");
   if (failures[0]) {
     const stillRuns =
       failures.every((part) => part.stillRuns) && known.every(({ state }) => state !== "works");
     return { ...failures[0], stillRuns };
   }
+  if (known.length === 0 || known.length < parts.length) return undefined;
   const moving = ["building", "starting"].flatMap((state) =>
     known.filter((part) => part.state === state),
   );

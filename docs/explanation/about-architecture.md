@@ -59,8 +59,8 @@ service behind Access gives one.
 The first `delivery` adapter only reads. For a change of the files, it follows the job called `cloudflare` in the
 repository of the projects, and for a new component also its first deployment. For a version, it follows the build of
 its commit on `main` in Workers Builds, or else the version of the Worker that has the commit as its tag, which
-`wrangler deploy --tag` writes. The Worker has the name of the component. When none of them says anything, Atrium says
-that it has no report, never that it works.
+`wrangler deploy --tag` writes. The Worker has the name of the component. When nothing says anything about one
+of the components of a change, and none failed, Atrium says that it has no report, never that it works.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
