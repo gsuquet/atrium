@@ -1,7 +1,8 @@
 import { createEffect, createSignal } from "solid-js";
 
-const isTexts = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
+const isText = (value: unknown): value is string => typeof value === "string";
+
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
 
 function find<T>(key: string, isRight: (value: unknown) => value is T, initial: T): T {
   try {
@@ -34,6 +35,12 @@ export function createKept() {
       chosen === "As the device" ? "" : chosen.toLowerCase();
   });
   return {
+    belongsTo(person: string) {
+      if (find("atrium-person", isText, "") === person) return;
+      this.setMuted([]);
+      this.setSeen([]);
+      keep("atrium-person", person);
+    },
     look,
     muted,
     seen,

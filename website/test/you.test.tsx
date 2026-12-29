@@ -44,6 +44,7 @@ it("mutes a project, and brings its results back", async () => {
 
 it("keeps a muted project that is no longer there, so that it can come back", async () => {
   localStorage.setItem("atrium-muted", '["gone"]');
+  localStorage.setItem("atrium-person", '"lea"');
   const root = atrium().visit("/you");
   await see(root, "Without gone");
   find(root, "input[value=gone]").click();

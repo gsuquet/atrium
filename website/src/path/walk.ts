@@ -2,7 +2,7 @@ import type { Answers, Preparation } from "@atrium/core";
 import { createEffect, createMemo, createSignal, flush, onCleanup } from "solid-js";
 import { api } from "../api.ts";
 import { useAtrium } from "../atrium.ts";
-import { address, answersIn, go, hrefs } from "../router.ts";
+import { address, answersIn, go, hrefs, isFromHere } from "../router.ts";
 import { checkMark } from "./check.ts";
 import { createPress, messageOf, type News } from "./press.ts";
 
@@ -31,7 +31,7 @@ export function createWalk(pathAt: () => string) {
   const path = createMemo(pathAt);
   const search = createMemo(() => address().search);
   const answers = createMemo(() => answersIn(search()));
-  const mark = createMemo(() => (address() ? location.hash : ""));
+  const mark = createMemo(() => (address() && isFromHere() ? location.hash : ""));
   const isChecking = () =>
     mark() === checkMark && !problem() && shownIn(preparation()) !== undefined;
 
@@ -45,7 +45,7 @@ export function createWalk(pathAt: () => string) {
   function show(found: Preparation) {
     setProblem(undefined);
     setPreparation(found);
-    if (location.hash === checkMark && !shownIn(found)) {
+    if (mark() === checkMark && !shownIn(found)) {
       setAsked(true);
       goTo(answersIn(location.search), { replace: true, stay: true });
     }
@@ -62,7 +62,7 @@ export function createWalk(pathAt: () => string) {
       if (number !== reading) return latest;
       const useful = changed().size > 0 ? withoutUseless(found, given) : undefined;
       if (useful) {
-        goTo(useful, { mark: location.hash, replace: true, stay: true });
+        goTo(useful, { mark: mark(), replace: true, stay: true });
         return latest;
       }
       show(found);

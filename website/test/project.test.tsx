@@ -312,6 +312,7 @@ it("shows a stop that a muted project hides from the bell", async () => {
   const started = atrium({ checks: "wait" });
   started.finishChecks(await started.walk("resource", newCache), "test");
   localStorage.setItem("atrium-muted", '["shop"]');
+  localStorage.setItem("atrium-person", '"lea"');
   const root = started.visit("/projects/shop");
   await see(root, "Change stopped", "Not done: Add shop-cache to shop");
   expect(pressable(root, "Try again").getAttribute("href")).toContain("/paths/resource?");
