@@ -27,7 +27,7 @@ export interface Setting {
   lately(asked: {
     isFirst: boolean;
     waiting: readonly string[];
-    settled: readonly { id: string; isMerged: boolean }[];
+    settled(ids: readonly string[]): Promise<readonly { id: string; isMerged: boolean }[]>;
     repositories?: readonly string[];
   }): Promise<Lately>;
   readVersions?(
@@ -44,7 +44,7 @@ const minute = 60 * second;
 const shortest = 10 * second;
 const longest = 10 * minute;
 const longestMoving = 15 * minute;
-const longestUnread = 24 * 60 * minute;
+const longestUnread = 30 * 24 * 60 * minute;
 const notWorkingAfter = 15 * minute;
 const presses = { hour: 60, minute: 10 };
 const waits = [500, 1000, 2000];
@@ -67,6 +67,11 @@ function newIn(found: readonly FoundChange[], known: readonly FoundChange[]): Fo
     return isSame ? [] : [{ change: kept, isOpen, repository }];
   });
 }
+
+const isIn =
+  (wanted: string) =>
+  ({ repository }: FoundChange) =>
+    repository?.toLowerCase() === wanted;
 
 type Only = "all" | "moving" | "files";
 
@@ -102,6 +107,16 @@ export function createIndexed({
     return found;
   }
 
+  const settledIn = (known: readonly FoundChange[]) => async (ids: readonly string[]) => {
+    const listed = new Map(known.map((one) => [one.change.id, one]));
+    const others = ids.filter((id) => !listed.has(id));
+    const found = ids.flatMap((id) => {
+      const one = listed.get(id);
+      return one && !one.isOpen ? [{ id, isMerged: one.change.state === "merged" }] : [];
+    });
+    return others.length > 0 ? [...found, ...(await kept.settled(others))] : found;
+  };
+
   async function refresh({ readsFiles = false, only = "all" as Only } = {}): Promise<Lately> {
     const askedAt = now();
     const before = await kept.before();
@@ -114,18 +129,17 @@ export function createIndexed({
     const found = await lately({
       isFirst,
       waiting: waiting.map(({ change }) => change.id),
-      settled: known.flatMap(({ change, isOpen }) =>
-        isOpen ? [] : [{ id: change.id, isMerged: change.state === "merged" }],
-      ),
+      settled: settledIn(known),
       ...(isWhole ? { repositories } : {}),
     });
     const last = first?.revision ?? revision;
     const files = !readsFiles && found.revision === last ? first : await readFiles();
     const changes = newIn(found.changes, known);
     const isAll = isWhole && (only !== "moving" || isFirst || waiting.length === 0);
-    const moving = [...waiting, ...changes].flatMap(({ repository }) => repository ?? []);
-    const some = isWhole ? [...new Set(moving)] : [];
-    const asked = isAll ? (files ?? before).repositories : some;
+    const moving = [...waiting, ...changes].map(({ repository }) => repository?.toLowerCase());
+    const isWithMoving = (repository: string) => moving.includes(repository.toLowerCase());
+    const named = isWhole ? (files ?? before).repositories : [];
+    const asked = isAll ? named : named.filter(isWithMoving);
     const versions =
       asked.length > 0 ? await versionsOf(asked).catch(() => new Map<string, never>()) : undefined;
     const isYoung = (longest: number, { pressed: { at } }: Change) =>
@@ -142,7 +156,9 @@ export function createIndexed({
     const isMoving =
       unlisted.some((change) => isYoung(longestMoving, change)) ||
       found.changes.some((one) => isUnsettled(one) && isYoung(longestMoving, one.change)) ||
-      changes.some(({ repository }) => repository && isWhole && !versions?.has(repository));
+      asked.some(
+        (repository) => !versions?.has(repository) && changes.some(isIn(repository.toLowerCase())),
+      );
     const gone = new Set([...found.gone, ...unlisted.filter(isLost).map(({ id }) => id)]);
     await kept.keep({
       askedAt,

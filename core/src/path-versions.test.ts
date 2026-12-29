@@ -7,6 +7,7 @@ import {
   storefront,
   versions,
 } from "./example-paths.test-support.ts";
+import { notReady } from "./path-versions.ts";
 
 const belongsTo = { projects: ["shop"], file: "names.yaml" };
 const file = `${shop}/components/storefront.yaml`;
@@ -273,5 +274,14 @@ describe("Go back a version", () => {
     expect(prepareAs("lea", "back", { what: "orders" }).fault("what")).toBe(
       "orders has no older version to go back to.",
     );
+  });
+});
+
+describe("a preview", () => {
+  const good = { id: "c4", name: "photos", note: "", checks: "passed", fits: true } as const;
+
+  it("is not ready while its repository asks for more than checks", () => {
+    expect(notReady(good)).toBeUndefined();
+    expect(notReady({ ...good, asksMore: true })).toMatch("asks for more than checks");
   });
 });

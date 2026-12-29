@@ -471,6 +471,17 @@ describe("Put it live, when it is hard", () => {
   });
 });
 
+describe("A preview that waits for more than checks", () => {
+  it("is not ready, and does not go live", async () => {
+    const { place, move, versions } = start();
+    const pull = place.pulls[2];
+    if (pull) pull.asksMore = true;
+    const [photos] = (await versions())?.previews ?? [];
+    expect(photos).toMatchObject({ checks: "passed", fits: true, asksMore: true });
+    expect(await move("live", photos?.id)).toBe("moved");
+  });
+});
+
 describe("Go back a version", () => {
   it("is refused by a missing right, and not by a limit that passes", async () => {
     const answers: [HeadersInit, string | undefined][] = [
@@ -590,6 +601,13 @@ describe("A repository that is hard to read", () => {
     expect(told).toContain("Sorry");
   });
 
+  it("is not read when the answer is far too long", async () => {
+    const fetch = async () => Response.json({ data: { r0: "x".repeat(2_000_000) } });
+    await expect(connectToMany({ token: "one", fetch })("versions", "", {})).rejects.toThrow(
+      "too much",
+    );
+  });
+
   it("does not lose its versions when GitHub stumbles over it, nor those of the others", async () => {
     const { place, readVersions, code, versions } = start();
     const [photos] = (await versions())?.previews ?? [];
@@ -660,6 +678,16 @@ describe("What moved in a repository", () => {
     }
   });
 
+  it("does not follow its pull request into another branch", async () => {
+    const { place, code, move, versions } = start();
+    const [hello] = (await versions())?.older ?? [];
+    await move("back", hello?.id);
+    const pull = place.pulls.at(-1);
+    if (pull) pull.into = "old";
+    expect(await code.change("sam.site.4")).toBeUndefined();
+    expect(await code.changes(asked)).toEqual([]);
+  });
+
   it("does not take a person with the name of the App for the App", async () => {
     const { place, code } = start();
     place.branch("forged");
@@ -685,7 +713,12 @@ describe("What moved in a repository", () => {
 });
 
 describe("The last changes, for the index", () => {
-  const first = { isFirst: true, waiting: [], settled: [], repositories: [site, other] };
+  const first = {
+    isFirst: true,
+    waiting: [],
+    settled: async () => [],
+    repositories: [site, other],
+  };
   const late = 5 * 60_000;
 
   it("are also those of the repositories of components", async () => {

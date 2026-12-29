@@ -16,7 +16,7 @@ import {
   withItsCommit,
 } from "./pulls.ts";
 import { recordOf } from "./record.ts";
-import { inParts, type Last, type Settled, settledIn, tidy } from "./tidy.ts";
+import { inParts, type Last, type Settled, tidy, unsettledIn } from "./tidy.ts";
 
 interface Page {
   nodes: Pull[];
@@ -161,8 +161,7 @@ export function createCode({
   }
 
   async function lastNumbers(most: number, settled: Settled): Promise<number[]> {
-    const isSettled = settledIn(settled);
-    const numbers: number[] = [];
+    const listed: Pick<Pull, "number" | "state">[] = [];
     let after: string | null = null;
     for (let read = 0; read < most; read += 1) {
       const variables: { after: string | null } = { after };
@@ -173,18 +172,13 @@ export function createCode({
       });
       const { nodes, pageInfo } = found.pullRequests;
       for (const one of nodes) {
-        if (
-          isOurs(one) &&
-          isOfAtrium(one) &&
-          !isSettled(String(one.number), one.state) &&
-          !isCameLate(one)
-        )
-          numbers.push(one.number);
+        if (isOurs(one) && isOfAtrium(one) && !isCameLate(one)) listed.push(one);
       }
       if (!pageInfo.hasNextPage) break;
       after = pageInfo.endCursor;
     }
-    return numbers;
+    const found = listed.map(({ number, state }) => ({ id: String(number), state }));
+    return (await unsettledIn(found, settled)).map(Number);
   }
 
   async function lookAtAll(numbers: readonly number[]): Promise<Last[]> {
@@ -267,7 +261,7 @@ export function createCode({
         pressed.by === by || projects.includes(pressed.project);
       const [own, moved] = await Promise.all([
         described(isAsked, last),
-        components?.last({ repositories, waiting: [], settled: [] }),
+        components?.last({ repositories, waiting: [], settled: async () => [] }),
       ]);
       return [
         ...own,

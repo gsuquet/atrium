@@ -13,14 +13,21 @@ export const inParts = <One>(all: readonly One[], size: number): One[][] =>
     all.slice(part * size, (part + 1) * size),
   );
 
-export type Settled = readonly { id: string; isMerged: boolean }[];
+export type Settled = (
+  ids: readonly string[],
+) => Promise<readonly { id: string; isMerged: boolean }[]>;
 
-export function settledIn(settled: Settled) {
-  const wasMerged = new Map(settled.map(({ id, isMerged }) => [id, isMerged]));
-  return (id: string, state: Pull["state"]) => {
+export async function unsettledIn(
+  found: readonly { id: string; state: Pull["state"] }[],
+  settled: Settled,
+): Promise<string[]> {
+  if (found.length === 0) return [];
+  const before = await settled(found.map(({ id }) => id));
+  const wasMerged = new Map(before.map(({ id, isMerged }) => [id, isMerged]));
+  return found.flatMap(({ id, state }) => {
     const isMerged = wasMerged.get(id);
-    return isMerged || (isMerged === false && state === "CLOSED");
-  };
+    return isMerged || (isMerged === false && state === "CLOSED") ? [] : [id];
+  });
 }
 
 const longestSave = 120_000;

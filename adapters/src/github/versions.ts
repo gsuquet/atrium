@@ -150,6 +150,7 @@ function previewOf(found: Waiting, main: Place): Preview {
     ...textsOf({ id: headRefOid, name: headRefName, note: title }),
     checks: checks === "passed" && isWaiting ? "running" : checks,
     fits,
+    ...(checks === "passed" && found.mergeStateStatus === "BLOCKED" ? { asksMore: true } : {}),
     ...(working.includes(state) ? { works: true } : {}),
     ...(broken.includes(state) ? { works: false } : {}),
     ...(isShown(deployed?.environmentUrl) ? { address: deployed.environmentUrl } : {}),

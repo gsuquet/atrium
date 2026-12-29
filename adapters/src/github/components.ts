@@ -22,7 +22,7 @@ import {
   withItsCommit,
 } from "./pulls.ts";
 import { pressedIn, recordOf, titleOf, versionLine } from "./record.ts";
-import { inParts, type Last, type Settled, settledIn } from "./tidy.ts";
+import { inParts, type Last, type Settled, unsettledIn } from "./tidy.ts";
 import {
   history,
   isMergedBy,
@@ -363,19 +363,19 @@ export function createComponents({
       return { found, unread: repositories.filter(isUnread) };
     },
     async last({ repositories, waiting, settled }) {
-      const isSettled = settledIn(settled);
       const { read: listing } = await readAll<Listed>("list versions", listed, [
         ...new Set(repositories),
       ]);
-      const fresh = listing.flatMap(({ found, viewer }) => {
+      const ours = listing.flatMap(({ found, viewer }) => {
         const address = found.nameWithOwner;
         const isOurs = (one: Glimpse) =>
           isOfAtrium(one) ? one.viewerDidAuthor : one.state === "MERGED" && isMergedBy(one, viewer);
         return [...found.open.nodes, ...found.ended.nodes].flatMap((one) => {
-          const id = idOf(address, one.number);
-          return isOurs(one) && !isCameLate(one) && !isSettled(id, one.state) ? [id] : [];
+          const { number, state } = one;
+          return isOurs(one) && !isCameLate(one) ? [{ id: idOf(address, number), state }] : [];
         });
       });
+      const fresh = await unsettledIn(ours, settled);
       const numbers = new Map<string, Set<number>>();
       for (const id of [...fresh, ...waiting]) {
         const [, owner, name, number] = isId.exec(id) ?? [];

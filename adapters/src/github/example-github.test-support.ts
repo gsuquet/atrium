@@ -41,6 +41,7 @@ interface Pull {
   tried: string | undefined;
   holds?: string;
   into: string;
+  asksMore?: boolean;
   author: string;
   mergedBy?: string;
   brought?: string[];
@@ -352,6 +353,11 @@ export function exampleGitHub({
     return tried ? "MERGEABLE" : "UNKNOWN";
   };
 
+  const mergeStateOf = (pull: Pull) => {
+    if (upToDate && behind(pull)) return "BEHIND";
+    return pull.asksMore ? "BLOCKED" : "CLEAN";
+  };
+
   const pullOf = (pull: Pull) => ({
     ...pull,
     viewerDidAuthor: pull.author === viewer,
@@ -361,7 +367,7 @@ export function exampleGitHub({
     baseRefName: pull.into,
     mergedBy: pull.mergedBy ? actor(pull.mergedBy) : null,
     mergeable: mergeableOf(pull),
-    mergeStateStatus: upToDate && behind(pull) ? "BEHIND" : "CLEAN",
+    mergeStateStatus: mergeStateOf(pull),
     potentialMergeCommit: () =>
       pull.tried && !pull.conflicts
         ? {

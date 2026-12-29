@@ -55,11 +55,14 @@ function together(world: World, component: Component): string[] {
   ];
 }
 
-export function notReady({ checks, works, fits }: Preview): string | undefined {
+export function notReady({ checks, works, fits, asksMore }: Preview): string | undefined {
   if (checks === "running") return "Its checks are still running. Try again when they are done.";
   if (checks === "failed") return "A check failed. Correct it on its branch.";
   if (works === false) return "Its preview does not work. Correct it on its branch.";
-  return fits ? undefined : "It does not fit with what is live now. Bring its branch up to date.";
+  if (!fits) return "It does not fit with what is live now. Bring its branch up to date.";
+  return asksMore
+    ? "Its repository asks for more than checks, such as an approval. Look at it there."
+    : undefined;
 }
 
 export const isReady = (preview: Preview) => notReady(preview) === undefined;

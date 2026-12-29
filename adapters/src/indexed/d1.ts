@@ -50,6 +50,7 @@ export interface Kept {
   changes(asked: Listed): Promise<Change[]>;
   versions(repositories: readonly string[]): Promise<Map<string, Versions | undefined>>;
   before(): Promise<Before>;
+  settled(ids: readonly string[]): Promise<{ id: string; isMerged: boolean }[]>;
   claim(now: number, pause: number): Promise<boolean>;
   mayPress(person: string, minute: number, most: Most): Promise<boolean>;
   keepSaved(saved: { change: Change; repository?: string }, now: number): Promise<void>;
@@ -347,6 +348,16 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
         changes: [...last, ...older],
       };
     },
+    async settled(ids) {
+      const found = await rows<{ id: string; state: string }>(
+        ask(
+          `SELECT id, state FROM changes_1
+          WHERE place = ?1 AND id IN (SELECT value FROM json_each(?2)) AND isOpen = 0`,
+          JSON.stringify(ids),
+        ),
+      );
+      return found.map(({ id, state }) => ({ id, isMerged: state === "merged" }));
+    },
     claim: (now, pause) =>
       changed(
         ask(
@@ -417,12 +428,14 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
               ELSE state_1.works END,
             movedAt = CASE WHEN state_1.movedAt > excluded.readAt
                 OR state_1.readAt > excluded.readAt THEN state_1.movedAt
+              WHEN ?6 = 0 THEN MAX(state_1.movedAt, excluded.movedAt)
               ELSE excluded.movedAt END,
             askedAt = ${latest("excluded.askedAt")}`,
           askedAt,
           isMoving ? askedAt : 0,
           works ? 1 : 0,
           askedOf([...(isWhole ? [everywhere] : []), ...(versions?.keys() ?? [])], askedAt),
+          isWhole ? 1 : 0,
         ),
       ]);
     },

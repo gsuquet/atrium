@@ -842,7 +842,7 @@ spec: { type: web-app, repository: code.example.com/lea/storefront, runs: cloud 
     await all.refresh();
     expect(await all.code.change("sam.site.4")).toMatchObject({ state: "checking" });
     expect((await all.setting.kept.read()).state?.movedAt).toBe(0);
-    all.github.wait(minutes(24 * 60));
+    all.github.wait(minutes(30 * 24 * 60));
     await all.refresh();
     expect(await all.code.change("sam.site.4")).toBeUndefined();
   });
@@ -946,6 +946,59 @@ spec: { type: web-app, repository: code.example.com/lea/${name}, runs: cloud }
     answer.isAway = false;
     await pageLater();
     expect(await isMoving()).toBe(false);
+  });
+
+  it("is still followed when a press comes before its versions were read", async () => {
+    const { refresh, answer, checking, merged, isMoving, pageLater, code } = follow();
+    answer.changes = [{ change: checking, isOpen: true, repository: two }];
+    await refresh();
+    answer.changes = [{ change: merged, isOpen: false, repository: two }];
+    answer.isAway = true;
+    await pageLater();
+    const itself = await code.toPress?.("sam");
+    if (!itself || itself === "too-many") throw new Error("Too many");
+    await itself.read();
+    expect(await isMoving()).toBe(true);
+  });
+
+  it("is followed under the name that the files give its repository", async () => {
+    const { refresh, answer, merged, asked, isMoving, pageLater, checking } = follow();
+    const capital = "code.example.com/Lea/Two";
+    answer.changes = [{ change: checking, isOpen: true, repository: capital }];
+    await refresh();
+    answer.changes = [
+      { change: { ...merged, repository: capital }, isOpen: false, repository: capital },
+    ];
+    await pageLater();
+    expect(asked).toEqual([[one, two], [two]]);
+    expect(await isMoving()).toBe(false);
+  });
+
+  it("is known to have ended, however many came later", async () => {
+    const all = follow();
+    await all.refresh();
+    const old = { ...all.merged, pressed: { ...pressed, at: "2026-01-01T12:00:00Z" } };
+    const later = Array.from({ length: 300 }, (_, index) => ({
+      ...all.merged,
+      id: `lea.one.${index}`,
+    }));
+    const changes = [old, ...later].map((change) => ({ change, isOpen: false }));
+    const askedAt = all.github.time();
+    await all.setting.kept.keep({
+      ...{ askedAt, isWhole: true, works: true, isMoving: false, gone: [] },
+      changes,
+    });
+    let ended: unknown;
+    const lately: Setting["lately"] = async ({ settled }) => {
+      ended = await settled(["lea.two.4", "lea.one.299", "lea.two.5"]);
+      const { revision } = await all.setting.source.read();
+      return { revision, works: true, changes: [], gone: [], unread: [], tidy: async () => {} };
+    };
+    await createIndexed({ ...all.setting, lately }).refresh();
+    expect(ended).toEqual([
+      { id: "lea.one.299", isMerged: true },
+      { id: "lea.two.4", isMerged: true },
+    ]);
   });
 
   it("does not make a page say that nobody has access when nobody answered", async () => {

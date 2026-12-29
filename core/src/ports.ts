@@ -33,6 +33,7 @@ export interface Preview extends Version {
   works?: boolean;
   checks: "passed" | "running" | "failed";
   fits: boolean;
+  asksMore?: boolean;
 }
 
 export interface Held {

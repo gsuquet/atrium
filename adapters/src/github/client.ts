@@ -120,9 +120,18 @@ export function connectTo(connection: Connection): Ask {
     timed(connection, doing, () => ask<never>(query, variables));
 }
 
+const longestAnswer = 2_000_000;
+
+async function shortAnswerOf(response: Response): Promise<Answer> {
+  if (!response.ok) return answerOf(response);
+  const text = await response.text();
+  if (text.length > longestAnswer) throw new GitHubFault("GitHub answered too much");
+  return JSON.parse(text);
+}
+
 export function connectToMany(connection: Connection): AskMany {
   async function ask<Data>(query: string, variables: object) {
-    const { data, errors = [] } = await answerOf(
+    const { data, errors = [] } = await shortAnswerOf(
       await send(connection, "graphql", { query, variables }),
     );
     if (!data) throw new GitHubFault(errors[0]?.message ?? "GitHub answered nothing");

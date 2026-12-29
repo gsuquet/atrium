@@ -74,6 +74,8 @@ branch.
   `environment_url`. You can still put the version live, and Atrium warns that there is nothing to look at first.
 * **It does not fit with what is live now.** Something else went live after the branch began. Select **Update branch** in
   its pull request, and wait for the checks.
+* **Its repository asks for more than checks.** A rule asks for an approval or for something else that Atrium cannot give.
+  Do it in the pull request, or take the rule away.
 * **Git refused the change.** The pull request changes a workflow, and Atrium has no permission for these. Merge it on
   GitHub.
 * **A preview is missing.** A draft, a pull request from a fork and one into another branch are not previews. Atrium looks at
