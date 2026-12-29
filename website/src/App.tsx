@@ -1,5 +1,8 @@
 import type { PortStatus } from "@atrium/core";
 import { createMemo, Errored, For, Loading } from "solid-js";
+import { Skeleton } from "./components/Message.tsx";
+import { StatusMark } from "./components/StatusMark.tsx";
+import "./App.css";
 
 async function readStatus(): Promise<PortStatus[]> {
   const answer = await fetch("/api/v1/status");
@@ -19,7 +22,10 @@ function Ports() {
           <li>
             <strong>{row.port}</strong>
             <span>{row.tool}</span>
-            <span class={{ failed: !row.works }}>{row.works ? "Works" : "Failed"}</span>
+            <StatusMark
+              state={row.works ? "works" : "failed"}
+              word={row.works ? "Works" : "Failed"}
+            />
           </li>
         )}
       </For>
@@ -30,7 +36,7 @@ function Ports() {
 export function App() {
   return (
     <>
-      <header>
+      <header class="brand">
         <picture>
           <source srcset="/logo/atrium-24-dark.svg" media="(prefers-color-scheme: dark)" />
           <img src="/logo/atrium-24.svg" alt="" width="24" height="24" />
@@ -42,12 +48,12 @@ export function App() {
         <p>The tools Atrium talks to, and whether they work.</p>
         <Errored
           fallback={
-            <p role="alert" class="failed">
-              Atrium does not answer. Try again in a moment.
+            <p role="alert">
+              <StatusMark state="failed" word="Atrium does not answer. Try again in a moment." />
             </p>
           }
         >
-          <Loading fallback={<p>Looking…</p>}>
+          <Loading fallback={<Skeleton />}>
             <Ports />
           </Loading>
         </Errored>

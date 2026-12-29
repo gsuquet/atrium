@@ -1,0 +1,7 @@
+.tool-logo {
+  flex: none;
+  padding: 3px;
+  border-radius: 4px;
+  background: #ffffff;
+  object-fit: contain;
+}

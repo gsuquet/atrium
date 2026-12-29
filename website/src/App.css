@@ -1,0 +1,23 @@
+.brand {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 44px;
+  color: var(--heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.ports {
+  max-width: 640px;
+  margin-top: 24px;
+
+  li {
+    display: grid;
+    grid-template-columns: 1fr 1fr 5.5rem;
+    gap: 16px;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+}

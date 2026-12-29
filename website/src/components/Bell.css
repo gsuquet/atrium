@@ -1,0 +1,55 @@
+.bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--heading);
+
+  &:hover {
+    background: var(--raised);
+  }
+
+  .count,
+  .dot {
+    position: absolute;
+    box-shadow: 0 0 0 2px var(--ground);
+  }
+
+  .count {
+    top: 1px;
+    right: 0;
+    min-width: min(1.25rem, 26px);
+    height: min(1.25rem, 26px);
+    padding: 0 5px;
+    border-radius: 10px;
+    background: #b3261e;
+    color: #ffffff;
+    font-size: min(0.8125rem, 17px);
+    font-weight: 600;
+    line-height: min(1.25rem, 26px);
+    text-align: center;
+  }
+
+  .dot {
+    top: 8px;
+    right: 8px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--link);
+  }
+}
+
+@media (forced-colors: active) {
+  .bell .count {
+    border: 1px solid;
+  }
+
+  .bell .dot {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

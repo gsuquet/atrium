@@ -1,0 +1,30 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 20px;
+  border-radius: 8px;
+  background: var(--raised);
+
+  h2 {
+    font-size: 1.625rem;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+
+  p {
+    color: var(--soft);
+  }
+
+  &.result {
+    border: 2px solid var(--link);
+  }
+}
+
+@media (forced-colors: active) {
+  .card {
+    border: 1px solid;
+  }
+}

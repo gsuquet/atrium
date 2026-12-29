@@ -1,0 +1,260 @@
+.project-map {
+  container-type: inline-size;
+  padding: 2px;
+
+  .paper {
+    position: relative;
+  }
+
+  .wall,
+  .wall-outside,
+  .arrow,
+  .lines,
+  .only-drawn {
+    display: none;
+  }
+
+  .lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: var(--control);
+    stroke-width: 2;
+
+    path {
+      vector-effect: non-scaling-stroke;
+    }
+  }
+
+  ul {
+    display: grid;
+    gap: 8px;
+  }
+
+  strong {
+    line-height: 1.25rem;
+  }
+
+  .map-box {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    min-height: 4rem;
+    padding: 8px 14px;
+    border: 1px solid var(--control);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--heading);
+    text-align: left;
+    text-decoration: none;
+
+    &:hover strong {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline-color: light-dark(#2a4f96, #a9c7f7);
+      outline-offset: 2px;
+    }
+
+    &.address {
+      border-style: dashed;
+      background: var(--ground);
+    }
+
+    &.coral {
+      border-color: var(--coral);
+      background: var(--coral);
+    }
+  }
+
+  .words {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: inherit;
+    line-height: 1.125rem;
+  }
+}
+
+@container (width < 20rem) {
+  .project-map .words .works {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container (20rem <= width < 61rem) {
+  .project-map {
+    .paper {
+      height: var(--tall-height);
+      max-width: 620px;
+      margin: 0 auto;
+    }
+
+    .lines.tall,
+    .only-drawn {
+      display: block;
+    }
+
+    .only-wide {
+      display: none;
+    }
+
+    li {
+      position: absolute;
+      top: var(--tall-top);
+      left: var(--tall-left);
+      width: var(--tall-width);
+      height: var(--tall-box);
+    }
+
+    .detail,
+    .comma {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .narrow {
+      position: relative;
+      flex-direction: column;
+      gap: 4px;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 8px 10px;
+
+      .words {
+        flex: none;
+        max-width: 100%;
+      }
+
+      strong {
+        font-size: 0.9375rem;
+      }
+
+      small {
+        font-size: 0.8125rem;
+        line-height: 1rem;
+      }
+
+      .status-shape {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+      }
+    }
+  }
+}
+
+@container (width >= 61rem) {
+  .project-map {
+    .around {
+      padding: 6px;
+      overflow-x: auto;
+    }
+
+    .paper {
+      min-width: var(--wide-min);
+      height: var(--wide-height);
+    }
+
+    .wall {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      display: block;
+      padding: 10px 16px;
+      border: 2px solid var(--control);
+      border-radius: 8px;
+      background: var(--raised);
+    }
+
+    .wall-outside {
+      position: absolute;
+      top: 12px;
+      left: 0;
+      display: block;
+    }
+
+    .wall,
+    .wall-outside {
+      color: var(--soft);
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 1.25rem;
+    }
+
+    .lines.wide {
+      display: block;
+      stroke: var(--link);
+    }
+
+    .arrow {
+      position: absolute;
+      display: block;
+      margin: -6px 0 0 -10px;
+      fill: var(--link);
+
+      &.back {
+        margin-left: 0;
+        transform: scaleX(-1);
+      }
+    }
+
+    li {
+      position: absolute;
+      top: var(--wide-top);
+      left: var(--wide-left);
+      width: var(--wide-width);
+      height: var(--wide-box);
+    }
+
+    .words .works {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .map-box {
+      gap: 10px;
+      padding: 8px 12px 8px 14px;
+      border: 2px solid #ffffff;
+      border-radius: 6px;
+
+      &.address {
+        border: 2px solid var(--control);
+      }
+
+      &.inside:not(.coral) {
+        --heading: #ffffff;
+        --soft: #b8c6e0;
+        --review: #9dbaec;
+
+        background: var(--ink);
+      }
+
+      &.coral {
+        border-color: var(--coral);
+      }
+    }
+  }
+}

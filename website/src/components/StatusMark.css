@@ -1,0 +1,60 @@
+.status-mark {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.status-mark,
+.status-shape {
+  color: var(--soft);
+
+  &.slow {
+    color: var(--text);
+  }
+
+  &.failed {
+    color: var(--bad);
+  }
+
+  &.ready,
+  &.running {
+    color: var(--review);
+  }
+}
+
+.status-shape {
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.6;
+
+  .sign {
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  &.failed .shape {
+    fill: currentcolor;
+  }
+
+  &.failed .sign {
+    stroke: var(--ground);
+  }
+
+  &.not-yet .shape {
+    stroke-dasharray: 2.6 2.4;
+  }
+}
+
+@media (forced-colors: active) {
+  svg.status-shape[class] {
+    color: CanvasText;
+
+    &.failed .sign {
+      stroke: Canvas;
+    }
+  }
+}
