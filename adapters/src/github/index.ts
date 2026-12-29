@@ -1,3 +1,4 @@
+import { appliedBy, type Job } from "./applied.ts";
 import { type Connection, connectTo } from "./client.ts";
 import { createCode, type Setting } from "./code.ts";
 import { visitorOf } from "./sign-in.ts";
@@ -22,6 +23,7 @@ export function createGitHub({
   const askToWrite = tokenToWrite ? connectTo({ ...connection, token: tokenToWrite }) : ask;
   return {
     code: createCode({ ask, askToWrite, repository, pause, now, alone, tell: connection.tell }),
+    appliedBy: (job: Job) => appliedBy(ask, repository, job),
     visitor: () => visitorOf(ask, repository),
   };
 }

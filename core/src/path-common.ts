@@ -130,7 +130,14 @@ export function askPlace(
   return possible.find(({ place }) => place.id === chosen) ?? first;
 }
 
-export const versionOf = (component: string) => `live:${component}`;
+const versionMark = "live:";
+
+export const versionOf = (component: string) => versionMark + component;
+
+export const componentsServed = (things: readonly string[]) =>
+  things.flatMap((thing) =>
+    thing.startsWith(versionMark) ? [thing.slice(versionMark.length)] : [],
+  );
 
 export const connection = (component: string, resource: string) => `${component}>${resource}`;
 

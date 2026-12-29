@@ -12,6 +12,19 @@ interface Commit {
   files: Files;
   message: string;
   committedDate: string;
+  runs: Run[];
+}
+
+interface Run {
+  name: string;
+  status: "IN_PROGRESS" | "COMPLETED";
+  conclusion: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+interface CheckFilter {
+  filterBy: { checkName: string; checkType?: "LATEST" | "ALL" };
 }
 
 interface Check {
@@ -119,6 +132,7 @@ export function exampleGitHub({
       files: { ...(parent ? commits.get(parent)?.files : {}), ...added },
       message,
       committedDate: now(),
+      runs: [],
     };
     commits.set(oid, made);
     branches.set(branch, oid);
@@ -203,9 +217,24 @@ export function exampleGitHub({
           }),
           parents: () => ({ nodes: found.parent ? [commitOf(found.parent)] : [] }),
           tree: () => treeOf(found.files, ""),
+          checkSuites: ({ filterBy }: CheckFilter) => ({ nodes: suitesOf(found.runs, filterBy) }),
         }
       : null;
   };
+
+  function suitesOf(runs: Run[], { checkName }: CheckFilter["filterBy"]) {
+    if (hides === "checks") throw notAllowed();
+    return runs.some(({ name }) => name === checkName)
+      ? [
+          {
+            checkRuns: ({ filterBy }: CheckFilter) => {
+              const named = runs.filter(({ name }) => name === filterBy.checkName);
+              return { nodes: filterBy.checkType === "LATEST" ? named.slice(-1) : named };
+            },
+          },
+        ]
+      : [];
+  }
 
   const refOf = (name: string) => ({
     id: `ref-${name}`,
@@ -513,8 +542,17 @@ export function exampleGitHub({
     mergeWhatIsReady();
   }
 
+  function runJob(name: string, conclusion: string | null, oid = mainHead()) {
+    const startedAt = now();
+    const completedAt = conclusion === null ? null : now();
+    const status = conclusion === null ? "IN_PROGRESS" : "COMPLETED";
+    commits.get(oid)?.runs.push({ name, status, conclusion, startedAt, completedAt });
+    return completedAt;
+  }
+
   return {
     fetch,
+    runJob,
     asked,
     keysGiven,
     pulls,

@@ -18,6 +18,7 @@ const begin = (checks: "pass" | "wait") => (): DeliveryStart => {
     adapters,
     repository: "code.example.com/lea/storefront",
     another: "code.example.com/lea/orders",
+    component: "storefront",
     settle: finishChecks,
     deliver,
   };
