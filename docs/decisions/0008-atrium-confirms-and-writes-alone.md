@@ -9,14 +9,14 @@ everyone without a sign-in, or to bring back something that is open like that. N
 there.
 
 **The key.** The private key of the App is a secret of the Worker. Atrium asks GitHub with it for a key that lasts one
-hour and opens one repository. The key that can write is made for one press, once Atrium has found that the person may
+hour. The key that can write opens one repository. It is made for one press, once Atrium has found that the person may
 make the change. The key to read is kept for ten minutes at most, in memory only. Atrium writes only `platform.yaml` and
 the files in `groups/`, `people/` and `projects/`.
 
 **The rules on GitHub.** Atrium writes with its own key only when it sees that a check is required, that branches must
 be up to date, and that GitHub merges by itself. Two presses at once then cannot both go in. It follows only the changes
-that the App itself proposed, and merges only the commit that it wrote. It cannot see whether the branches `atrium/**`
-are closed to others.
+that the App itself proposed, and merges only the commit that it wrote or, for a version, the one that it
+looked at. It cannot see whether the branches `atrium/**` are closed to others.
 
 **The passkey.** What a person signs names them, the change with its answers and every file it writes, and the revision
 of Git. Atrium seals it with the private key of the App, so nobody can prepare one for later. It holds for five minutes.
@@ -33,6 +33,6 @@ required checks of each repository must be in place before the App is installed 
 the first passkey is added can add their own: the person then cannot add theirs, and tells the people who run the
 platform.
 
-**The repositories of components.** Atrium has no key to any of them. Before Put it live works on GitHub, a repository
-has to name its project in a small file of its own, so that nobody can name the repository of somebody else. Atrium will
-ask GitHub for a key to that repository only when the two agree.
+**The repositories of components.** A repository names its projects in a small file of its own, so that nobody can move
+the repository of somebody else. Atrium asks GitHub for a key that writes there only when the two agree.
+[Decision 10](0010-versions-live-in-their-repository.md) says how.

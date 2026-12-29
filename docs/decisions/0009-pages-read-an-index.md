@@ -4,8 +4,8 @@ Agreed in December 2026.
 
 **Decision.** With its own key, Atrium keeps a copy of the files, the changes and the versions in a D1 database, and
 answers every page from it. A timer refreshes the copy every 5 minutes. While a change moves, a page starts a refresh
-behind its answer, every 10 seconds at most for everybody together. A press refreshes the copy first, then checks
-everything on it.
+behind its answer, every 10 seconds at most for everybody together. A press refreshes the files and the
+changes first, then checks everything on them. The versions of one component are read again when a press moves it.
 
 **Why.** All people share the 5,000 points an hour that GitHub allows one App, and a page could cost five calls. One
 open tab, or one person who reloads, could use them up for everyone. A page also waited for GitHub, and did not open

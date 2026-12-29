@@ -21,8 +21,11 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
-With Atrium's own key, a page may not ask GitHub at all. A press may ask eight times, and asks five: the two keys of
-the App, to read and to write, the last pull requests, the proposal and its merge. It asks once more when Git changed. A change that GitHub does not take at once asks more, and is not in this check.
+With Atrium's own key, a page may not ask GitHub at all. A press may ask nine times. Most ask five:
+the two keys of the App, to read and to write, the last pull requests, the proposal and its merge. Put it live asks six
+and Go back a version asks nine, because it also has GitHub make the commit with the older files. A press asks once
+more when Git changed. A change that GitHub does not take at once asks more, and is not in this check. The timer asks
+five times, and six when Git changed, for up to 20 repositories of components.
 The free plan of Cloudflare stops a request after 50 calls.
 
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has

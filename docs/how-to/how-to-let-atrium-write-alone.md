@@ -119,6 +119,9 @@ open **Settings**, then **Build**, and make sure that **Enable Preview Builds** 
 2. Start a project, then retire it. Atrium asks for the name of the project, and your passkey.
 3. Look in the repository: two pull requests by the App, each merged, and each saying that you pressed.
 
+To put the versions of a component live as well, go on with
+[How to let Atrium put a component live](how-to-put-a-component-live.md).
+
 ## When something goes wrong
 
 * **Somebody took over Atrium, or its private key.** [Suspend the App](https://github.com/settings/installations) on GitHub: this

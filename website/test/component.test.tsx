@@ -86,6 +86,22 @@ it("leaves the versions to Git when it cannot show them", async () => {
   expect(root.textContent).not.toContain("is live");
 });
 
+it("says what to do when the repository does not name the project", async () => {
+  const { adapters, visit } = atrium();
+  const { versions } = adapters.code;
+  adapters.code.versions = async (repositories) => {
+    const found = [...(await versions(repositories))];
+    const belongsTo = { projects: [], file: ".github/atrium.yaml" };
+    return new Map(found.map(([name, one]) => [name, { ...one, belongsTo }]));
+  };
+  const root = visit(`${storefront}/versions`);
+  await see(
+    root,
+    "does not name shop as its project. Add shop to .github/atrium.yaml there first.",
+  );
+  noPress(root, "Put it live");
+});
+
 it("reads the versions again when they could not be read, and keeps your place", async () => {
   const { adapters, visit } = atrium();
   const { versions } = adapters.code;

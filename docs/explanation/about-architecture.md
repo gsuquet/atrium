@@ -48,8 +48,7 @@ What these ports promise, beyond what the contract tests can check:
 * The older versions come newest first, as many as the tool gives without delay.
 
 GitHub is the first real `code` adapter. It reads the files, saves a change and follows it.
-[Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how. It knows no versions yet, so Put it live
-and Go back a version wait for the first project with previews. The first `sign-in` adapter is GitHub without teams:
+[Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how, and [decision 10](../decisions/0010-versions-live-in-their-repository.md) says how it moves versions. The first `sign-in` adapter is GitHub without teams:
 whoever may write to the repository of the projects comes in, and has no group. The second is Cloudflare Access: Atrium
 checks the pass that it gives to each request, and knows the name of each e-mail address. The names are a setting,
 because the files in Git are public and an address is not. The groups come from the `groups` claim, when the sign-in
@@ -237,9 +236,9 @@ merges with the key of its own GitHub App. The change says who pressed. Nobody n
   groups and the files as they are then. With one key for everybody, GitHub cannot tell who pressed.
 * **GitHub checks the change, not the person.** It merges only when the required checks of the repository pass, so they
   have to hold even if Atrium is wrong. The cluster checks its quotas again.
-* **A repository of a component still needs a rule.** Whoever may change a project can name any repository that no other
-  project uses. Today the key of Atrium opens the repository of the projects only. Before Put it live works on GitHub,
-  a repository has to name its project in a small file of its own.
+* **A repository says whose it is.** Whoever may change a project can name any repository that no other project uses. So
+  a repository names its projects too, in a small file of its own, and Atrium moves its versions only when the two
+  agree. [How to let Atrium put a component live](../how-to/how-to-put-a-component-live.md) shows that file.
 * **An agent only prepares.** It cannot press, nor add a passkey.
 
 ## Words
