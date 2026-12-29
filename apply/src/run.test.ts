@@ -170,9 +170,51 @@ describe("who can open an address", () => {
 
   it("keeps an open address open at every moment while a Worker is handed over", async () => {
     const cloudflare = new ExampleCloudflare({ ...running, apps: [] });
-    await applied(cloudflare);
-    const [first] = cloudflare.apps;
-    expect(first?.domain).toBe("shop.example.com");
+    cloudflare.watch = () => {
+      expect(["everyone", "Atrium: internet"]).toContain(
+        cloudflare.whoOpens("shop.example.com")[0],
+      );
+    };
+    expect(await applied(cloudflare)).toMatchObject({ isFine: true });
+    expect(cloudflare.whoReaches("storefront")).toEqual(["Atrium: platform"]);
+  });
+
+  it("opens nothing more when a policy lost its name, and closes nothing either", async () => {
+    const cloudflare = new ExampleCloudflare(running);
+    const policy = cloudflare.policies.find(({ name }) => name === "Atrium: internet");
+    if (policy) policy.name = "Renamed";
+    const { isFine, text } = await applied(cloudflare);
+    expect(isFine).toBe(false);
+    expect(text).toContain("no policy called “Atrium: internet” that bypasses");
+    expect(cloudflare.changes).toEqual([]);
+  });
+
+  it("puts back a path that somebody opened by hand in its own sign-in", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      apps: [
+        {
+          name: "one",
+          project: "shop",
+          worker: "storefront",
+          alsoOpens: "/admin",
+          rules: ["Atrium: platform"],
+        },
+        ...(running.apps ?? []).slice(1),
+      ],
+    });
+    expect(await applied(cloudflare)).toMatchObject({ isFine: true });
+    expect(cloudflare.apps[0]?.destinations).toEqual([
+      { type: "worker", worker_id: cloudflare.workers[0]?.id },
+    ]);
+  });
+
+  it("switches an address on again that somebody switched off", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      domains: [{ address: "shop.example.com", worker: "storefront", off: true }],
+    });
+    expect(await applied(cloudflare)).toMatchObject({ isFine: true });
     expect(cloudflare.whoOpens("shop.example.com")).toEqual(["Atrium: internet"]);
   });
 
@@ -184,6 +226,382 @@ describe("who can open an address", () => {
     expect(isFine).toBe(true);
     expect(text).toContain("The platform keeps atrium.example.com for itself");
     expect(cloudflare.changes).toEqual([]);
+  });
+});
+
+describe("an address that moves to another component", () => {
+  const admin = "projects/shop/components/admin.yaml";
+  const files = { [admin]: { ...git[storefront], repository: "github.com/lea/admin" } };
+  const both = (openTo: string, hasCode = true): Start => ({
+    ...running,
+    workers: [
+      { name: "storefront", project: "shop" },
+      { name: "admin", project: "shop", hasCode },
+    ],
+    apps: [
+      { name: "one", project: "shop", worker: "storefront", rules: ["Atrium: platform"] },
+      { name: "two", project: "shop", domain: "shop.example.com", rules: [`Atrium: ${openTo}`] },
+      { name: "three", project: "shop", worker: "admin", rules: ["Atrium: platform"] },
+    ],
+  });
+  const now = (cloudflare: ExampleCloudflare) =>
+    `${cloudflare.leadsTo("shop.example.com")}: ${cloudflare.whoOpens("shop.example.com")}`;
+
+  it.each([
+    ["platform", "internet"],
+    ["internet", "platform"],
+    ["internet", "internet"],
+  ])("never gives one component the audience of the other, from %s to %s", async (from, openTo) => {
+    const cloudflare = new ExampleCloudflare(both(from));
+    const seen = new Set<string>();
+    cloudflare.watch = () => seen.add(now(cloudflare));
+    const changes = { ...files, ...withFile(address, { to: "admin", openTo }) };
+    expect(await applied(cloudflare, changes)).toMatchObject({ isFine: true });
+    expect(now(cloudflare)).toBe(`admin: Atrium: ${openTo}`);
+    const fine = [
+      `storefront: Atrium: ${from}`,
+      "storefront: nobody",
+      "admin: nobody",
+      `admin: Atrium: ${openTo}`,
+    ];
+    const narrowed = from === "internet" ? ["storefront: Atrium: platform"] : [];
+    expect([...fine, ...narrowed]).toEqual(expect.arrayContaining([...seen]));
+    expect(await applied(cloudflare, changes)).toMatchObject({
+      text: expect.not.stringContaining("Change:"),
+    });
+  });
+
+  it("does not open the old component when the move fails", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...both("platform"),
+      refuses: "PUT /workers/domains",
+    });
+    const changes = { ...files, ...withFile(address, { to: "admin" }) };
+    expect(await applied(cloudflare, changes)).toMatchObject({ isFine: false });
+    expect(now(cloudflare)).toBe("storefront: nobody");
+    cloudflare.refuses = undefined;
+    expect(await applied(cloudflare, changes)).toMatchObject({ isFine: true });
+    expect(now(cloudflare)).toBe("admin: Atrium: internet");
+  });
+
+  it("does not open the old component when something else is stopped", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...both("platform"),
+      databases: [{ name: "shop-db" }],
+    });
+    await applied(cloudflare, { ...files, ...withFile(address, { to: "admin" }) });
+    expect(now(cloudflare)).toBe("storefront: Atrium: platform");
+  });
+
+  it("closes to others at once, also when the new component has no code yet", async () => {
+    const cloudflare = new ExampleCloudflare(both("internet", false));
+    const changes = { ...files, ...withFile(address, { to: "admin", openTo: "platform" }) };
+    expect(await applied(cloudflare, changes)).toMatchObject({ isFine: false });
+    expect(now(cloudflare)).toBe("storefront: Atrium: platform");
+  });
+
+  it("goes on with the old component until the new one has its code", async () => {
+    const cloudflare = new ExampleCloudflare(both("internet", false));
+    await applied(cloudflare, { ...files, ...withFile(address, { to: "admin" }) });
+    expect(now(cloudflare)).toBe("storefront: Atrium: internet");
+  });
+});
+
+describe("each change is asked for once", () => {
+  const changesIn = (text: string) =>
+    text.split("\n").flatMap((line) => (line.includes("Change:") ? [line.trim()] : []));
+
+  it.each<[string, Record<string, Document>, Start, string[]]>([
+    [
+      "an address opens to fewer people",
+      withFile(address, { openTo: "platform" }),
+      {},
+      ["Change: Let everyone on the platform open shop.example.com"],
+    ],
+    [
+      "the policy for fewer people is missing",
+      withFile(address, { openTo: "sign-in" }),
+      {
+        policies: [
+          { name: "Atrium: internet", decision: "bypass" },
+          { name: "Atrium: platform", decision: "allow" },
+        ],
+      },
+      ["Change: Close shop.example.com"],
+    ],
+    [
+      "a Worker was open to more people",
+      {},
+      {
+        apps: [
+          { name: "one", project: "shop", worker: "storefront", rules: ["Atrium: internet"] },
+          ...(running.apps ?? []).slice(1),
+        ],
+      },
+      [
+        "Change: Ask for a sign-in in front of storefront, its previews and its workers.dev address",
+      ],
+    ],
+    [
+      "an address moves",
+      {
+        "projects/shop/components/admin.yaml": { ...git[storefront] },
+        ...withFile(address, { to: "admin" }),
+      },
+      {
+        workers: [
+          { name: "storefront", project: "shop" },
+          { name: "admin", project: "shop" },
+        ],
+        apps: [
+          ...(running.apps ?? []),
+          { name: "three", project: "shop", worker: "admin", rules: ["Atrium: platform"] },
+        ],
+      },
+      [
+        "Change: Close shop.example.com",
+        "Change: Lead shop.example.com to admin",
+        "Change: Let everyone on the internet, without a sign-in open shop.example.com",
+      ],
+    ],
+  ])("when %s", async (_, changes, start, expected) => {
+    const cloudflare = new ExampleCloudflare({ ...running, ...start });
+    expect(changesIn((await applied(cloudflare, changes, false)).text)).toEqual(expected);
+  });
+});
+
+describe("a Worker that is handed over", () => {
+  const unguarded = { ...running, apps: [] };
+
+  it.each(["nobody", "projects"])("may lead to an address that opens to %s", async (openTo) => {
+    const cloudflare = new ExampleCloudflare(unguarded);
+    const { isFine, text } = await applied(cloudflare, withFile(address, { openTo }));
+    expect(isFine).toBe(true);
+    expect(text.includes("closed on the internet")).toBe(openTo === "projects");
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+    expect(cloudflare.whoReaches("storefront")).toEqual(["Atrium: platform"]);
+  });
+
+  it("may have several addresses", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...unguarded,
+      domains: [
+        { address: "shop.example.com", worker: "storefront" },
+        { address: "www.example.com", worker: "storefront" },
+      ],
+    });
+    const more = { "projects/shop/endpoints/www.example.com.yaml": git[address] };
+    expect(await applied(cloudflare, more)).toMatchObject({ isFine: true });
+    expect(cloudflare.whoOpens("www.example.com")).toEqual(["Atrium: internet"]);
+  });
+
+  it("stops when its address belongs to another component in Git", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...unguarded,
+      workers: [
+        { name: "storefront", project: "shop" },
+        { name: "admin", project: "shop", hasCode: false },
+      ],
+    });
+    const { text } = await applied(cloudflare, {
+      "projects/shop/components/admin.yaml": { ...git[storefront] },
+      ...withFile(address, { to: "admin" }),
+    });
+    expect(text).toContain("shop.example.com leads to storefront on Cloudflare, and Git does not");
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["everyone"]);
+  });
+
+  it("does not stop at another address when its sign-in was there before", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      domains: [
+        { address: "shop.example.com", worker: "storefront" },
+        { address: "old.example.com", worker: "storefront" },
+      ],
+      apps: [
+        { name: "one", project: "shop", worker: "storefront", rules: [] },
+        ...(running.apps ?? []).slice(1),
+      ],
+    });
+    expect(await applied(cloudflare)).toMatchObject({ isFine: true });
+    expect(cloudflare.whoOpens("old.example.com")).toEqual(["Atrium: platform"]);
+  });
+
+  it("keeps the sign-in that somebody made for its previews", async () => {
+    const byHand = { name: "By hand", worker: "storefront", previews: true, rules: [] };
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      apps: [...(running.apps ?? []), byHand],
+    });
+    const { isFine, text } = await applied(cloudflare);
+    expect(isFine).toBe(true);
+    expect(text).toContain("The previews of storefront have a sign-in made by hand");
+    expect(cloudflare.changes).toEqual([]);
+    expect((await applied(new ExampleCloudflare(running))).text).not.toContain("previews of");
+  });
+});
+
+describe("what is next to the project", () => {
+  it("is not done while another project waits", async () => {
+    const blog = {
+      "projects/blog/project.yaml": { ...git[project] },
+      "projects/blog/components/blog.yaml": { ...git[storefront], uses: [] },
+    };
+    const { isFine, text } = await applied(new ExampleCloudflare(running), blog);
+    expect(isFine).toBe(false);
+    expect(text).toContain("Waits: blog has no code yet");
+    expect(text).not.toContain("Failed");
+  });
+
+  it("does not mind a route on another address of the same domain", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      workers: [{ name: "storefront", project: "shop" }, { name: "other" }],
+      routes: [{ pattern: "other.example.com/*", script: "other" }],
+    });
+    expect(await applied(cloudflare)).toMatchObject({ isFine: true });
+    expect(cloudflare.changes).toEqual([]);
+  });
+
+  it("sees a bucket that nobody marked, next to resources of other types", async () => {
+    const cloudflare = new ExampleCloudflare({ ...running, buckets: [{ name: "shop-files" }] });
+    const { isFine, text } = await applied(cloudflare, {
+      "projects/shop/resources/shop-files.yaml": { type: "file-storage", runs: "cloudflare" },
+    });
+    expect(isFine).toBe(false);
+    expect(text).toContain("The bucket shop-files exists already, and Atrium did not make it");
+  });
+});
+
+describe("names", () => {
+  it.each([
+    ["component", "a".repeat(64), "use 1 to 63"],
+    ["file-storage", "ab", "use 3 to 63"],
+    ["queue", "a".repeat(64), "use 1 to 63"],
+  ])("stops at a %s that Cloudflare cannot name", async (type, name, why) => {
+    const path = type === "component" ? "components" : "resources";
+    const file = type === "component" ? { ...git[storefront] } : { type, runs: "cloudflare" };
+    const cloudflare = new ExampleCloudflare(running);
+    const { text } = await applied(cloudflare, { [`projects/shop/${path}/${name}.yaml`]: file });
+    expect(text).toContain(`Stopped: ${name} cannot be a name on Cloudflare: ${why}`);
+  });
+
+  it("takes a short name where Cloudflare does", async () => {
+    const cloudflare = new ExampleCloudflare(running);
+    const short = { "projects/shop/resources/ab.yaml": { type: "queue", runs: "cloudflare" } };
+    expect(await applied(cloudflare, short)).toMatchObject({ isFine: true });
+    expect(cloudflare.projectOf("ab")).toBe("shop");
+  });
+});
+
+describe("closing comes first", () => {
+  const closed = withFile(address, { openTo: "nobody" });
+
+  it("narrows a Worker that is open to everyone, also when the project is stopped", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      databases: [{ name: "shop-db" }],
+      apps: [
+        { name: "one", project: "shop", worker: "storefront", rules: ["Atrium: internet"] },
+        ...(running.apps ?? []).slice(1),
+      ],
+    });
+    expect(await applied(cloudflare)).toMatchObject({ isFine: false });
+    expect(cloudflare.whoReaches("storefront")).toEqual(["Atrium: platform"]);
+  });
+
+  it.each<[string, Record<string, Document | undefined>]>([
+    ["another file of the project has a mistake", withFile(database, { type: "data" })],
+    [
+      "the component runs somewhere else now",
+      withFile(storefront, { type: "service", runs: "home" }),
+    ],
+  ])("closes an address when %s", async (_, changes) => {
+    const cloudflare = new ExampleCloudflare(running);
+    await applied(cloudflare, { ...changes, ...closed });
+    expect(cloudflare.leadsTo("shop.example.com")).toBeUndefined();
+  });
+
+  it("closes an address when the project became private", async () => {
+    const cloudflare = new ExampleCloudflare(running);
+    expect(await applied(cloudflare, withFile(project, { privacy: "private" }))).toMatchObject({
+      isFine: false,
+    });
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+  });
+
+  it("narrows an address when something else of the project is stopped", async () => {
+    const cloudflare = new ExampleCloudflare({ ...running, databases: [{ name: "shop-db" }] });
+    await applied(cloudflare, withFile(address, { openTo: "platform" }));
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["Atrium: platform"]);
+  });
+
+  it("closes an address whose narrower policy is missing", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      policies: [
+        { name: "Atrium: internet", decision: "bypass" },
+        { name: "Atrium: platform", decision: "allow" },
+      ],
+    });
+    expect(await applied(cloudflare, withFile(address, { openTo: "sign-in" }))).toMatchObject({
+      isFine: false,
+    });
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+  });
+
+  it("closes in every project, also when an earlier one fails", async () => {
+    const cloudflare = new ExampleCloudflare({ ...running, refuses: "POST /r2/buckets" });
+    const { isFine, text } = await applied(cloudflare, {
+      ...closed,
+      "projects/blog/project.yaml": { owner: "sam", privacy: "private", runs: "cloudflare" },
+      "projects/blog/resources/blog-files.yaml": { type: "file-storage", runs: "cloudflare" },
+    });
+    expect(isFine).toBe(false);
+    expect(text).toContain("The rest of blog is not done");
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+  });
+
+  it.each<[string, Start]>([
+    [
+      "an address that somebody led to another Worker",
+      {
+        workers: [{ name: "storefront", project: "shop" }, { name: "other" }],
+        domains: [{ address: "shop.example.com", worker: "other" }],
+      },
+    ],
+    [
+      "a route to another Worker",
+      {
+        workers: [{ name: "storefront", project: "shop" }, { name: "other" }],
+        routes: [{ pattern: "shop.example.com/*", script: "other" }],
+      },
+    ],
+    ["a Worker that lost its tag", { workers: [{ name: "storefront" }] }],
+  ])("never opens %s by closing it", async (_, start) => {
+    const cloudflare = new ExampleCloudflare({ ...running, ...start });
+    await applied(cloudflare, closed);
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+  });
+
+  it("says that it cannot close what it did not make", async () => {
+    const cloudflare = new ExampleCloudflare({
+      workers: [{ name: "storefront", project: "shop" }, { name: "other" }],
+      domains: [{ address: "shop.example.com", worker: "other" }],
+    });
+    const { isFine, text } = await applied(cloudflare, closed);
+    expect(isFine).toBe(false);
+    expect(text).toContain("shop.example.com still leads to the Worker other");
+    expect(cloudflare.leadsTo("shop.example.com")).toBe("other");
+  });
+
+  it("puts a sign-in in front of a Worker that a failed run left without one", async () => {
+    const cloudflare = new ExampleCloudflare({
+      workers: [{ name: "storefront", project: "shop" }],
+      databases: [{ name: "shop-db" }],
+    });
+    expect(await applied(cloudflare)).toMatchObject({ isFine: false });
+    expect(cloudflare.whoReaches("storefront")).toEqual(["Atrium: platform"]);
   });
 });
 
@@ -211,6 +629,15 @@ describe("what is retired", () => {
     const { text } = await applied(cloudflare, withFile(database, { retired: over }));
     expect(cloudflare.databases).toHaveLength(1);
     expect(text).toContain("The database shop-db was kept until 2026-12-28. Delete it by hand");
+  });
+
+  it("says when a Worker is not kept any more, and when it is not marked", async () => {
+    const over = withFile(storefront, { retired: { ...retired, until: "2026-12-28" } });
+    const { text } = await applied(new ExampleCloudflare(running), over);
+    expect(text).toContain("The Worker storefront was kept until 2026-12-28");
+    const unmarked = new ExampleCloudflare({ workers: [{ name: "storefront" }] });
+    expect(await applied(unmarked, over)).toMatchObject({ isFine: false });
+    expect(unmarked.whoReaches("storefront")).toEqual(["everyone"]);
   });
 
   it("makes nothing for what was retired before it was made", async () => {
@@ -260,7 +687,35 @@ describe("what Atrium did not make", () => {
         workers: [{ name: "storefront", project: "shop" }],
         domains: [{ address: "www.example.com", worker: "storefront" }],
       },
-      "www.example.com leads to storefront on Cloudflare, but not in Git",
+      "www.example.com leads to storefront on Cloudflare, and Git does not open it there",
+    ],
+    [
+      "an address of the Worker that Git leads to another component",
+      {
+        workers: [
+          { name: "storefront", project: "shop" },
+          { name: "admin", project: "shop", hasCode: true },
+        ],
+        domains: [{ address: "shop.example.com", worker: "admin" }],
+        apps: [{ name: "Of blog", project: "blog", domain: "shop.example.com", rules: [] }],
+      },
+      "The sign-in Of blog belongs to the project blog",
+    ],
+    [
+      "an address that the platform keeps",
+      {
+        workers: [{ name: "storefront", project: "shop" }],
+        domains: [{ address: "atrium.example.com", worker: "storefront" }],
+      },
+      "atrium.example.com leads to storefront on Cloudflare, and Git does not open it there",
+    ],
+    [
+      "a route of another Worker on the address",
+      {
+        workers: [{ name: "storefront", project: "shop" }],
+        routes: [{ pattern: "*.example.com/*", script: "other" }],
+      },
+      "*.example.com/* leads to the Worker other on Cloudflare",
     ],
     [
       "a route to the Worker",
@@ -268,14 +723,15 @@ describe("what Atrium did not make", () => {
         workers: [{ name: "storefront", project: "shop" }],
         routes: [{ pattern: "example.com/shop/*", script: "storefront" }],
       },
-      "example.com/shop/* leads to storefront on Cloudflare, but not in Git",
+      "example.com/shop/* leads to storefront on Cloudflare, and Git does not open it there",
     ],
   ])("stops at %s", async (_, start, why) => {
     const cloudflare = new ExampleCloudflare(start);
     const { isFine, text } = await applied(cloudflare);
     expect(isFine).toBe(false);
     expect(text).toContain(`Stopped: ${why}`);
-    expect(cloudflare.changes).toEqual([]);
+    expect(cloudflare.whoOpens("shop.example.com")).not.toContain("Atrium: internet");
+    expect(cloudflare.whoReaches("storefront")).not.toContain("Atrium: internet");
   });
 
   it("still closes an address when something else of the project is stopped", async () => {
@@ -364,8 +820,8 @@ describe("what cannot be done", () => {
     const cloudflare = new ExampleCloudflare({ refuses: "POST /access/apps" });
     const { isFine, text } = await applied(cloudflare);
     expect(isFine).toBe(false);
-    expect(text).toContain("Done: Make the Worker storefront");
-    expect(text).toContain("Failed: Ask for a sign-in in front of storefront");
+    expect(text).toContain("Done: shop: Make the Worker storefront");
+    expect(text).toContain("Failed: shop: Ask for a sign-in in front of storefront");
     expect(text).toContain("Not allowed");
     expect(text).not.toContain(token);
   });

@@ -18,6 +18,8 @@ function accountOf() {
       "Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, or neither to only read Git",
     );
   }
+  if (!/^[0-9a-f]{32}$/.test(id)) throw new Error("CLOUDFLARE_ACCOUNT_ID is not an ID");
+  if (!/^[\w.-]+$/.test(apiToken)) throw new Error("CLOUDFLARE_API_TOKEN is not a key");
   const cloudflare = new Cloudflare({
     apiToken,
     apiKey: null,

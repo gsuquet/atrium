@@ -16,7 +16,9 @@ export function wordsFor(step: Step): string {
     case "make store":
       return `Make the ${storeWords[step.type]} ${step.name}`;
     case "guard address":
-      return `Let ${people[step.open]} open ${step.address}`;
+      return step.open === undefined
+        ? `Close ${step.address}`
+        : `Let ${people[step.open]} open ${step.address}`;
     case "guard worker":
       return step.rule === undefined
         ? `Let nobody reach ${step.worker} any more`
@@ -25,8 +27,6 @@ export function wordsFor(step: Step): string {
       return `Lead ${step.address} to ${step.worker}`;
     case "detach":
       return `Take ${step.address} away`;
-    case "unguard":
-      return `Delete the rule that says who can open ${step.address}`;
   }
 }
 
@@ -34,10 +34,10 @@ export const clean = (text: string) => text.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " 
 
 const line = (sign: string, text: string) => `  ${sign} ${clean(text)}`;
 
-function linesOf({ project, steps, waits, stops, notes }: ProjectPlan): string[] {
+function linesOf({ project, closes, steps, waits, stops, notes }: ProjectPlan): string[] {
   const lines = [
     ...stops.map((text) => line("Stopped:", text)),
-    ...steps.map((step) => line("Change:", wordsFor(step))),
+    ...[...closes, ...steps].map((step) => line("Change:", wordsFor(step))),
     ...waits.map((text) => line("Waits:", text)),
     ...notes.map((text) => line("Left alone:", text)),
   ];

@@ -17,8 +17,16 @@ export interface Start {
   workers?: { name: string; project?: string; hasCode?: boolean }[];
   databases?: { name: string; project?: string }[];
   buckets?: { name: string; project?: string }[];
-  domains?: { address: string; worker: string }[];
-  apps?: { name: string; project?: string; worker?: string; domain?: string; rules: string[] }[];
+  domains?: { address: string; worker: string; off?: boolean }[];
+  apps?: {
+    name: string;
+    project?: string;
+    worker?: string;
+    previews?: boolean;
+    domain?: string;
+    alsoOpens?: string;
+    rules: string[];
+  }[];
   policies?: { name: string; decision: "allow" | "bypass" }[];
   zones?: string[];
   routes?: { pattern: string; script: string }[];
@@ -53,6 +61,7 @@ export class ExampleCloudflare {
   readonly policies: Policy[];
   readonly tags: Tags[] = [];
   refuses: string | undefined;
+  watch: (() => void) | undefined;
   private readonly start: Start;
   private last = 0;
 
@@ -72,16 +81,28 @@ export class ExampleCloudflare {
       this.buckets.push({ name });
       this.mark("r2_bucket", name, name, project);
     }
-    for (const { address, worker } of start.domains ?? []) {
-      this.attach({ hostname: address, service: worker });
+    for (const { address, worker, off } of start.domains ?? []) {
+      this.attach({ hostname: address, service: worker, zone_id: "1", enabled: !off });
     }
-    for (const { name, project, worker, domain, rules } of start.apps ?? []) {
+    for (const { name, project, worker, previews, domain, alsoOpens, rules } of start.apps ?? []) {
       const worker_id = this.workers.find((one) => one.name === worker)?.id;
       const app = this.makeApp({
         type: "self_hosted",
         name,
         ...(domain === undefined ? {} : { domain }),
-        ...(worker_id === undefined ? {} : { destinations: [{ type: "worker", worker_id }] }),
+        ...(worker_id === undefined
+          ? {}
+          : {
+              destinations: [
+                {
+                  type: (previews ? "preview_worker" : "worker") as "worker",
+                  worker_id,
+                  ...(alsoOpens === undefined
+                    ? {}
+                    : { overrides: [{ behavior: "public" as const, path_pattern: alsoOpens }] }),
+                },
+              ],
+            }),
         policies: rules.map((rule) => ({ id: this.policy(rule) })),
       });
       this.mark("access_application", app.id ?? "", name, project);
@@ -108,10 +129,16 @@ export class ExampleCloudflare {
   }
 
   whoOpens(address: string): string[] {
-    const domain = this.domains.find(({ hostname }) => hostname === address);
-    if (!domain) return ["nobody"];
+    const worker = this.leadsTo(address);
+    if (!worker) return ["nobody"];
     const own = this.apps.find((app) => app.domain === address);
-    return own ? this.rulesOf(own) : this.whoReaches(domain.service);
+    return own ? this.rulesOf(own) : this.whoReaches(worker);
+  }
+
+  leadsTo(address: string): string | undefined {
+    const route = this.start.routes?.find(({ pattern }) => pattern === `${address}/*`);
+    const domain = this.domains.find(({ hostname, enabled }) => hostname === address && enabled);
+    return route?.script ?? domain?.service;
   }
 
   whoReaches(name: string): string[] {
@@ -148,9 +175,9 @@ export class ExampleCloudflare {
     }
   }
 
-  private makeWorker({ name }: { name: string }): Worker {
-    if (this.workers.some((one) => one.name === name)) throw new Refused(409, "Worker exists");
-    const worker = { id: this.id(), name, deployed_on: null } as Worker;
+  private makeWorker(asked: Pick<Worker, "name"> & Partial<Worker>): Worker {
+    if (this.workers.some(({ name }) => name === asked.name)) throw new Refused(409, "Exists");
+    const worker = { ...asked, id: this.id(), deployed_on: null } as Worker;
     this.workers.push(worker);
     return worker;
   }
@@ -161,11 +188,17 @@ export class ExampleCloudflare {
     return database;
   }
 
-  private attach({ hostname, service }: { hostname: string; service: string }): Domain {
+  private attach(asked: Partial<Domain> & { override_existing_origin?: boolean }): Domain {
+    const { hostname = "", service = "", zone_id, enabled = true } = asked;
+    const zone = (this.start.zones ?? ["example.com"])[Number(zone_id) - 1];
+    if (!zone || !`.${hostname}`.endsWith(`.${zone}`)) throw new Refused(400, "Wrong zone");
     if (!this.workers.some(({ name }) => name === service)) throw new Refused(404, "No Worker");
     const found = this.domains.find((one) => one.hostname === hostname);
-    if (found) return Object.assign(found, { service });
-    const domain = { id: this.id(), hostname, service } as Domain;
+    if (found && found.service !== service && !asked.override_existing_origin) {
+      throw new Refused(409, "Hostname is in use");
+    }
+    if (found) return Object.assign(found, { service, enabled });
+    const domain = { id: this.id(), hostname, service, enabled } as Domain;
     this.domains.push(domain);
     return domain;
   }
@@ -256,11 +289,9 @@ export class ExampleCloudflare {
       case "/tags/resources": {
         const first = Number(query.get("cursor") ?? 0);
         const next = first + page;
-        const after = next < this.tags.length ? String(next) : undefined;
-        return {
-          result: this.tags.slice(first, next),
-          result_info: { cursors: after ? { after } : {} },
-        };
+        const cursor = next < this.tags.length ? String(next) : null;
+        const result = this.tags.slice(first, next);
+        return { result, result_info: { count: result.length, cursor } };
       }
       default:
         throw new Refused(404, `Nothing is at ${path}`);
@@ -294,7 +325,7 @@ export class ExampleCloudflare {
       case "DELETE /access/apps/:id":
         return this.remove(this.apps, (app) => app.id === id);
       case "PUT /workers/domains":
-        return this.attach(body as { hostname: string; service: string });
+        return this.attach(body);
       case "PUT /tags":
         return this.setTags(body);
       default:
@@ -323,6 +354,7 @@ export class ExampleCloudflare {
       const text = await request.text();
       const result = this.change(request.method, path, text ? JSON.parse(text) : {});
       this.changes.push(asked);
+      this.watch?.();
       return Response.json({ success: true, result });
     } catch (error) {
       if (!(error instanceof Refused)) throw error;

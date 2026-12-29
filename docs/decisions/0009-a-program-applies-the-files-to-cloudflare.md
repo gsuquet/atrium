@@ -13,6 +13,11 @@ resource, and a custom domain for an address. Everything has the name that it ha
 address without a rule. An address opens by a rule of its own. Atrium keeps no e-mail address in Git, so three policies
 of Cloudflare Access, made by hand, say who `internet`, `sign-in` and `platform` are.
 
+**Closing comes before everything else.** The program first closes, in every project, what Git closes or opens to fewer
+people. A mistake in another file, a missing policy or a failure in another project does not stop that. The sign-in of a
+closed address stays, and lets nobody in, so the address cannot open again by accident. An address that moves to another
+component closes for a moment, so that nobody reaches a component that was never open to them.
+
 **What it never does.**
 
 * It deletes no database, bucket, queue, cache or Worker. When the time of something retired is over, it says so.
@@ -21,12 +26,14 @@ of Cloudflare Access, made by hand, say who `internet`, `sign-in` and `platform`
 * It undoes nothing because a file is missing. To close an address, Git has to say `nobody`.
 * It deploys no code. The repository of the component does, and its `wrangler.jsonc` names the resources that it uses.
 
-**Retired.** The addresses go away and nobody passes the sign-in any more. The Worker and its data stay, so bringing it
+**Retired.** The addresses close and nobody passes the sign-in any more. The Worker and its data stay, so bringing it
 back is the same in reverse. Its cron triggers go on until its code is taken away.
 
 **One package.** `cloudflare`, the client that Cloudflare publishes, has no dependency of its own. It knows how each
 list goes on to its next page, and its types say what each call takes. The program does not run in a Worker, so its
 size does not matter.
+
+Its list of tags stops after the first page, so the program reads that one itself.
 
 **The price.** The tags are a public beta of Cloudflare. A new Worker has no address until its code is there, so the
 program runs once more after the first deployment. None of this has run on a real account yet: the tests use an example

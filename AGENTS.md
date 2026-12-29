@@ -11,6 +11,8 @@ changes.
   `adapters/src/`, passes `adapters/src/contract.ts`, and keeps its own words: the core says "a change", only the
   GitHub adapter says "pull request".
 * The API is the only way in. The website and the CLI hold no rule and no key.
+* `apply/` is a program of its own, which GitHub Actions runs. Only its tests run here, with an example Cloudflare:
+  never run it with a key.
 * A new package needs a reason, written in the pull request.
 * `limits.json` holds every limit. Raise one only in the change that needs it, and say why.
 * Use the words of [About the architecture](docs/explanation/about-architecture.md#words) in the website, the CLI and

@@ -74,6 +74,53 @@ it("wants nothing of a project with a mistake, and goes on with the others", () 
   expect([...resources, ...endpoints]).toEqual([]);
 });
 
+it("still closes and retires in a project with a mistake", () => {
+  const { components, resources, endpoints } = on({
+    [`${shop}/resources/shop-db.yaml`]: { type: "databases" },
+    [`${shop}/components/orders.yaml`]: {
+      type: "service",
+      image: "a.example/b:1",
+      runs: "cloud",
+      retired,
+    },
+    [address]: { to: "storefront", openTo: "nobody" },
+  });
+  expect(components.map(({ name }) => name)).toEqual(["atrium", "orders"]);
+  expect(resources).toEqual([]);
+  expect(endpoints).toMatchObject([{ address: "shop.example.com", openTo: "nobody" }]);
+});
+
+it("closes an address wherever its component runs", () => {
+  const { endpoints } = on({
+    [`${shop}/components/storefront.yaml`]: { ...storefront, runs: "home" },
+    [address]: { to: "storefront", openTo: "nobody" },
+  });
+  expect(endpoints).toMatchObject([{ address: "shop.example.com", openTo: "nobody" }]);
+});
+
+it("keeps what is retired until the end of its last day", () => {
+  const { resources } = on({
+    [`${shop}/resources/shop-db.yaml`]: { ...database, retired: { ...retired, until: today } },
+  });
+  expect(resources).toMatchObject([{ retired: { until: today, over: false } }]);
+});
+
+it("does not let a project that stays at home run somewhere else", () => {
+  const path = `${shop}/project.yaml`;
+  const { components, faults } = on({
+    [path]: { ...project, privacy: "home" },
+    [address]: { to: "storefront", openTo: "nobody" },
+  });
+  expect(faults).toEqual([
+    { path, project: "shop", text: "shop stays at home, so nothing of it can run on Cloudflare" },
+  ]);
+  expect(components.map(({ name }) => name)).toEqual(["atrium"]);
+});
+
+it("says nothing about a mistake that holds no project up", () => {
+  expect(on({ "people/lea.yaml": { limits: "none" } }).faults).toEqual([]);
+});
+
 it("wants nothing at all when the platform cannot be read", () => {
   const { components, resources, endpoints, faults } = on({ "platform.yaml": undefined });
   expect([...components, ...resources, ...endpoints]).toEqual([]);
@@ -88,13 +135,16 @@ it("wants nothing on a place that the platform does not have", () => {
   ]);
 });
 
+it("closes an address that the privacy of its project does not allow", () => {
+  const { endpoints, components, faults } = on({
+    [`${shop}/project.yaml`]: { ...project, privacy: "private" },
+  });
+  expect(faults).toMatchObject([{ path: address, text: expect.stringContaining("not public") }]);
+  expect(endpoints).toMatchObject([{ address: "shop.example.com", openTo: "nobody" }]);
+  expect(components.map(({ name }) => name)).toEqual(["atrium"]);
+});
+
 it.each([
-  [
-    "everyone, from a private project",
-    { [`${shop}/project.yaml`]: { ...project, privacy: "private" } },
-    address,
-    "shop is not public",
-  ],
   [
     "an address outside the domains",
     { [`${shop}/endpoints/shop.example.org.yaml`]: { to: "storefront", openTo: "sign-in" } },

@@ -20,7 +20,8 @@ export interface FoundWorker extends Thing {
 }
 
 export interface Door extends Thing {
-  worker?: string;
+  workers: string[];
+  previews: string[];
   hosts: string[];
   rules: string[];
 }
@@ -29,6 +30,7 @@ export interface Lead {
   address: string;
   worker: string;
   domain?: string;
+  off?: boolean;
 }
 
 export interface Found {
@@ -59,6 +61,12 @@ export const zoneOf = (zones: Found["zones"], address: string) =>
     .filter(({ name }) => address === name || address.endsWith(`.${name}`))
     .sort((one, other) => other.name.length - one.name.length)[0];
 
+export function leadsTo({ address: from, domain }: Lead, address: string): boolean {
+  if (domain) return from === address;
+  const host = hostOf(from.replace(/^\w+:\/\//, ""));
+  return host.startsWith("*") ? address.endsWith(host.slice(1)) : host === address;
+}
+
 async function all<Item>(items: AsyncIterable<Item>): Promise<Item[]> {
   const found: Item[] = [];
   for await (const item of items) found.push(item);
@@ -71,6 +79,7 @@ function needed(text: string | undefined, what: string): string {
   return text;
 }
 
+type Mark = Cloudflare.ResourceTagging.ResourceTaggingListResponse;
 type App = Partial<Cloudflare.ZeroTrust.Access.ApplicationListResponse.SelfHostedApplication>;
 
 const hostOf = (uri: string) => (uri.split("/")[0] ?? "").toLowerCase();
@@ -112,12 +121,27 @@ const storesIn = (
     })),
 });
 
+async function marksIn(cloudflare: Cloudflare, account_id: string): Promise<Mark[]> {
+  const found: Mark[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await cloudflare.resourceTagging.list({
+      account_id,
+      tag: [mark],
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    found.push(...page.result);
+    cursor = (page.result_info as { cursor?: string | null }).cursor ?? undefined;
+  } while (cursor !== undefined);
+  return found;
+}
+
 export async function findIn(
   cloudflare: Cloudflare,
   account_id: string,
   { resources, endpoints }: Wanted,
 ): Promise<Found> {
-  const marks = await all(cloudflare.resourceTagging.list({ account_id, tag: [mark] }));
+  const marks = await marksIn(cloudflare, account_id);
   const projectOf = (type: Tag, id: string) => {
     const project = marks.find((one) => one.type === type && one.id === id)?.tags[mark];
     return project === undefined ? {} : { project };
@@ -179,23 +203,30 @@ export async function findIn(
     doors: apps.map((app) => {
       const { domain, destinations = [], self_hosted_domains = [], policies: rules = [] } = app;
       const id = needed(app.id, "a sign-in");
-      const worker = destinations.find((one) => one.type === "worker")?.worker_id;
+      const idsOf = (type: "worker" | "preview_worker") =>
+        destinations.flatMap((one) => (one.type === type ? [one.worker_id] : []));
+      const isChanged = destinations.some((one) => "overrides" in one && one.overrides?.length);
       const uris = destinations.flatMap((one) => ("uri" in one && one.uri ? [one.uri] : []));
       const hosts = [domain ?? "", ...uris, ...self_hosted_domains].map(hostOf).filter(Boolean);
       return {
         id,
         name: app.name ?? id,
-        ...(worker === undefined ? {} : { worker }),
+        workers: idsOf("worker"),
+        previews: idsOf("preview_worker"),
         hosts: [...new Set(hosts)],
-        rules: rules.map((rule) => rule.id ?? "made by hand"),
+        rules: [
+          ...rules.map((rule) => rule.id ?? "made by hand"),
+          ...(isChanged ? ["made by hand"] : []),
+        ],
         ...projectOf("access_application", id),
       };
     }),
     leads: [
-      ...domains.map(({ hostname, service, id }) => ({
+      ...domains.map(({ hostname, service, id, enabled }) => ({
         address: hostname,
         worker: service,
         domain: id,
+        off: !enabled,
       })),
       ...routes
         .flat()

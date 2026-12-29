@@ -1,14 +1,19 @@
 import type { ResourceType } from "@atrium/core";
 import type { Cloudflare } from "cloudflare";
-import { mark, storeTags } from "./found.ts";
+import { type Found, mark, storeTags } from "./found.ts";
 import type { Step } from "./plan.ts";
 
-type AppParams = Cloudflare.ZeroTrust.Access.ApplicationCreateParams;
+type App = Cloudflare.ZeroTrust.Access.ApplicationCreateParams;
+type Domain = Cloudflare.Workers.DomainUpdateParams & { override_existing_origin?: true };
 
 const location = "weur";
 
-export function actOn(cloudflare: Cloudflare, account_id: string, ids: Map<string, string>) {
+export type Act = (project: string, step: Step) => Promise<void>;
+
+export function actOn(cloudflare: Cloudflare, account_id: string, { workers }: Found): Act {
   const { access } = cloudflare.zeroTrust;
+  const workerIds = new Map(workers.map(({ name, id }) => [name, id]));
+  const doorIds = new Map<string, string>();
 
   const give = async (
     project: string,
@@ -37,69 +42,68 @@ export function actOn(cloudflare: Cloudflare, account_id: string, ids: Map<strin
   };
 
   const guard = async (
-    { project, door }: { project: string; door?: string },
-    rule: string | undefined,
-    where: object,
+    project: string,
+    { door, rule }: { door?: string; rule?: string },
+    name: string,
+    where: Pick<Extract<App, { domain: string }>, "destinations"> & { domain?: string },
   ) => {
     const app = {
       account_id,
       type: "self_hosted",
+      name: `Atrium: ${name}`,
       app_launcher_visible: false,
       policies: rule === undefined ? [] : [{ id: rule, precedence: 1 }],
       ...where,
-    } as AppParams;
-    if (door !== undefined) {
-      await access.applications.update(door, app);
+    } as App;
+    const known = door ?? doorIds.get(name);
+    if (known !== undefined) {
+      await access.applications.update(known, app);
       return;
     }
     const made = await access.applications.create(app);
-    await give(project, "access_application", "id" in made ? made.id : undefined);
+    doorIds.set(name, await give(project, "access_application", "id" in made ? made.id : ""));
   };
 
-  return async (step: Step): Promise<void> => {
+  return async (project, step) => {
     switch (step.do) {
       case "make worker": {
-        const { name, project } = step;
         const { id } = await cloudflare.workers.beta.workers.create({
           account_id,
-          name,
+          name: step.name,
           subdomain: { enabled: false, previews_enabled: false },
         });
-        ids.set(name, await give(project, "worker", id));
+        workerIds.set(step.name, await give(project, "worker", id));
         return;
       }
       case "make store":
-        await give(step.project, storeTags[step.type], await make[step.type](step.name));
+        await give(project, storeTags[step.type], await make[step.type](step.name));
         return;
-      case "guard address":
-        await guard(step, step.rule, {
-          name: `Atrium: ${step.address}`,
-          domain: step.address,
-          destinations: [{ type: "public", uri: step.address }],
-        });
-        return;
-      case "guard worker": {
-        const worker_id = ids.get(step.worker);
-        if (!worker_id) throw new Error(`Cloudflare has no Worker called ${step.worker}`);
-        await guard(step, step.rule, {
-          name: `Atrium: ${step.worker}`,
-          destinations: [{ type: "worker", worker_id }],
-        });
+      case "guard address": {
+        const { address } = step;
+        const destinations = [{ type: "public" as const, uri: address }];
+        await guard(project, step, address, { domain: address, destinations });
         return;
       }
-      case "attach":
-        await cloudflare.workers.domains.update({
+      case "guard worker": {
+        const worker_id = workerIds.get(step.worker);
+        if (!worker_id) throw new Error(`Cloudflare has no Worker called ${step.worker}`);
+        await guard(project, step, step.worker, { destinations: [{ type: "worker", worker_id }] });
+        return;
+      }
+      case "attach": {
+        const domain: Domain = {
           account_id,
           hostname: step.address,
           service: step.worker,
           zone_id: step.zone,
-        });
+          enabled: true,
+          ...(step.moves ? { override_existing_origin: true } : {}),
+        };
+        await cloudflare.workers.domains.update(domain);
         return;
+      }
       case "detach":
         await cloudflare.workers.domains.delete(step.domain, { account_id });
-        return;
-      case "unguard":
-        await access.applications.delete(step.door, { account_id });
         return;
     }
   };

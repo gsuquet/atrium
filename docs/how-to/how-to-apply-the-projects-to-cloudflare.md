@@ -26,7 +26,7 @@ node apply/src/main.ts ../gitops-tenants
     | `Atrium: platform` | Allow | The people of the platform |
 
 2. Create a token that can only read, for this account and its domains: Workers Scripts, Workers Routes, D1, Workers R2
-   Storage, Queues, Workers KV Storage, Access: Apps and Policies, Zone, DNS, and the tags of the account.
+   Storage, Queues, Workers KV Storage, Access: Apps and Policies, Zone, DNS, and Tag Read.
 3. Run the program with it. It changes nothing.
 
     ```sh
@@ -45,14 +45,16 @@ node apply/src/main.ts ../gitops-tenants
 ## Hand over a Worker that exists
 
 The program does not touch a Worker, a database or a bucket that it did not make. To hand one over, give it the tag
-`atrium-project` with the name of its project as the value, in the tags of the resource on Cloudflare.
+`atrium-project` with the name of its project as the value, under **Manage Account**, then **Resource Tagging**. The tags
+that a Worker has in its own settings are something else.
 
 From then on a sign-in stands in front of the whole Worker, except the addresses that Git opens. The program stops
-first if another address or route leads to that Worker and Git does not name it.
+first if another address or route leads to that Worker and Git does not open it. WebSockets do not work on the addresses
+that only the sign-in of the Worker covers.
 
 ## Let it change Cloudflare
 
-Not yet. `--change` makes the changes, and needs a token that can also edit all of the above except Zone and DNS. That
+Not yet. `--change` makes the changes, and needs a token that can also edit all of the above except Zone and DNS, with Tag Write. That
 token can replace every Worker of the account, so these come first:
 
 * the required checks of `gitops-tenants`, so that nobody goes around the rules of Atrium;
@@ -62,6 +64,8 @@ token can replace every Worker of the account, so these come first:
 
 * **It says that something exists already.** A run may have stopped between making it and marking it. If it is yours,
   hand it over as above.
+* **It cannot make a bucket whose name is taken.** It does not see buckets that are bound to a jurisdiction, such as the
+  European Union.
 * **It failed in the middle.** What is done stays done. Run it again: it goes on where it stopped.
 * **A new address does not open.** Connect the repository to the Worker, deploy it once, then run the program again.
 * **The code does not find its database.** Name it in the `wrangler.jsonc` of the component, by its name in Git.
