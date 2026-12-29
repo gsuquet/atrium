@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Document } from "./documents.ts";
 import { documents } from "./example.test-support.ts";
 import { noAnswer, tools } from "./example-tools.test-support.ts";
 import type { Preparation } from "./prepare.ts";
@@ -146,6 +147,21 @@ describe("the press", () => {
           [file]: { type: "web-app", repository: "a.example/b/c", runs: "cloud", note },
         }),
       });
+    const asked = { path: "retire" as const, answers: { what: "storefront" }, now, who: lea };
+    const seen = await seenBy(lea, asked, held("one"));
+    expect(
+      await press(held("two").adapters, { ...asked, seen, typed: "storefront" }),
+    ).toMatchObject({ outcome: "look-again" });
+  });
+
+  it("asks to look again when only something around the fields is another thing", async () => {
+    const file = "projects/shop/components/storefront.yaml";
+    const held = (label: string) => {
+      const files = documents();
+      return tools({
+        documents: new Map([...files, [file, { ...(files.get(file) as Document), label }]]),
+      });
+    };
     const asked = { path: "retire" as const, answers: { what: "storefront" }, now, who: lea };
     const seen = await seenBy(lea, asked, held("one"));
     expect(

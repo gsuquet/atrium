@@ -56,20 +56,19 @@ export function specOf(document: Json | undefined, { kind, name }: Described): F
   if (fields.section("metadata").text("name") !== name) {
     throw new Unreadable(`metadata.name must be ${name}, as in its path`);
   }
-  return fields.section("spec");
+  const around = document as Document;
+  return fieldsOf(fields.has("spec") ? around.spec : {}, "spec.", around);
 }
 
 export function specIn(document: Json | undefined): Document {
   return isDocument(document) && isDocument(document.spec) ? document.spec : {};
 }
 
-export function likelySpecIn(document: Json | undefined): Document {
-  if (!isDocument(document)) return {};
-  if (isDocument(document.spec)) return document.spec;
-  const typo = Object.keys(document).find(
-    (key) => isAlmost(key, "spec") && isDocument(document[key]),
+export function textsAnywhere(value: Json | undefined, field: string): string[] {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, held]) =>
+    typeof held === "string" && isAlmost(key, field) ? [held] : textsAnywhere(held, field),
   );
-  return typo === undefined ? document : (document[typo] as Document);
 }
 
 function fileOf(path: string, spec: Document, held: Json | undefined): Document {

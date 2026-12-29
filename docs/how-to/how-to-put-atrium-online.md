@@ -54,7 +54,7 @@ This starts a project in a repository of yours, and tells how long each part too
     apiVersion: atrium.gsuquet.com/v1alpha1
     kind: Person
     metadata:
-      name: $login
+      name: "$login"
     spec:
       runsPlatform: true
     YAML

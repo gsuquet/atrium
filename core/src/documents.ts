@@ -40,7 +40,7 @@ export function isAlmost(written: string, field: string): boolean {
   );
 }
 
-export function fieldsOf(value: Json | undefined, place = ""): Fields {
+export function fieldsOf(value: Json | undefined, place = "", around: Document = {}): Fields {
   if (!isDocument(value)) {
     throw new Unreadable(
       place ? `${place.slice(0, -1)} does not hold fields` : "it does not hold fields",
@@ -51,6 +51,10 @@ export function fieldsOf(value: Json | undefined, place = ""): Fields {
     const typo = Object.keys(value).find((found) => isAlmost(found, key));
     if (typo !== undefined) {
       throw new Unreadable(`${place}${typo} is not a field here, it must be ${key}`);
+    }
+    const outside = Object.keys(around).find((found) => isAlmost(found, key));
+    if (outside !== undefined) {
+      throw new Unreadable(`${outside} is not a field here, it must be ${place}${key}`);
     }
     return false;
   };

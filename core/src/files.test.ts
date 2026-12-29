@@ -59,27 +59,58 @@ it("asks for the name of a field as Kubernetes writes it", () => {
   ]);
 });
 
-it.each([
+const around = { apiVersion, kind: "Component", metadata: { name: "orders" } };
+const { repository, ...rest } = spec;
+
+it.each<[string, Json]>([
   ["written without its shape", spec],
-  ["with a typo in spec", { ...orders, spec: null, spc: spec }],
+  ["with a typo in spec", { ...around, spc: spec }],
+  ["with another word for spec", { ...around, specification: spec }],
+  ["with one line outside spec", { ...around, spec: rest, repository }],
+  ["with an empty spec beside another", { ...around, spec: {}, specs: { repository } }],
+  ["with a list in spec", { ...around, spec: [{ repository }] }],
 ])("still knows which repository a file claims when it is %s", (_, file) => {
-  expect(read(withFile(file)).claims).toContainEqual({
-    project: "shop",
-    component: "orders",
-    repository: "a.example/lea/orders",
-    runs: true,
-  });
+  const { claims, components } = read(withFile(file));
+  expect(components.has("orders")).toBe(false);
+  expect(claims).toContainEqual({ project: "shop", component: "orders", repository, runs: true });
 });
 
-it("does not take a mark outside spec for a retired component", () => {
-  const { claims, components } = read(withFile({ ...orders, retired: { by: "lea" } }));
-  expect(components.get("orders")?.retired).toBeUndefined();
-  expect(claims.find(({ component }) => component === "orders")?.runs).toBe(true);
+it("takes no claim from a note around the fields of a file that is right", () => {
+  const { claims, faults } = read(withFile({ ...orders, links: { repository: "a.example/x/y" } }));
+  expect(faults).toEqual([]);
+  expect(claims.filter(({ component }) => component === "orders")).toEqual([
+    { project: "shop", component: "orders", repository, runs: true },
+  ]);
 });
 
-it("still knows whose project it is when its file is written without its shape", () => {
+it.each([
+  ["limits", "limits"],
+  ["limit", "limits"],
+])("does not pass over %s when it is written outside spec", (written, field) => {
+  const kim = { apiVersion, kind: "Person", metadata: { name: "kim" } };
+  const file = { ...kim, [written]: { projects: 1, cost: 0 } };
+  expect(read(withFile(file, "people/kim.yaml")).faults).toEqual([
+    {
+      path: "people/kim.yaml",
+      text: `${written} is not a field here, it must be spec.${field}`,
+    },
+  ]);
+});
+
+it.each<Json[]>([
+  [{ owner: "lea" }],
+  [
+    {
+      apiVersion,
+      kind: "Project",
+      metadata: { name: "shop" },
+      spec: { runs: "cloud" },
+      owner: "lea",
+    },
+  ],
+])("still knows whose project it is when owner is not under spec: %j", (held) => {
   const file = `${shop}/project.yaml`;
-  expect(read(withFile({ owner: "lea" }, file)).faults).toContainEqual(
+  expect(read(withFile(held, file)).faults).toContainEqual(
     expect.objectContaining({ path: file, owner: "lea" }),
   );
 });

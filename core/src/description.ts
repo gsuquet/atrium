@@ -1,12 +1,13 @@
-import { type Documents, type Fields, isAlmost, type Json, Unreadable } from "./documents.ts";
+import { type Documents, type Fields, isDocument, type Json, Unreadable } from "./documents.ts";
 import {
   type Described,
   describedAt,
-  likelySpecIn,
   partPath,
   platformPath,
   projectPath,
+  specIn,
   specOf,
+  textsAnywhere,
 } from "./files.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
@@ -201,18 +202,13 @@ function sourceOf(fields: Fields): Component["source"] {
 }
 
 function ownerIn(document: Json | undefined): string | undefined {
-  const { owner } = likelySpecIn(document);
+  const owner = specIn(document).owner ?? (isDocument(document) ? document.owner : undefined);
   return typeof owner === "string" ? owner : undefined;
 }
 
-function claimsIn(document: Json | undefined) {
-  const spec = likelySpecIn(document);
-  const runs = !("retired" in spec) || spec.retired === null;
-  return Object.entries(spec).flatMap(([key, value]) =>
-    typeof value === "string" && isAlmost(key, "repository")
-      ? [{ repository: repositoryAt(value), runs }]
-      : [],
-  );
+function claimedBy(component: Component | undefined, document: Json | undefined): string[] {
+  if (!component) return textsAnywhere(document, "repository").map(repositoryAt);
+  return "repository" in component.source ? [component.source.repository] : [];
 }
 
 const projectOf = (described: Described) =>
@@ -297,8 +293,6 @@ export function readDocuments(documents: Documents): Description {
       if (found) to.set(name, found);
     };
     if (kind === "Component") {
-      const found = claimsIn(documents.get(path));
-      claims.push(...found.map((claim) => ({ project: owner, component: name, ...claim })));
       add(components, (fields) => ({
         ...part,
         type: fields.oneOf("type", componentTypes),
@@ -307,6 +301,11 @@ export function readDocuments(documents: Documents): Description {
         runs: placeOf(fields, platform),
         ...retiredOf(fields),
       }));
+      const document = documents.get(path);
+      const runs = (specIn(document).retired ?? null) === null;
+      for (const repository of claimedBy(components.get(name), document)) {
+        claims.push({ project: owner, component: name, repository, runs });
+      }
     } else if (kind === "Resource") {
       add(resources, (fields) => ({
         ...part,
