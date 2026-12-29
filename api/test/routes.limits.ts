@@ -82,19 +82,22 @@ function sendBy(wayIn: WayIn, address: string, body?: object) {
   return request;
 }
 
-async function busyGitHub() {
-  const github = exampleGitHub({ files, app });
+async function busyGitHub(wayIn: WayIn) {
+  const isAlone = wayIn === "its own key";
+  const github = exampleGitHub({ files, app, checks: isAlone ? ["files"] : [] });
+  const author = isAlone ? "atrium[bot]" : "sam";
   github.wait(Date.now() - github.time());
-  const atrium = createAtrium({ pretend, repository, fetch: github.fetch }, () => {});
-  const prepared = await atrium(send("paths/project/prepare", { answers }));
+  const atrium = waysIn[wayIn](github.fetch);
+  const prepared = await atrium(sendBy(wayIn, "paths/project/prepare", { answers }));
   const { seen } = (await prepared.json()) as { seen: string };
-  await atrium(send("paths/project/press", { answers, seen }));
+  await atrium(sendBy(wayIn, "paths/project/press", { answers, seen }));
+  if (isAlone) github.finishChecks("1");
   const [first] = github.pulls;
   const record = github.head()?.message ?? "";
   for (let made = 1; made < changes; made += 1) {
     github.branch(`atrium/${made}`);
     github.push({}, record, `atrium/${made}`);
-    github.propose({ branch: `atrium/${made}` }).state = first?.state ?? "OPEN";
+    github.propose({ branch: `atrium/${made}`, author }).state = first?.state ?? "OPEN";
   }
   github.branch("by-hand");
   for (let made = 0; made < pullRequestsOfOthers; made += 1) {
@@ -104,7 +107,7 @@ async function busyGitHub() {
 }
 
 async function measured(wayIn: WayIn, address: string, asked?: Record<string, string>) {
-  const github = await busyGitHub();
+  const github = await busyGitHub(wayIn);
   const answersOfGitHub: string[] = [];
   const recorded = () =>
     waysIn[wayIn](async (url, init) => {

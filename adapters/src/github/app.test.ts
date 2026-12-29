@@ -1,7 +1,7 @@
 import { generateKeyPairSync, webcrypto } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { type KeptKeys, keyOf } from "./app.ts";
-import { exampleGitHub } from "./example-github.test-support.ts";
+import { exampleGitHub, type GitHubStart } from "./example-github.test-support.ts";
 import { createGitHub, type Told } from "./index.ts";
 
 const repository = "example/projects";
@@ -17,8 +17,12 @@ const asGitHubGivesIt = String(secret.export({ type: "pkcs1", format: "pem" }));
 const asOthersDo = String(secret.export({ type: "pkcs8", format: "pem" }));
 const app = { id: "Iv23example", installation: "42" };
 
-function start({ privateKey = asGitHubGivesIt, installation = "42" } = {}) {
-  const github = exampleGitHub({ app: { ...app, publicKey } });
+function start({
+  privateKey = asGitHubGivesIt,
+  installation = "42",
+  ...rules
+}: GitHubStart & { privateKey?: string; installation?: string } = {}) {
+  const github = exampleGitHub({ app: { ...app, publicKey }, checks: ["files"], ...rules });
   const kept: KeptKeys = new Map();
   const told: Told[] = [];
   const shared = {
@@ -30,7 +34,7 @@ function start({ privateKey = asGitHubGivesIt, installation = "42" } = {}) {
   const keyFor = (may: "read" | "write") =>
     keyOf({ ...shared, app: { ...app, installation, privateKey }, may, kept });
   const codeFor = (may: "read" | "write") =>
-    createGitHub({ ...shared, token: keyFor(may), pause: async () => {} }).code;
+    createGitHub({ ...shared, token: keyFor(may), alone: true, pause: async () => {} }).code;
   return { github, told, keyFor, codeFor };
 }
 
@@ -95,6 +99,8 @@ describe("The key of the App", () => {
     const code = codeFor("write");
     const { revision: base } = await code.read();
     expect(await code.save({ ...garden, base })).toEqual({ id: "1" });
+    expect(github.head()?.message).toBe("Start");
+    github.finishChecks("1");
     expect(github.head()?.message).toContain('"by":"lea"');
     expect(github.pulls[0]?.body).toContain("Pressed in Atrium by lea");
   });
@@ -116,6 +122,38 @@ describe("The key of the App", () => {
     await expect(removed.keyFor("read")()).rejects.toThrow("gave the App no key: 404");
     expect(removed.told).toMatchObject([{ doing: "key", fault: expect.stringContaining("404") }]);
   });
+});
+
+it.each([
+  ["no check is required", { checks: [] }],
+  ["the rules are hidden", { hides: "rules" }],
+  ["changes made side by side could both go in", { upToDate: false }],
+  ["GitHub may not merge by itself", { mergesItself: false }],
+] satisfies [string, GitHubStart][])(
+  "writes nothing with its own key when %s",
+  async (_, rules) => {
+    const { github, codeFor } = start(rules);
+    const code = codeFor("write");
+    expect(await code.works()).toBe(false);
+    const { revision: base } = await code.read();
+    await expect(code.save({ ...garden, base })).rejects.toThrow("example/projects");
+    expect(github.pulls).toEqual([]);
+  },
+);
+
+it("knows only the changes that the App itself proposed", async () => {
+  const { github, codeFor } = start();
+  const code = codeFor("write");
+  const { revision: base } = await code.read();
+  await code.save({ ...garden, base });
+  github.finishChecks("1");
+  github.branch("atrium/by-hand");
+  github.push({}, github.head()?.message, "atrium/by-hand");
+  github.propose({ branch: "atrium/by-hand" });
+  const listed = await code.changes({ by: "lea", projects: [], repositories: [], last: 50 });
+  expect(listed.map(({ id }) => id)).toEqual(["1"]);
+  expect(await code.change("1")).toBeDefined();
+  expect(await code.change("2")).toBeUndefined();
 });
 
 it("writes only the files that describe the platform and its projects", async () => {

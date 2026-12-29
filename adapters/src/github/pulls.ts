@@ -16,6 +16,7 @@ export interface Pull {
   title: string;
   headRefName: string;
   isCrossRepository: boolean;
+  viewerDidAuthor: boolean;
   createdAt: string;
   autoMergeRequest: { enabledAt: string | null } | null;
   mergedAt: string | null;
@@ -36,7 +37,7 @@ export interface Main {
 }
 
 export const pull = `
-  number state title headRefName isCrossRepository createdAt
+  number state title headRefName isCrossRepository viewerDidAuthor createdAt
   autoMergeRequest { enabledAt } mergedAt mergeCommit { oid }
   commits(first: 1) { nodes { commit { message parents(first: 1) { nodes { oid } } } } }
   statusCheckRollup { state contexts(first: 100) { nodes {

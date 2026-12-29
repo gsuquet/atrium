@@ -3,11 +3,19 @@
 People sign in with Cloudflare Access, and Atrium changes Git with the key of its own GitHub App. Nobody needs a GitHub
 account. [Decision 8](../decisions/0008-atrium-confirms-and-writes-alone.md) says why it works this way.
 
-Do this first with a repository to try things in, such as `atrium-test`, never with `gitops-tenants`: the checks that
-GitHub requires there have to be in place before Atrium gets a key to it.
+Do this first with a repository to try things in, never with `gitops-tenants`: the checks that GitHub requires there
+have to be in place before Atrium gets a key to it.
 
-You need an Atrium that is [online](how-to-put-atrium-online.md). While only some of the settings below are there,
-Atrium opens to nobody and says which ones are missing.
+You need:
+
+* An Atrium that is [online](how-to-put-atrium-online.md).
+* A repository with its first two files, as in
+  [the first two steps here](how-to-put-atrium-online.md#time-a-real-commit). Name the file in `people/` after the name
+  that you give yourself in `PEOPLE` below.
+* A plan that has rulesets for that repository: on the free plan of GitHub, it has to be public. A private `atrium-test`
+  would show Atrium no rules, and then Atrium changes nothing.
+
+While only some of the settings below are there, Atrium opens to nobody and says which ones are missing.
 
 ## Create the GitHub App
 
@@ -29,6 +37,17 @@ Atrium opens to nobody and says which ones are missing.
 5. Select **Install App**, then **Only select repositories**, and choose the one repository. The number at the end of the
    address of the page that follows is the installation.
 
+## Hold the App with rules
+
+Atrium writes with its own key only when it can see these rules, so that changes go in one by one.
+
+1. In the settings of the repository, switch on **Allow auto-merge** and **Automatically delete head branches**.
+2. Under **Rules**, add a ruleset for the default branch: require a pull request, and require at least one status check
+   with **Require branches to be up to date before merging**. Give nobody a bypass, the App least of all. Ask for no
+   approval: nobody would give it.
+3. Add a second ruleset for the branches `atrium/**` that restricts creations, updates and deletions, and let only the
+   App bypass it. Then what goes in is what the person confirmed.
+
 ## Let people sign in
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open the Worker `atrium`, then
@@ -39,7 +58,11 @@ Atrium opens to nobody and says which ones are missing.
 4. Let the build look at a new version, or it takes each one back. In **Zero Trust**, create a **service token**, and add a
    policy to the application with the action **Service Auth** that includes this token. Then add its two parts to the
    settings of the Worker, under **Builds**, as secrets of the build: `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET`. The
-   token passes Access, but Atrium itself does not let it in.
+   token passes Access, but Atrium itself does not let it in. It ends after the time that you choose, one year unless you
+   say otherwise.
+
+The build cannot sign in, so it does not see a wrong team domain or AUD tag, nor a wrong key of the App. **Try it** below
+does.
 
 Groups are used only when the sign-in service behind Access gives a claim called `groups`, and you add it to the claims
 of that service in Zero Trust. Access cuts claims above about 1 KB, so with many groups a person can miss some rights.
@@ -60,7 +83,7 @@ ID. Atrium makes the table itself.
     | `PEOPLE` | The name of each e-mail address, as JSON: `{"lea@example.com": "lea"}` |
 
     A name is what the files in Git call the person, as in `people/<name>.yaml`. Everybody can read it there, so do not
-    use the address. Two people never share a name: they would have the same rights and passkeys.
+    use the address, and leave out spaces, colons and slashes. Two people never share a name: they would have the same rights and passkeys.
 2. Delete the `.pem` file from your computer. You can always generate another one.
 3. Add the rest to [`api/wrangler.jsonc`](../../api/wrangler.jsonc), and merge the change. None of it is secret.
 
@@ -71,7 +94,7 @@ ID. Atrium makes the table itself.
     "vars": {
       "GITHUB_APP_ID": "<the Client ID>",
       "GITHUB_APP_INSTALLATION": "<the number of the installation>",
-      "GITHUB_REPOSITORY": "<your login>/atrium-test",
+      "GITHUB_REPOSITORY": "<your login>/<the repository>",
       "POLICY_AUD": "<the AUD tag>",
       "TEAM_DOMAIN": "https://<your team>.cloudflareaccess.com"
     }
@@ -91,6 +114,10 @@ ID. Atrium makes the table itself.
 
 * **Somebody took over Atrium, or its private key.** [Suspend the App](https://github.com/settings/installations) on GitHub: this
   stops it at once. Then generate another private key, delete the old one, and undo the changes in Git.
+* **Every new version is taken back.** The service token of the build may have ended: refresh it in **Zero Trust**.
+* **Atrium says "Sign in first" to everybody.** The team domain or the AUD tag is wrong.
+* **Atrium cannot save.** The log of the Worker says why. If it says that the repository must merge by itself, a rule is
+  missing.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:

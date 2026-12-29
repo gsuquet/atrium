@@ -12,11 +12,12 @@ export function createGitHub({
   repository,
   pause = wait,
   now = Date.now,
+  alone = false,
   ...connection
-}: Connection & { repository: string } & Partial<Pick<Setting, "pause" | "now">>) {
+}: Connection & { repository: string } & Partial<Pick<Setting, "pause" | "now" | "alone">>) {
   const ask = connectTo(connection);
   return {
-    code: createCode({ ask, repository, pause, now, tell: connection.tell }),
+    code: createCode({ ask, repository, pause, now, alone, tell: connection.tell }),
     visitor: () => visitorOf(ask, repository),
   };
 }

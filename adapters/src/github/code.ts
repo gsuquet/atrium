@@ -129,12 +129,14 @@ export interface Setting {
   pause: (milliseconds: number) => Promise<void>;
   now: () => number;
   tell?: ((told: Told) => void) | undefined;
+  alone?: boolean;
 }
 
-export function createCode({ ask, repository, pause, now, tell }: Setting): Code {
+export function createCode({ ask, repository, pause, now, tell, alone = false }: Setting): Code {
   const [owner, name] = repository.split("/");
   const here = { owner, name };
   let known: Place | undefined;
+  const isOurs = ({ viewerDidAuthor }: Pull) => !alone || viewerDidAuthor;
 
   function placeOf({ id, autoMergeAllowed, defaultBranchRef }: Repository): Place {
     if (!defaultBranchRef) throw new GitHubFault(`${repository} has no commit yet`);
@@ -150,7 +152,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
       branch: defaultBranchRef.name,
       head: defaultBranchRef.target.oid,
       mustPass,
-      oneByOne: mustPass.length === 0 || (upToDate && autoMergeAllowed),
+      oneByOne: mustPass.length === 0 ? !alone : upToDate && autoMergeAllowed,
     };
     return known;
   }
@@ -277,7 +279,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
     if (edit.kind !== "write") return "moved";
     const place = known ?? (await look());
     if (!place.oneByOne) {
-      const fault = `${repository} must merge by itself, and only what is up to date`;
+      const fault = `${repository} must merge by itself, and only what is checked and up to date`;
       tell?.({ doing: "propose", milliseconds: 0, fault });
       throw new GitHubFault(fault);
     }
@@ -309,7 +311,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
       const { nodes, pageInfo } = page.found.pullRequests;
       const landed = page.found.newest.target.history.nodes;
       for (const one of nodes) {
-        if (isCameLate(one)) continue;
+        if (isCameLate(one) || !isOurs(one)) continue;
         const change = changeIn(withItsCommit(one, landed), page.main, now());
         if (change) yield change;
       }
@@ -334,7 +336,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
       if (!/^\d{1,9}$/.test(id)) return undefined;
       try {
         const { pull, main } = await lookAt(Number(id));
-        return changeIn(pull, main, now());
+        return isOurs(pull) ? changeIn(pull, main, now()) : undefined;
       } catch (error) {
         if (isMissing(error, "pullRequest")) return undefined;
         throw error;

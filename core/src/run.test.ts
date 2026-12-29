@@ -267,6 +267,16 @@ describe("the press", () => {
     ).toMatchObject({ outcome: "look-again" });
   });
 
+  it.each(["lea marin", "lea/marin", "lea:marin", "group:makers", ""])(
+    "lets nobody in under the name “%s”, which no file could hold",
+    async (name) => {
+      const { adapters } = tools();
+      adapters["sign-in"].groupsOf = async () => [];
+      const asked = { ...garden, who: { name, agent: false } };
+      expect(obstacleIn(await prepare(adapters, asked))?.title).toContain("has no access yet");
+    },
+  );
+
   it("lets in only who has access", async () => {
     const asked = { ...garden, who: { name: "noa", agent: false } };
     const preparation = await prepare(tools().adapters, asked);

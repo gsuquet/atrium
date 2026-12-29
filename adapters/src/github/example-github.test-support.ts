@@ -30,6 +30,7 @@ interface Pull {
   head: string;
   state: "OPEN" | "CLOSED" | "MERGED";
   fromAFork: boolean;
+  author: string;
   mergesItself: boolean;
   createdAt: string;
   mergedAt?: string;
@@ -243,8 +244,11 @@ export function exampleGitHub({
     };
   }
 
+  let viewer = "";
+
   const pullOf = (pull: Pull) => ({
     ...pull,
+    viewerDidAuthor: pull.author === viewer,
     id: `pull-${pull.number}`,
     headRefName: pull.branch,
     headRefOid: pull.head,
@@ -333,7 +337,7 @@ export function exampleGitHub({
       const head = branches.get(headRefName);
       if (!head) throw new Fault("UNPROCESSABLE", "Head sha can't be blank");
       if (head === mainHead()) throw new Fault("UNPROCESSABLE", "No commits between them");
-      const pull = propose({ branch: headRefName, title, body });
+      const pull = propose({ branch: headRefName, title, body, author: viewer });
       return { pullRequest: pullOf(pull) };
     },
     mergePullRequest({ pullRequestId, expectedHeadOid, mergeMethod, commitHeadline, commitBody }) {
@@ -376,11 +380,13 @@ export function exampleGitHub({
     title = "By hand",
     body = "",
     fromAFork = false,
+    author = "somebody",
   }: {
     branch: string;
     title?: string;
     body?: string;
     fromAFork?: boolean;
+    author?: string;
   }): Pull {
     const head = branches.get(branch) ?? "";
     const pull: Pull = {
@@ -392,6 +398,7 @@ export function exampleGitHub({
       head,
       state: "OPEN",
       fromAFork,
+      author,
       mergesItself: false,
       createdAt: now(),
       checks: checks.map((name) => ({ name, conclusion: null, startedAt: now() })),
@@ -464,6 +471,7 @@ export function exampleGitHub({
     const person = people[headers.get("Authorization")?.replace(/^bearer /i, "") ?? ""];
     if (!person) return Response.json({ message: "Bad credentials" }, { status: 401 });
     const { query, variables } = JSON.parse(String(init.body));
+    viewer = person.login;
     const { data, errors } = await graphql({
       schema,
       source: query,

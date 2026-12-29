@@ -21,6 +21,7 @@ const garden = "projects/garden/project.yaml";
 
 interface Found {
   outcome?: string;
+  run?: string;
   seen?: string;
   challenge?: string;
   ask?: { challenge: string };
@@ -36,7 +37,7 @@ async function start() {
   vi.resetModules();
   const worker = (await import("../src/worker.ts")).default;
   const { app, settings } = await appSettings();
-  const github = exampleGitHub({ files, app });
+  const github = exampleGitHub({ files, app, checks: ["files"] });
   github.wait(Date.now() - github.time());
   const access = await exampleAccess(Date.now);
   vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
@@ -71,7 +72,9 @@ async function start() {
     (await askAs(who, address, body)).json() as Promise<Found>;
   const walk = async (who: string, path: string, given: object, more: object = {}) => {
     const { seen } = await jsonAs(who, `paths/${path}/prepare`, { answers: given });
-    return jsonAs(who, `paths/${path}/press`, { answers: given, seen, ...more });
+    const found = await jsonAs(who, `paths/${path}/press`, { answers: given, seen, ...more });
+    if (found.run) github.finishChecks(found.run);
+    return found;
   };
   const addPasskey = async (who: string, id: string) => {
     const phone = await exampleAuthenticator(origin, { id });

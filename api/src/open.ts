@@ -60,7 +60,7 @@ function openAlone(
       tell,
       ...fetch,
     });
-    const { code } = createGitHub({ token, repository, tell, ...fetch });
+    const { code } = createGitHub({ token, repository, tell, alone: true, ...fetch });
     return { ...pretend().adapters, code, delivery: notYet, "sign-in": signIn };
   };
 

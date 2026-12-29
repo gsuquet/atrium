@@ -12,6 +12,10 @@ there.
 hour and opens one repository. The key that can write is made for one press. The key to read is kept for ten minutes at
 most, in memory only. Atrium writes only `platform.yaml` and the files in `groups/`, `people/` and `projects/`.
 
+**The rules on GitHub.** Atrium writes with its own key only when it sees that a check is required, that branches must be
+up to date, and that GitHub merges by itself. Two presses at once then cannot both go in. It follows only the changes
+that the App itself proposed.
+
 **The passkey.** What a person signs names them, the change with its answers and every file it writes, and the
 revision of Git. It holds for five minutes. A signature for one change does nothing for another, nor for the same change
 once Git has moved. The public keys are in D1. The first passkey of a person needs only their sign-in, and each further
