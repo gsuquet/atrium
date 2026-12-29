@@ -8,7 +8,6 @@ export function Button(
   props: PressTarget & {
     kind?: "main" | "quiet" | "danger";
     small?: boolean;
-    off?: boolean;
     children: Element;
   },
 ) {

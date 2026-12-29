@@ -206,6 +206,7 @@ function RunsOn() {
 
 function ProjectTabs() {
   const [tab, setTab] = createSignal("Overview");
+  const [empty, setEmpty] = createSignal("Overview");
   return (
     <Component name="Tabs" one>
       <div>
@@ -224,6 +225,14 @@ function ProjectTabs() {
           onChoose={setTab}
         >
           <p>The page {tab()}</p>
+        </Tabs>
+        <Tabs
+          label="garden, an empty project"
+          tabs={[{ name: "Overview" }, { name: "Settings" }]}
+          chosen={empty()}
+          onChoose={setEmpty}
+        >
+          <p>The page {empty()}</p>
         </Tabs>
       </div>
     </Component>
@@ -361,7 +370,16 @@ function Notifications() {
           detail="You started this."
           status={{ state: "works", word: "Just now" }}
           action={{ label: "See it", href: here }}
-          more={[]}
+          more={[{ label: "Archive", icon: "archive", onPress: nothing }]}
+        />
+      </Example>
+      <Example name="For later">
+        <Notification
+          title="3 changes are ready to go live"
+          detail="They work on Test."
+          status={{ state: "ready", word: "Since yesterday" }}
+          action={{ label: "Promote it", href: here }}
+          more={[{ label: "Remind me tomorrow", icon: "clock", onPress: nothing }]}
         />
       </Example>
     </Component>
@@ -413,8 +431,15 @@ function Changes() {
             status: { state: "running", word: "Checking" },
             href: here,
           },
-          { title: "3 updates", detail: "infra, by Renovate", icon: "refresh-cw", href: here },
+          {
+            title: "3 updates",
+            detail: "infra, by Renovate",
+            icon: "refresh-cw",
+            status: { state: "ready", word: "Ready" },
+            href: here,
+          },
         ]}
+        total={4}
       />
     </Component>
   );
@@ -464,6 +489,15 @@ function Cards() {
           }
         >
           An answer takes 261 ms, it was 140 ms before.
+        </Card>
+      </Example>
+      <Example name="Not possible right now">
+        <Card
+          title="This is above your limit"
+          status={{ state: "slow", word: "Stops here" }}
+          actions={<Button onPress={nothing}>Ask for €40</Button>}
+        >
+          shop may cost €25 a month, and this needs €40.
         </Card>
       </Example>
       <Example name="A result">
@@ -567,7 +601,10 @@ function OnAPath() {
   return (
     <Component name="On a path">
       <Example name="Where you are">
+        <PathSteps at="ask" />
         <PathSteps at="check" />
+        <PathSteps at="follow" />
+        <PathSteps at="done" />
       </Example>
       <Example name="It stopped">
         <Stages
@@ -654,6 +691,35 @@ function Maps() {
           { from: "orders", to: "orders-db" },
           { from: "mailer", to: "orders-db" },
           { from: "cleanup", to: "orders-db" },
+        ]}
+      />
+      <ProjectMap
+        title="The project warehouse, at home"
+        moreHref={here}
+        addresses={[]}
+        columns={[
+          [
+            { name: "scanner", detail: "Service", icon: "package", status: works, href: here },
+            { name: "labels", detail: "Service", icon: "package", status: works, href: here },
+          ],
+          [
+            { name: "stock", detail: "Service", icon: "package", status: works, href: here },
+            { name: "returns", detail: "Service", icon: "package", status: works, href: here },
+            { name: "suppliers", detail: "Service", icon: "package", status: works, href: here },
+            {
+              name: "payment-reconciliation-worker",
+              detail: "Background job",
+              icon: "package",
+              status: failed,
+              href: here,
+            },
+            { name: "reports", detail: "Scheduled task", icon: "clock", status: works, href: here },
+          ],
+        ]}
+        links={[
+          { from: "scanner", to: "stock" },
+          { from: "labels", to: "returns" },
+          { from: "labels", to: "payment-reconciliation-worker" },
         ]}
       />
     </Component>

@@ -1,3 +1,4 @@
+import { Show } from "solid-js";
 import { expect, it } from "vitest";
 import { find, open, pressable, texts } from "../testing.ts";
 import { AgentNote } from "./AgentNote.tsx";
@@ -102,4 +103,47 @@ it("shows what runs on a cluster, and what is not there yet", () => {
   expect(find(root, "h3").textContent).toBe("Add-ons");
   expect(texts(root, "li")).toEqual(["cilium1.18.5, Update ready", "VolSyncNot in place yet"]);
   expect(texts(root, ".missing")).toEqual(["VolSyncNot in place yet"]);
+});
+
+it("draws no line for a row that is not there", () => {
+  const root = open(() => (
+    <Rows>
+      <Show when={false}>
+        <Row title="orders" detail="Service" icon="package" href="/orders" />
+      </Show>
+      {false}
+      <Row title="mailer" detail="Service" icon="package" href="/mailer" />
+    </Rows>
+  ));
+  expect(texts(root, "li")).toEqual(["mailerService"]);
+});
+
+it("makes what is on a card once", () => {
+  let made = 0;
+  const Part = () => {
+    made += 1;
+    return <span>part</span>;
+  };
+  open(() => (
+    <Card title="shop" status={{ state: "works", word: "Works" }} actions={<Part />}>
+      <Part />
+    </Card>
+  ));
+  expect(made).toBe(2);
+});
+
+it("shows the word when a box of a plane needs one, and always says it", () => {
+  const root = open(() => (
+    <Plane
+      title="Add-ons"
+      detail="Software"
+      tone="sky"
+      boxes={[
+        { name: "a", detail: "1", status: { state: "works", word: "Works" }, href: "/a" },
+        { name: "b", detail: "2", status: { state: "failed", word: "Failed" }, href: "/b" },
+      ]}
+    />
+  ));
+  expect(texts(root, "li")).toEqual(["a1, Works", "b2, Failed"]);
+  expect(texts(root, ".unseen")).toEqual([", Works"]);
 });

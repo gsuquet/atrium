@@ -16,21 +16,27 @@ export function Plane(props: {
       <h3>{props.title}</h3>
       <p>{props.detail}</p>
       <ul>
-        <For each={props.boxes}>
+        <For each={props.boxes} keyed={(box) => box.name}>
           {(box) => (
             <li>
-              <Press {...box} class={["box", box.status ? "inset" : "missing"]}>
-                <ToolLogo tool={box.name} />
+              <Press {...box()} class={["box", box().status ? "inset" : "missing"]}>
+                <ToolLogo tool={box().name} />
                 <span>
-                  <strong>{box.name}</strong>
+                  <strong>{box().name}</strong>
                   <small>
-                    {box.detail}
-                    <Show when={box.status}>
-                      {(status) => <span class="unseen">, {status().word}</span>}
+                    {box().detail}
+                    <Show when={box().status}>
+                      {(status) => (
+                        <span class={{ unseen: status().state === "works" }}>
+                          , {status().word}
+                        </span>
+                      )}
                     </Show>
                   </small>
                 </span>
-                <Show when={box.status}>{(status) => <StatusShape state={status().state} />}</Show>
+                <Show when={box().status}>
+                  {(status) => <StatusShape state={status().state} />}
+                </Show>
               </Press>
             </li>
           )}

@@ -14,12 +14,8 @@ export function Card(props: {
     <section class={["card", { result: props.result }]}>
       <StatusMark {...props.status} />
       <h2>{props.title}</h2>
-      <Show when={props.children}>
-        <p>{props.children}</p>
-      </Show>
-      <Show when={props.actions}>
-        <Actions>{props.actions}</Actions>
-      </Show>
+      <Show when={props.children}>{(text) => <p>{text()}</p>}</Show>
+      <Show when={props.actions}>{(actions) => <Actions>{actions()}</Actions>}</Show>
     </section>
   );
 }

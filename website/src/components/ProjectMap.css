@@ -4,16 +4,13 @@
 
   .paper {
     position: relative;
-    height: var(--tall-height);
-    max-width: 620px;
-    margin: 0 auto;
   }
 
   .wall,
   .wall-outside,
   .arrow,
-  .lines.wide,
-  .only-wide {
+  .lines,
+  .only-drawn {
     display: none;
   }
 
@@ -31,12 +28,9 @@
     }
   }
 
-  li {
-    position: absolute;
-    top: var(--tall-top);
-    left: var(--tall-left);
-    width: var(--tall-width);
-    height: 6rem;
+  ul {
+    display: grid;
+    gap: 8px;
   }
 
   strong {
@@ -49,6 +43,7 @@
     align-items: center;
     width: 100%;
     height: 100%;
+    min-height: 4rem;
     padding: 8px 14px;
     border: 1px solid var(--control);
     border-radius: 8px;
@@ -91,9 +86,43 @@
   }
 }
 
-@container (max-width: 799px) {
+@container (width < 20rem) {
+  .project-map .works {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container (20rem <= width < 50rem) {
   .project-map {
-    .detail {
+    .paper {
+      height: var(--tall-height);
+      max-width: 620px;
+      margin: 0 auto;
+    }
+
+    .lines.tall,
+    .only-drawn {
+      display: block;
+    }
+
+    .only-wide {
+      display: none;
+    }
+
+    li {
+      position: absolute;
+      top: var(--tall-top);
+      left: var(--tall-left);
+      width: var(--tall-width);
+      height: var(--tall-box);
+    }
+
+    .detail,
+    .comma {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -132,13 +161,15 @@
   }
 }
 
-@container (min-width: 800px) {
+@container (width >= 50rem) {
   .project-map {
-    overflow-x: auto;
+    .around {
+      padding: 6px;
+      overflow-x: auto;
+    }
 
     .paper {
       min-width: var(--wide-min);
-      max-width: none;
       height: var(--wide-height);
     }
 
@@ -174,11 +205,6 @@
       stroke: var(--link);
     }
 
-    .lines.tall,
-    .only-tall {
-      display: none;
-    }
-
     .arrow {
       position: absolute;
       display: block;
@@ -187,14 +213,14 @@
     }
 
     li {
+      position: absolute;
       top: var(--wide-top);
       left: var(--wide-left);
-      display: block;
       width: var(--wide-width);
-      height: 4.75rem;
+      height: var(--wide-box);
     }
 
-    .word {
+    .works {
       position: absolute;
       width: 1px;
       height: 1px;

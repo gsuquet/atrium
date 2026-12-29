@@ -12,16 +12,22 @@ const changes = (count: number) =>
   }));
 
 it("shows three, and where the others are", () => {
-  const root = open(() => <WaitingChanges changes={changes(5)} allHref="/activity" />);
+  const root = open(() => <WaitingChanges changes={changes(5)} total={7} allHref="/activity" />);
   expect(texts(root, "li")).toEqual([
     "change-1storefront, by LeaReady",
     "change-2storefront, by LeaReady",
     "change-3storefront, by LeaReady",
   ]);
-  expect(pressable(root, "All 5 changes").getAttribute("href")).toBe("/activity");
+  expect(pressable(root, "All 7 changes").getAttribute("href")).toBe("/activity");
 });
 
 it("sends nobody elsewhere when all are here", () => {
-  const root = open(() => <WaitingChanges changes={changes(3)} allHref="/activity" />);
+  const root = open(() => <WaitingChanges changes={changes(3)} total={3} allHref="/activity" />);
   expect(root.textContent).not.toContain("All 3");
+});
+
+it("says so when nothing waits", () => {
+  const root = open(() => <WaitingChanges changes={[]} total={0} allHref="/activity" />);
+  expect(root.textContent).toBe("Nothing is waiting.");
+  expect(root.querySelector("ul")).toBeNull();
 });

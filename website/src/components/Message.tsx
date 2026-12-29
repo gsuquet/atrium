@@ -5,13 +5,26 @@ import { StatusMark, StatusShape } from "./StatusMark.tsx";
 import "./Message.css";
 
 export function Result(props: { text?: string; action: Action; onClose: () => void }) {
+  let before: HTMLElement | undefined;
+  const enter = (event: FocusEvent & { currentTarget: HTMLElement }) => {
+    const { currentTarget, relatedTarget } = event;
+    if (relatedTarget instanceof HTMLElement && !currentTarget.contains(relatedTarget)) {
+      before = relatedTarget;
+    }
+  };
+  const close = () => {
+    before?.focus();
+    props.onClose();
+  };
   return (
     <div class="result-message" role="status">
       <Show when={props.text}>
-        <div class="inset">
+        <div class="inset" onFocusIn={enter}>
           <span>{props.text}</span>
-          <TextButton {...props.action}>{props.action.label}</TextButton>
-          <TextButton onPress={props.onClose}>Close</TextButton>
+          <div class="choices">
+            <TextButton {...props.action}>{props.action.label}</TextButton>
+            <TextButton onPress={close}>Close</TextButton>
+          </div>
         </div>
       </Show>
     </div>

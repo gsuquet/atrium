@@ -52,10 +52,12 @@
 
   .end {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
     gap: 10px;
     align-items: center;
+    min-width: 0;
     margin-left: auto;
+    overflow-wrap: anywhere;
 
     > .icon {
       color: var(--link);

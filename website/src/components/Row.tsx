@@ -40,7 +40,7 @@ export function Rows(props: { children: Element }) {
   const rows = children(() => props.children);
   return (
     <ul class="rows">
-      <For each={rows.toArray()}>{(row) => <li>{row}</li>}</For>
+      <For each={rows.toArray().filter(Boolean)}>{(row) => <li>{row}</li>}</For>
     </ul>
   );
 }

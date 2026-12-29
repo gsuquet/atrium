@@ -29,7 +29,11 @@ export function Sheet(props: {
       class={["sheet", { panel: props.panel }]}
       ref={dialog}
       aria-labelledby={id}
-      onClose={() => props.onClose()}
+      onClose={() => {
+        if (props.open && !dialog.open) {
+          props.onClose();
+        }
+      }}
     >
       <Show when={props.open}>
         <header>

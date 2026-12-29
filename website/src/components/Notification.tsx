@@ -37,8 +37,8 @@ export function Notification(props: {
       </div>
       <Show when={open()}>
         <div class="notice-actions">
-          <For each={props.more}>
-            {(action) => <TextButton {...action}>{action.label}</TextButton>}
+          <For each={props.more} keyed={false}>
+            {(action) => <TextButton {...action()}>{action().label}</TextButton>}
           </For>
         </div>
       </Show>

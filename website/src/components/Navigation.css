@@ -44,12 +44,17 @@
   .navigation.on-a-path {
     display: none;
   }
+
+  html:has(.navigation:not(.on-a-path)) {
+    scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
 }
 
 @media (min-width: 768px) {
   .navigation {
     position: static;
     display: inline-flex;
+    flex-wrap: wrap;
     gap: 4px;
     height: auto;
     border-radius: 32px;

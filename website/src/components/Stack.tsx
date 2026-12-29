@@ -15,12 +15,12 @@ export function PathStack(props: {
 }) {
   return (
     <ul class="path-stack">
-      <For each={props.layers}>
+      <For each={props.layers} keyed={false}>
         {(layer, index) => (
           <li>
-            <Press {...layer} class={["layer", tone(index())]}>
-              <Icon name={layer.icon} size={22} />
-              <span>{layer.title}</span>
+            <Press {...layer()} class={["layer", tone(index)]}>
+              <Icon name={layer().icon} size={22} />
+              <span>{layer().title}</span>
               <Icon name="arrow-right" size={18} />
             </Press>
           </li>
@@ -35,14 +35,14 @@ export function VersionStack(props: {
 }) {
   return (
     <ol class="version-stack">
-      <For each={props.layers}>
+      <For each={props.layers} keyed={false}>
         {(layer, index) => (
-          <li class={["layer", tone(index())]}>
-            <strong>{layer.title}</strong>
-            <span class="detail">{layer.detail}</span>
-            <StatusMark {...layer.status} />
-            <Show when={layer.actions}>
-              <div class="layer-actions">{layer.actions}</div>
+          <li class={["layer", tone(index)]}>
+            <strong>{layer().title}</strong>
+            <span class="detail">{layer().detail}</span>
+            <StatusMark {...layer().status} />
+            <Show when={layer().actions}>
+              {(actions) => <div class="layer-actions">{actions()}</div>}
             </Show>
           </li>
         )}

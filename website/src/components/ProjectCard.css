@@ -10,8 +10,15 @@
 
   header {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: 44px minmax(0, 1fr);
     gap: 0 12px;
+    align-items: center;
+  }
+
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
     align-items: center;
   }
 
@@ -28,6 +35,8 @@
   }
 
   h2 {
+    flex: 1 1 8rem;
+    min-width: 0;
     font-size: 1.25rem;
     line-height: 1.75rem;
     overflow-wrap: anywhere;
@@ -59,7 +68,7 @@
   }
 
   header p {
-    grid-column: 2 / 4;
+    grid-column: 2;
     color: var(--soft);
     font-size: 0.875rem;
     line-height: 1.25rem;

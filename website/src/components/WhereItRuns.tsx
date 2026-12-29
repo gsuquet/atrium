@@ -55,10 +55,10 @@ export function WhereItRuns(props: {
       <Show when={props.impossible.length > 0}>
         <div>
           <h3>Not possible</h3>
-          <For each={props.impossible}>
+          <For each={props.impossible} keyed={false}>
             {(other) => (
               <p class="impossible">
-                {other.name}. {other.why}.
+                {other().name}. {other().why}.
               </p>
             )}
           </For>

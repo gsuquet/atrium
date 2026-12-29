@@ -24,22 +24,24 @@ export function ProjectCard(props: {
         <span class="tile">
           <Icon name={props.icon} size={24} />
         </span>
-        <h2>
-          <a href={props.href}>{props.name}</a>
-        </h2>
-        <StatusMark {...props.status} />
+        <div class="title">
+          <h2>
+            <a href={props.href}>{props.name}</a>
+          </h2>
+          <StatusMark {...props.status} />
+        </div>
         <p>{props.detail}</p>
       </header>
       <ul>
-        <For each={props.numbers}>
+        <For each={props.numbers} keyed={false}>
           {(number) => (
-            <li class={{ "near-limit": number.nearLimit }}>
-              <Icon name={number.icon} />
-              <strong>{number.value}</strong>
-              <small>{number.detail}</small>
-              <Show when={number.percentUsed !== undefined}>
+            <li class={{ "near-limit": number().nearLimit }}>
+              <Icon name={number().icon} />
+              <strong>{number().value}</strong>
+              <small>{number().detail}</small>
+              <Show when={number().percentUsed !== undefined}>
                 <div class="bar" aria-hidden="true">
-                  <span style={{ width: `${Math.min(number.percentUsed ?? 0, 100)}%` }} />
+                  <span style={{ width: `${Math.min(number().percentUsed ?? 0, 100)}%` }} />
                 </div>
               </Show>
             </li>

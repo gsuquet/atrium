@@ -22,7 +22,12 @@ export function Tabs<Name extends string>(props: {
     },
   );
 
+  const idOf = (name: Name) => `${id}-${props.tabs.findIndex((tab) => tab.name === name)}`;
+
   const move = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
     const names = props.tabs.map(({ name }) => name);
     const at = names.indexOf(props.chosen);
     const to = {
@@ -42,20 +47,20 @@ export function Tabs<Name extends string>(props: {
   return (
     <>
       <div class="tabs" role="tablist" aria-label={props.label} ref={strip} onKeyDown={move}>
-        <For each={props.tabs}>
+        <For each={props.tabs} keyed={(tab) => tab.name}>
           {(tab) => (
             <button
               type="button"
               role="tab"
-              id={`${id}-${tab.name}`}
+              id={idOf(tab().name)}
               aria-controls={`${id}-panel`}
-              aria-selected={tab.name === props.chosen ? "true" : "false"}
-              tabindex={tab.name === props.chosen ? 0 : -1}
-              ref={(button) => buttons.set(tab.name, button)}
-              onClick={() => props.onChoose(tab.name)}
+              aria-selected={tab().name === props.chosen ? "true" : "false"}
+              tabindex={tab().name === props.chosen ? 0 : -1}
+              ref={(button) => buttons.set(tab().name, button)}
+              onClick={() => props.onChoose(tab().name)}
             >
-              {tab.name}
-              <Show when={tab.needsALook}>
+              {tab().name}
+              <Show when={tab().needsALook}>
                 <span class="unseen">, needs a look</span>
                 <span class="dot" />
               </Show>
@@ -63,7 +68,7 @@ export function Tabs<Name extends string>(props: {
           )}
         </For>
       </div>
-      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${props.chosen}`}>
+      <div role="tabpanel" id={`${id}-panel`} aria-labelledby={idOf(props.chosen)}>
         {props.children}
       </div>
     </>

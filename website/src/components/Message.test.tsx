@@ -34,3 +34,22 @@ it("says that it loads", () => {
   const root = open(() => <Skeleton />);
   expect(find(root, "[role=status]").textContent).toBe("Loading");
 });
+
+it("gives the focus back to where it was", () => {
+  const [text, setText] = createSignal<string | undefined>("mailer 1.3.1 is live");
+  const root = open(() => (
+    <>
+      <button type="button">Before</button>
+      <Result
+        text={text()}
+        action={{ label: "See it", href: "/" }}
+        onClose={() => setText(undefined)}
+      />
+    </>
+  ));
+  pressable(root, "Before").focus();
+  pressable(root, "See it").focus();
+  pressable(root, "Close").focus();
+  press(root, "Close");
+  expect(document.activeElement).toBe(pressable(root, "Before"));
+});

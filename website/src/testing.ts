@@ -39,8 +39,10 @@ export function press(root: ParentNode, words: string): void {
   flush();
 }
 
-export function key(name: string): void {
-  document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+export function key(name: string, held: KeyboardEventInit = {}): void {
+  document.activeElement?.dispatchEvent(
+    new KeyboardEvent("keydown", { ...held, key: name, bubbles: true }),
+  );
   flush();
 }
 

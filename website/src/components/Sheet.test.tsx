@@ -9,9 +9,14 @@ beforeEach(() => {
   });
   HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
     this.open = false;
-    this.dispatchEvent(new Event("close"));
+    setTimeout(() => this.dispatchEvent(new Event("close")));
   });
 });
+
+const closed = () =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 5);
+  });
 
 function shop() {
   const [isOpen, setOpen] = createSignal(false);
@@ -23,7 +28,7 @@ function shop() {
   ));
   setOpen(true);
   flush();
-  return { root, dialog: find<HTMLDialogElement>(root, "dialog"), onClose };
+  return { root, dialog: find<HTMLDialogElement>(root, "dialog"), onClose, setOpen };
 }
 
 it("covers the page, and says its name", () => {
@@ -33,16 +38,28 @@ it("covers the page, and says its name", () => {
   expect(dialog.textContent).toContain("Add a component");
 });
 
-it("closes with its button", () => {
+it("closes with its button", async () => {
   const { root, dialog, onClose } = shop();
   press(root, "Close");
+  await closed();
   expect(dialog.open).toBe(false);
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-it("tells the page when Escape closed it", () => {
+it("tells the page when Escape closed it", async () => {
   const { dialog, onClose } = shop();
   dialog.close();
-  flush();
+  await closed();
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("stays open when the page closes it and opens it again at once", async () => {
+  const { dialog, onClose, setOpen } = shop();
+  setOpen(false);
+  flush();
+  setOpen(true);
+  flush();
+  await closed();
+  expect(dialog.open).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
 });

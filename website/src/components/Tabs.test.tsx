@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { expect, it } from "vitest";
 import { find, key, open, press, texts } from "../testing.ts";
 import { Tabs } from "./Tabs.tsx";
@@ -49,4 +49,42 @@ it("takes one stop of the Tab key", () => {
   const root = project();
   expect(texts(root, "[role=tab][tabindex='0']")).toEqual(["Overview"]);
   expect(texts(root, "[role=tab][tabindex='-1']")).toEqual(["Health, needs a look", "Settings"]);
+});
+
+it("keeps the focus when a tab starts to need a look", () => {
+  const [look, setLook] = createSignal(false);
+  const root = open(() => (
+    <Tabs
+      label="shop"
+      tabs={[{ name: "Overview" }, { name: "Health", needsALook: look() }]}
+      chosen="Overview"
+      onChoose={() => {}}
+    >
+      The page
+    </Tabs>
+  ));
+  const overview = find(root, "[role=tab]");
+  overview.focus();
+  setLook(true);
+  flush();
+  expect(texts(root, "[role=tab]")).toEqual(["Overview", "Health, needs a look"]);
+  expect(document.activeElement).toBe(overview);
+});
+
+it("names its page after a tab with spaces too", () => {
+  const root = open(() => (
+    <Tabs label="shop" tabs={[{ name: "Find out why" }]} chosen="Find out why" onChoose={() => {}}>
+      The page
+    </Tabs>
+  ));
+  const name = find(root, "[role=tabpanel]").getAttribute("aria-labelledby") ?? "";
+  expect(document.getElementById(name)?.textContent).toBe("Find out why");
+  expect(name).not.toContain(" ");
+});
+
+it("leaves the shortcuts of the browser alone", () => {
+  const root = project();
+  find(root, "[role=tab]").focus();
+  key("ArrowRight", { altKey: true });
+  expect(chosen(root)).toEqual(["Overview"]);
 });

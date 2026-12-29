@@ -2,14 +2,14 @@ import type { JSX } from "@solidjs/web";
 import { type Element, Show } from "solid-js";
 
 export type PressTarget =
-  { href: string; onPress?: undefined } | { href?: undefined; onPress: () => void };
+  | { href: string; onPress?: undefined; off?: undefined }
+  | { href?: undefined; onPress: () => void; off?: boolean };
 
 export type Action = { label: string } & PressTarget;
 
 export function Press(
   props: PressTarget & {
     class: JSX.ClassValue;
-    off?: boolean;
     expanded?: boolean;
     children: Element;
   },
@@ -21,9 +21,13 @@ export function Press(
         <button
           type="button"
           class={props.class}
-          disabled={props.off}
+          aria-disabled={props.off ? "true" : undefined}
           aria-expanded={props.expanded === undefined ? undefined : `${props.expanded}`}
-          onClick={() => props.onPress?.()}
+          onClick={() => {
+            if (!props.off) {
+              props.onPress?.();
+            }
+          }}
         >
           {props.children}
         </button>

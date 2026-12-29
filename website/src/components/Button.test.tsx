@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { open, press, pressable } from "../testing.ts";
 import { Button, TextButton } from "./Button.tsx";
@@ -23,4 +24,17 @@ it("does nothing while it is off", () => {
   ));
   press(root, "Check it");
   expect(onPress).not.toHaveBeenCalled();
+});
+
+it("keeps the focus when it turns off", () => {
+  const [off, setOff] = createSignal(false);
+  const root = open(() => (
+    <Button off={off()} onPress={() => setOff(true)}>
+      Check it
+    </Button>
+  ));
+  pressable(root, "Check it").focus();
+  press(root, "Check it");
+  expect(pressable(root, "Check it").getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(pressable(root, "Check it"));
 });
