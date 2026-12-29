@@ -58,14 +58,21 @@ const write = (owner: string, extra: Document = {}) =>
   }) satisfies Edit;
 
 export interface Start {
-  adapters: Pick<Adapters, "code" | "delivery">;
+  adapters: Pick<Adapters, "code">;
+  settle(id: string, failed?: string): void | Promise<void>;
+}
+
+export interface VersionsStart extends Start {
   repository: string;
   another: string;
-  settle(id: string, failed?: string): void | Promise<void>;
+}
+
+export interface DeliveryStart extends VersionsStart {
+  adapters: Pick<Adapters, "code" | "delivery">;
   deliver(id: string, progress: Progress): void | Promise<void>;
 }
 
-type Begin = () => Start | Promise<Start>;
+type Begin<S> = () => S | Promise<S>;
 
 const asked = { by: pressed.by, projects: [], last: 50 };
 
@@ -91,15 +98,22 @@ async function merge(start: Start, edit: Edit): Promise<MergedChange> {
 const wasLate = (found: Change | "moved") =>
   found === "moved" || (found.state === "stopped" && found.because === "moved");
 
+async function onlyTheFirstOf(start: Start, first: Edit, second: Edit, revision: string) {
+  const one = await proposed(start, first, revision);
+  const other = await proposed(start, second, revision);
+  expect(await settled(start, one)).toMatchObject({ state: "merged" });
+  expect(wasLate(await settled(start, other))).toBe(true);
+}
+
 const sameContent = ({ id, name, note }: Version) => expect.objectContaining({ id, name, note });
 
-async function versionsOf({ adapters: { code }, repository }: Start) {
+async function versionsOf({ adapters: { code }, repository }: VersionsStart) {
   const versions = (await code.versions([repository])).get(repository);
   if (!versions) throw new Error(`${repository} has no versions`);
   return versions;
 }
 
-async function readyVersions(start: Start) {
+async function readyVersions(start: VersionsStart) {
   const versions = await versionsOf(start);
   const { live, previews, older } = versions;
   const preview = previews.find(({ works, checks, fits }) => works && checks === "passed" && fits);
@@ -111,7 +125,7 @@ async function readyVersions(start: Start) {
   return { versions, live, preview: { id, name, note }, before };
 }
 
-export function keepsTheContractOfCode(tool: string, begin: Begin) {
+export function keepsTheContractOfCode(tool: string, begin: Begin<Start>) {
   describe(`${tool}, as the code port, which keeps every change`, () => {
     it("merges a change of several documents, at a new revision, with what was pressed", async () => {
       const start = await begin();
@@ -175,6 +189,26 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       expect(await code.change("a change that never was")).toBeUndefined();
     });
 
+    it("counts only the changes of a person and of the projects they may look at", async () => {
+      const start = await begin();
+      const { code } = start.adapters;
+      const mine = await merge(start, write("sam"));
+      const { revision: base } = await code.read();
+      const others = { ...pressed, by: "lea", project: "shop" };
+      const saved = await code.save({ edit: write("lea"), base, pressed: others });
+      const theirs = await settled(start, saved);
+      const list = (by: string, projects: string[]) =>
+        code.changes({ by, projects, repositories: [], last: 1 });
+      expect(await list("sam", [])).toEqual([mine]);
+      expect(await list("sam", ["shop"])).toEqual([theirs]);
+      expect(await list("kim", ["garden"])).toEqual([mine]);
+      expect(await list("kim", [])).toEqual([]);
+    });
+  });
+}
+
+export function keepsTheContractOfVersions(tool: string, begin: Begin<VersionsStart>) {
+  describe(`${tool}, as the code port, which keeps the versions of a repository`, () => {
     it("puts a preview live, and keeps the version before as the first older one", async () => {
       const start = await begin();
       const { versions, live, preview, before } = await readyVersions(start);
@@ -248,22 +282,6 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       expect(await versionsOf(start)).toEqual(versions);
     });
 
-    it("counts only the changes of a person and of the projects they may look at", async () => {
-      const start = await begin();
-      const { code } = start.adapters;
-      const mine = await merge(start, write("sam"));
-      const { revision: base } = await code.read();
-      const others = { ...pressed, by: "lea", project: "shop" };
-      const saved = await code.save({ edit: write("lea"), base, pressed: others });
-      const theirs = await settled(start, saved);
-      const list = (by: string, projects: string[]) =>
-        code.changes({ by, projects, repositories: [], last: 1 });
-      expect(await list("sam", [])).toEqual([mine]);
-      expect(await list("sam", ["shop"])).toEqual([theirs]);
-      expect(await list("kim", ["garden"])).toEqual([mine]);
-      expect(await list("kim", [])).toEqual([]);
-    });
-
     it("gives the versions of the repositories that were asked, and of no other", async () => {
       const { adapters, repository, another } = await begin();
       const asked = async (...repositories: string[]) =>
@@ -275,7 +293,7 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
   });
 }
 
-export function keepsTheContractOfChecks(tool: string, begin: Begin) {
+export function keepsTheContractOfChecks(tool: string, begin: Begin<Start>) {
   describe(`${tool}, as the code port, which waits for checks`, () => {
     it("changes nothing while a check runs, nor when it fails", async () => {
       const start = await begin();
@@ -300,29 +318,34 @@ export function keepsTheContractOfChecks(tool: string, begin: Begin) {
 
     it("lets only one of two changes in that wait at the same time", async () => {
       const start = await begin();
+      const { code } = start.adapters;
+      const { revision } = await code.read();
+      const elsewhere: Edit = { kind: "write", documents: { "people/kim.yaml": {} } };
+      await onlyTheFirstOf(start, write("sam"), elsewhere, revision);
+      expect((await code.read()).documents.has("people/kim.yaml")).toBe(false);
+    });
+  });
+}
+
+export function keepsTheContractOfVersionsThatWait(tool: string, begin: Begin<VersionsStart>) {
+  describe(`${tool}, as the code port, which waits for checks of a version`, () => {
+    it("lets only one of two versions in that wait at the same time", async () => {
+      const start = await begin();
       const { live, preview, before } = await readyVersions(start);
       const { repository } = start;
-      const pairs: [Edit, Edit][] = [
-        [write("sam"), { kind: "write", documents: { "people/kim.yaml": {} } }],
-        [
-          { kind: "live", repository, version: preview.id, live: live.id },
-          { kind: "back", repository, version: before.id, live: live.id },
-        ],
-      ];
-      for (const [first, second] of pairs) {
-        const { revision } = await start.adapters.code.read();
-        const one = await proposed(start, first, revision);
-        const other = await proposed(start, second, revision);
-        expect(await settled(start, one)).toMatchObject({ state: "merged" });
-        expect(wasLate(await settled(start, other))).toBe(true);
-      }
-      expect((await start.adapters.code.read()).documents.has("people/kim.yaml")).toBe(false);
+      const { revision } = await start.adapters.code.read();
+      await onlyTheFirstOf(
+        start,
+        { kind: "live", repository, version: preview.id, live: live.id },
+        { kind: "back", repository, version: before.id, live: live.id },
+        revision,
+      );
       expect((await versionsOf(start)).live).toEqual(preview);
     });
   });
 }
 
-export function keepsTheContractOfDelivery(tool: string, begin: Begin) {
+export function keepsTheContractOfDelivery(tool: string, begin: Begin<DeliveryStart>) {
   describe(`${tool}, as the delivery port, which follows every change`, () => {
     it.each<[Progress, Progress]>([
       [{ state: "building" }, { state: "works", at: "2026-12-29T12:03:00Z" }],
