@@ -18,11 +18,12 @@ interface Build {
   stopped_on?: string | null;
   status: string;
   build_outcome?: string | null;
-  build_trigger_metadata?: { commit_hash?: string } | null;
+  build_trigger_metadata?: { branch?: string; commit_hash?: string } | null;
 }
 
 interface Version {
   id: string;
+  metadata: { created_on: string };
   annotations?: Record<string, string>;
 }
 
@@ -34,92 +35,125 @@ interface Deployment {
 const mostWorkers = 10;
 const last = "per_page=100";
 
-const failed = (error: string, stillRuns: boolean): Progress => ({
+const productionBranch = "main";
+const clocksDiffer = 60_000;
+
+type Failed = Extract<Progress, { state: "failed" }>;
+
+const failed = (error: string, stillRuns: boolean): Failed => ({
   state: "failed",
   while: "building",
   error,
   stillRuns,
 });
 
+const isSince = (time: string, at: string) => Date.parse(time) >= Date.parse(at) - clocksDiffer;
+
 function together(parts: readonly (Progress | undefined)[]): Progress | undefined {
-  const [first] = parts;
-  if (!first || parts.includes(undefined)) return undefined;
-  for (const state of ["failed", "building", "starting"]) {
-    const found = parts.find((part) => part?.state === state);
-    if (found) return found;
+  const known = parts.filter((part) => part !== undefined);
+  const [first] = known;
+  if (!first || known.length < parts.length) return undefined;
+  const failures = known.filter((part) => part.state === "failed");
+  if (failures[0]) {
+    const stillRuns =
+      failures.every((part) => part.stillRuns) && known.every(({ state }) => state !== "works");
+    return { ...failures[0], stillRuns };
   }
-  return parts.reduce((latest, part) =>
-    latest?.state === "works" && part?.state === "works" && part.at > latest.at ? part : latest,
+  const moving = ["building", "starting"].flatMap((state) =>
+    known.filter((part) => part.state === state),
+  );
+  if (moving[0]) return moving[0];
+  return known.reduce((latest, part) =>
+    latest.state === "works" && part.state === "works" && part.at > latest.at ? part : latest,
   );
 }
 
-const newestFirst = (one: Build, other: Build) => (one.created_on < other.created_on ? 1 : -1);
+const kept = <Found>(read: () => Promise<Found>) => {
+  let found: Promise<Found> | undefined;
+  return () => {
+    found ??= read();
+    return found;
+  };
+};
 
 function createWorker(ask: Ask, { id, tag }: Script) {
   const script = `workers/scripts/${encodeURIComponent(id)}`;
-  let builds: Promise<Build[]> | undefined;
-  let versions: Promise<Version[]> | undefined;
-  let deployments: Promise<Deployment[]> | undefined;
+  const readBuilds = kept(async () => {
+    const path = `builds/workers/${encodeURIComponent(tag)}/builds?${last}`;
+    const builds = (await ask<Build[]>("builds", path)) ?? [];
+    return builds.filter(({ build_trigger_metadata: of }) => of?.branch === productionBranch);
+  });
+  const readVersions = kept(
+    async () =>
+      (await ask<{ items: Version[] }>("versions", `${script}/versions?${last}`))?.items ?? [],
+  );
+  const readDeployments = kept(
+    async () =>
+      (await ask<{ deployments: Deployment[] }>("deployments", `${script}/deployments?${last}`))
+        ?.deployments ?? [],
+  );
 
-  const readBuilds = () => {
-    builds ??= ask<Build[]>(
-      "builds",
-      `builds/workers/${encodeURIComponent(tag)}/builds?${last}`,
-    ).then((found = []) => found.toSorted(newestFirst));
-    return builds;
-  };
-  const readVersions = () => {
-    versions ??= ask<{ items: Version[] }>("versions", `${script}/versions?${last}`).then(
-      (found) => found?.items ?? [],
-    );
-    return versions;
-  };
-  const readDeployments = () => {
-    deployments ??= ask<{ deployments: Deployment[] }>(
-      "deployments",
-      `${script}/deployments?${last}`,
-    ).then((found) => found?.deployments ?? []);
-    return deployments;
-  };
-
-  async function ofBuild(build: Build): Promise<Progress | undefined> {
-    if (build.status !== "stopped") return { state: "building" };
-    const { build_outcome: outcome, stopped_on, modified_on, created_on } = build;
-    if (outcome === "success")
-      return { state: "works", at: stopped_on ?? modified_on ?? created_on };
-    if (outcome === "skipped") return undefined;
-    const why =
-      outcome === "fail"
-        ? `Cloudflare could not build ${id}`
-        : `The build of ${id} was stopped on Cloudflare`;
+  async function ofBuilds(builds: readonly Build[]): Promise<Progress | undefined> {
+    const endedIn = (...outcomes: string[]) =>
+      builds.filter(({ build_outcome: outcome }) => outcomes.includes(outcome ?? ""));
+    const [at] = endedIn("success")
+      .map(({ stopped_on, modified_on, created_on }) => stopped_on ?? modified_on ?? created_on)
+      .sort();
+    if (at !== undefined) return { state: "works", at };
+    if (builds.some(({ status }) => status !== "stopped")) return { state: "building" };
+    const didFail = endedIn("fail").length > 0;
+    if (!didFail && endedIn("cancelled", "terminated").length === 0) return undefined;
+    const why = didFail
+      ? `Cloudflare could not build ${id}`
+      : `The build of ${id} was stopped on Cloudflare`;
     return failed(why, (await readDeployments()).length > 0);
   }
 
-  async function ofTag(revision: string): Promise<Progress | undefined> {
-    const tagged = (await readVersions())
-      .filter(({ annotations }) => annotations?.["workers/tag"] === revision)
-      .map((version) => version.id);
+  async function ofTag({ revision, at }: MergedChange): Promise<Progress | undefined> {
+    const tagged = (await readVersions()).filter(
+      ({ annotations }) => annotations?.["workers/tag"] === revision,
+    );
     if (tagged.length === 0) return undefined;
-    const served = (await readDeployments())
-      .filter((deployment) =>
-        deployment.versions.some(
-          ({ version_id, percentage }) => percentage === 100 && tagged.includes(version_id),
-        ),
-      )
+    const deployments = await readDeployments();
+    const serves = ({ versions }: Deployment, least: number) =>
+      versions.some(
+        ({ version_id, percentage }) =>
+          percentage >= least && tagged.some((version) => version.id === version_id),
+      );
+    const [since] = deployments
+      .filter((one) => serves(one, 100) && isSince(one.created_on, at))
       .map(({ created_on }) => created_on)
       .sort();
-    return served[0] === undefined ? { state: "starting" } : { state: "works", at: served[0] };
+    if (since !== undefined) return { state: "works", at: since };
+    const [now] = deployments;
+    const isNext =
+      !now ||
+      serves(now, 0) ||
+      tagged.some(({ metadata }) => Date.parse(metadata.created_on) > Date.parse(now.created_on));
+    return isNext ? { state: "starting" } : undefined;
   }
 
-  return async (revision: string): Promise<Progress | undefined> => {
-    const [builds] = await Promise.allSettled([readBuilds()]);
-    const build =
-      builds.status === "fulfilled"
-        ? builds.value.find(({ build_trigger_metadata: of }) => of?.commit_hash === revision)
-        : undefined;
-    const found = await (build ? ofBuild(build) : ofTag(revision));
-    if (!found && builds.status === "rejected") throw builds.reason;
-    return found;
+  return {
+    async versionProgress(change: MergedChange): Promise<Progress | undefined> {
+      const [builds] = await Promise.allSettled([readBuilds()]);
+      const own =
+        builds.status === "fulfilled"
+          ? builds.value.filter(
+              ({ build_trigger_metadata: of, created_on }) =>
+                of?.commit_hash === change.revision && isSince(created_on, change.at),
+            )
+          : [];
+      const found = await (own.length > 0 ? ofBuilds(own) : ofTag(change));
+      if (!found && builds.status === "rejected") throw builds.reason;
+      return found;
+    },
+    async firstProgress(): Promise<Progress | undefined> {
+      const [first] = (await readDeployments()).map(({ created_on }) => created_on).sort();
+      if (first !== undefined) return { state: "works", at: first };
+      const [builds] = await Promise.allSettled([readBuilds()]);
+      const found = builds.status === "fulfilled" ? await ofBuilds(builds.value) : undefined;
+      return found?.state === "works" ? { state: "starting" } : (found ?? { state: "starting" });
+    },
   };
 }
 
@@ -135,25 +169,49 @@ async function answersOf(asked: readonly Promise<Told[]>[]): Promise<Told[]> {
   return answers.flatMap((one) => (one.status === "fulfilled" ? one.value : []));
 }
 
-async function versionsProgress(ask: Ask, changes: readonly MergedChange[]): Promise<Told[]> {
-  const served = ({ pressed }: MergedChange) => componentsServed(pressed.things);
-  const names = [...new Set(changes.flatMap(served))].slice(0, mostWorkers);
-  if (names.length === 0) return [];
-  const scripts = (await ask<Script[]>("workers", "workers/scripts")) ?? [];
-  const workers = new Map(
-    scripts.filter(({ id }) => names.includes(id)).map((one) => [one.id, createWorker(ask, one)]),
-  );
-  return answersOf(
+const served = ({ pressed }: MergedChange) => componentsServed(pressed.things);
+const startsComponents = ({ pressed }: MergedChange) =>
+  ["component", "bring"].includes(pressed.path) && componentsServed(pressed.things).length > 0;
+
+function workersOf(ask: Ask, changes: readonly MergedChange[]) {
+  const read = kept(async () => {
+    const names = [...new Set(changes.flatMap(served))].slice(0, mostWorkers);
+    const scripts = (await ask<Script[]>("workers", "workers/scripts")) ?? [];
+    return new Map(
+      scripts.filter(({ id }) => names.includes(id)).map((one) => [one.id, createWorker(ask, one)]),
+    );
+  });
+  return async (change: MergedChange) => {
+    if (served(change).length === 0) return [];
+    const workers = await read();
+    return served(change).map((name) => workers.get(name));
+  };
+}
+
+type WorkersOf = ReturnType<typeof workersOf>;
+
+const versionsProgress = (find: WorkersOf, changes: readonly MergedChange[]): Promise<Told[]> =>
+  answersOf(
     changes.map(async (change) => {
-      const parts = served(change).map((name) => workers.get(name)?.(change.revision));
+      const parts = (await find(change)).map((worker) => worker?.versionProgress(change));
       return toldOf(change, together(await Promise.all(parts)));
     }),
   );
-}
 
-async function filesProgress(files: Reports, changes: readonly MergedChange[]): Promise<Told[]> {
+async function filesProgress(
+  find: WorkersOf,
+  files: Reports,
+  changes: readonly MergedChange[],
+): Promise<Told[]> {
   const reports = await files(changes.map(({ revision }) => revision));
-  return changes.flatMap((change) => toldOf(change, reports.get(change.revision)));
+  return answersOf(
+    changes.map(async (change) => {
+      const applied = reports.get(change.revision);
+      if (applied?.state !== "works" || !startsComponents(change)) return toldOf(change, applied);
+      const parts = (await find(change)).map((worker) => worker?.firstProgress());
+      return toldOf(change, together([applied, ...(await Promise.all(parts))]));
+    }),
+  );
 }
 
 export function createCloudflareWorkers({ files, ...connection }: Setting): Delivery {
@@ -167,10 +225,14 @@ export function createCloudflareWorkers({ files, ...connection }: Setting): Deli
     async progress(changes) {
       const versions = changes.filter(({ repository }) => repository !== undefined);
       const others = changes.filter(({ repository }) => repository === undefined);
+      const find = workersOf(
+        ask,
+        changes.filter((change) => change.repository !== undefined || startsComponents(change)),
+      );
       return new Map(
         await answersOf([
-          ...(others.length > 0 ? [filesProgress(files, others)] : []),
-          ...(versions.length > 0 ? [versionsProgress(ask, versions)] : []),
+          ...(others.length > 0 ? [filesProgress(find, files, others)] : []),
+          ...(versions.length > 0 ? [versionsProgress(find, versions)] : []),
         ]),
       );
     },

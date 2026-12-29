@@ -17,6 +17,7 @@ interface Commit {
 
 interface Run {
   name: string;
+  app: number;
   status: "IN_PROGRESS" | "COMPLETED";
   conclusion: string | null;
   startedAt: string;
@@ -24,7 +25,7 @@ interface Run {
 }
 
 interface CheckFilter {
-  filterBy: { checkName: string; checkType?: "LATEST" | "ALL" };
+  filterBy: { checkName: string; appId: number };
 }
 
 interface Check {
@@ -222,18 +223,11 @@ export function exampleGitHub({
       : null;
   };
 
-  function suitesOf(runs: Run[], { checkName }: CheckFilter["filterBy"]) {
+  function suitesOf(runs: Run[], { checkName, appId }: CheckFilter["filterBy"]) {
     if (hides === "checks") throw notAllowed();
-    return runs.some(({ name }) => name === checkName)
-      ? [
-          {
-            checkRuns: ({ filterBy }: CheckFilter) => {
-              const named = runs.filter(({ name }) => name === filterBy.checkName);
-              return { nodes: filterBy.checkType === "LATEST" ? named.slice(-1) : named };
-            },
-          },
-        ]
-      : [];
+    return runs
+      .filter(({ name, app }) => name === checkName && app === appId)
+      .map((run) => ({ checkRuns: () => ({ nodes: [run] }) }));
   }
 
   const refOf = (name: string) => ({
@@ -542,11 +536,11 @@ export function exampleGitHub({
     mergeWhatIsReady();
   }
 
-  function runJob(name: string, conclusion: string | null, oid = mainHead()) {
+  function runJob(name: string, conclusion: string | null, app = 15368) {
     const startedAt = now();
     const completedAt = conclusion === null ? null : now();
     const status = conclusion === null ? "IN_PROGRESS" : "COMPLETED";
-    commits.get(oid)?.runs.push({ name, status, conclusion, startedAt, completedAt });
+    commits.get(mainHead())?.runs.push({ name, app, status, conclusion, startedAt, completedAt });
     return completedAt;
   }
 

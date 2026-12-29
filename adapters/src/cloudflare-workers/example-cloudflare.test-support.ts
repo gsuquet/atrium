@@ -80,7 +80,13 @@ export function exampleCloudflare(start = "2026-12-29T12:00:00.000Z") {
     deployments.unshift({ id: nextId(), created_on: at, strategy: "percentage", versions });
   }
 
-  function build(name: string, commit: string, status: Build["status"] | Outcome, at = now()) {
+  function build(
+    name: string,
+    commit: string,
+    status: Build["status"] | Outcome | "unknown",
+    at = now(),
+    branch = "main",
+  ) {
     const states = ["queued", "initializing", "running", "stopped"] as const;
     const isOn = states.some((one) => one === status);
     workerCalled(name).builds.unshift({
@@ -88,8 +94,8 @@ export function exampleCloudflare(start = "2026-12-29T12:00:00.000Z") {
       created_on: now(),
       stopped_on: isOn ? null : at,
       status: isOn ? (status as Build["status"]) : "stopped",
-      build_outcome: isOn ? null : (status as Outcome),
-      build_trigger_metadata: { branch: "main", commit_hash: commit },
+      build_outcome: isOn || status === "unknown" ? null : (status as Outcome),
+      build_trigger_metadata: { branch, commit_hash: commit },
     });
   }
 
@@ -134,6 +140,7 @@ export function exampleCloudflare(start = "2026-12-29T12:00:00.000Z") {
     fetch,
     asked,
     add,
+    now,
     build,
     upload,
     deploy,

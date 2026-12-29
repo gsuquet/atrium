@@ -7,7 +7,7 @@ const failed = {
   state: "failed",
   while: "building",
   error: "It was not applied",
-  stillRuns: true,
+  stillRuns: false,
 };
 
 function start(more?: GitHubStart) {
@@ -54,7 +54,31 @@ describe("The job that applies the files", () => {
     expect(await progressOf(commit)).toBeUndefined();
   });
 
-  it("goes by its last run on a commit", async () => {
+  it("only believes GitHub Actions", async () => {
+    const { github, progressOf, push } = start();
+    const commit = push();
+    github.runJob("cloudflare", "SUCCESS", 7);
+    expect(await progressOf(commit)).toBeUndefined();
+  });
+
+  it("is not failed while a run of it can still apply the files", async () => {
+    const { github, progressOf, push } = start();
+    const commit = push();
+    github.runJob("cloudflare", null);
+    push();
+    github.runJob("cloudflare", "FAILURE");
+    expect(await progressOf(commit)).toEqual({ state: "building" });
+  });
+
+  it("still finds a commit after many others", async () => {
+    const { github, progressOf, push } = start();
+    const commit = push();
+    const at = github.runJob("cloudflare", "SUCCESS");
+    for (let later = 0; later < 90; later += 1) push();
+    expect(await progressOf(commit)).toEqual({ state: "works", at });
+  });
+
+  it("goes by a success, whatever ran before it on the commit", async () => {
     const { github, progressOf, push } = start();
     const commit = push();
     github.runJob("cloudflare", "FAILURE");

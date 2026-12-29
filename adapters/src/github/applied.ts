@@ -2,7 +2,6 @@ import type { Progress } from "@atrium/core";
 import type { Ask } from "./client.ts";
 
 interface Run {
-  startedAt: string | null;
   completedAt: string | null;
   conclusion: string | null;
 }
@@ -21,13 +20,15 @@ export interface Job {
   whyFailed: string;
 }
 
-const lastCommits = `query($owner: String!, $name: String!, $job: String!) {
+const gitHubActions = 15368;
+
+const lastCommits = `query($owner: String!, $name: String!, $job: String!, $app: Int!) {
   repository(owner: $owner, name: $name) { defaultBranchRef { target { ... on Commit {
     history(first: 100) { nodes {
       oid
-      checkSuites(last: 5, filterBy: { checkName: $job }) { nodes {
-        checkRuns(first: 5, filterBy: { checkName: $job, checkType: LATEST }) { nodes {
-          startedAt completedAt conclusion
+      checkSuites(last: 5, filterBy: { checkName: $job, appId: $app }) { nodes {
+        checkRuns(first: 5, filterBy: { checkName: $job, appId: $app }) { nodes {
+          completedAt conclusion
         } }
       } }
     } }
@@ -41,8 +42,6 @@ const runsOf = ({ checkSuites }: Commit) =>
     .flatMap(({ checkRuns }) => checkRuns.nodes)
     .filter(({ conclusion }) => !saysNothing.includes(conclusion ?? ""));
 
-const startOf = ({ startedAt }: Run) => startedAt ?? "9";
-
 function progressAfter(runs: readonly Run[], whyFailed: string): Progress | undefined {
   const [at] = runs
     .flatMap(({ conclusion, completedAt }) =>
@@ -50,17 +49,19 @@ function progressAfter(runs: readonly Run[], whyFailed: string): Progress | unde
     )
     .sort();
   if (at !== undefined) return { state: "works", at };
-  const newest = runs.toSorted((one, other) => (startOf(one) < startOf(other) ? 1 : -1))[0];
-  if (!newest) return undefined;
-  return newest.conclusion === null
+  if (runs.length === 0) return undefined;
+  return runs.some(({ conclusion }) => conclusion === null)
     ? { state: "building" }
-    : { state: "failed", while: "building", error: whyFailed, stillRuns: true };
+    : { state: "failed", while: "building", error: whyFailed, stillRuns: false };
 }
 
 export function appliedBy(ask: Ask, repository: string, { name: job, whyFailed }: Job) {
   const [owner, name] = repository.split("/");
   return async (revisions: readonly string[]): Promise<ReadonlyMap<string, Progress>> => {
-    const answer = await ask<Answer>("applied", lastCommits, { owner, name, job });
+    const answer = await ask<Answer>("applied", lastCommits, {
+      ...{ owner, name, job },
+      app: gitHubActions,
+    });
     const commits = answer.repository.defaultBranchRef?.target.history.nodes ?? [];
     const wanted = new Set(revisions);
     const since: Run[] = [];

@@ -94,7 +94,44 @@ describe("A Worker that Cloudflare builds", () => {
     });
   });
 
-  it("goes by the last build of a commit, because a failed one can run again", async () => {
+  it.each(["fail", "running", "skipped"] as const)(
+    "stays live when its commit is built again: %s",
+    async (again) => {
+      const found = await progressOf((one) => {
+        one.build("shop", "c1", "success", "2026-12-29T12:03:00Z");
+        one.build("shop", "c1", again);
+      });
+      expect(found).toEqual({ state: "works", at: "2026-12-29T12:03:00Z" });
+    },
+  );
+
+  it("is not live when only a preview of its commit was built", async () => {
+    const found = await progressOf((one) => {
+      one.build("shop", "c1", "fail");
+      one.build("shop", "c1", "success", one.now(), "try-something");
+    });
+    expect(found).toMatchObject({ state: "failed" });
+  });
+
+  it("does not count what was built before the change was merged", async () => {
+    const { cloudflare, delivery } = start();
+    cloudflare.add("shop");
+    cloudflare.build("shop", "c1", "success");
+    cloudflare.deploy("shop", cloudflare.upload("shop", { "workers/tag": "c1" }));
+    cloudflare.deploy("shop", cloudflare.upload("shop", { "workers/tag": "c2" }));
+    const later = { ...versionChange("c1"), at: "2026-12-30T12:00:00Z" };
+    expect((await delivery.progress([later])).size).toBe(0);
+  });
+
+  it("is still found after many builds", async () => {
+    const found = await progressOf((one) => {
+      one.build("shop", "c1", "success", "2026-12-29T12:03:00Z");
+      for (let later = 2; later < 90; later += 1) one.build("shop", `c${later}`, "success");
+    });
+    expect(found).toMatchObject({ state: "works" });
+  });
+
+  it("works when a failed build was run again", async () => {
     const found = await progressOf((one) => {
       one.build("shop", "c1", "fail");
       one.build("shop", "c1", "success", "2026-12-29T12:09:00Z");
@@ -114,6 +151,10 @@ describe("A Worker that Cloudflare builds", () => {
       state: "failed",
       error: "The build of shop was stopped on Cloudflare",
     });
+  });
+
+  it("gives no report on a build that ended without saying how", async () => {
+    expect(await progressOf((one) => one.build("shop", "c1", "unknown"))).toBeUndefined();
   });
 
   it("gives no report on a build that was skipped, nor on a commit without a build", async () => {
@@ -138,7 +179,10 @@ describe("A Worker that Cloudflare builds", () => {
         one.build("admin", "c1", outcome, "2026-12-29T12:05:00Z");
       };
     expect(await progressOf(buildBoth("running"), both)).toEqual({ state: "building" });
-    expect(await progressOf(buildBoth("fail"), both)).toMatchObject({ state: "failed" });
+    expect(await progressOf(buildBoth("fail"), both)).toMatchObject({
+      state: "failed",
+      stillRuns: false,
+    });
     expect(await progressOf(buildBoth("success"), both)).toEqual({
       state: "works",
       at: "2026-12-29T12:05:00Z",
@@ -160,10 +204,10 @@ describe("A Worker that something else deploys, with the commit as its tag", () 
   it("works since the first time that its version served everybody", async () => {
     const { cloudflare, progress } = started();
     const tagged = cloudflare.upload("shop", { "workers/tag": "c1" });
-    cloudflare.deploy("shop", tagged, 100, "2026-12-29T11:03:00Z");
+    cloudflare.deploy("shop", tagged, 100, "2026-12-29T12:00:01Z");
     cloudflare.deploy("shop", cloudflare.upload("shop", { "workers/tag": "c2" }));
     cloudflare.deploy("shop", tagged);
-    expect(await progress()).toEqual({ state: "works", at: "2026-12-29T11:03:00Z" });
+    expect(await progress()).toEqual({ state: "works", at: "2026-12-29T12:00:01Z" });
   });
 
   it("is starting while its version serves nobody, or only some", async () => {
@@ -182,10 +226,58 @@ describe("A Worker that something else deploys, with the commit as its tag", () 
     expect(await progress()).toMatchObject({ state: "works" });
   });
 
+  it("is not starting when other versions went live after it", async () => {
+    const { cloudflare, progress } = started();
+    cloudflare.deploy("shop", cloudflare.upload("shop"));
+    cloudflare.deploy("shop", cloudflare.upload("shop", { "workers/tag": "c1" }), 10);
+    cloudflare.deploy("shop", cloudflare.upload("shop"));
+    expect(await progress()).toBeUndefined();
+  });
+
   it("gives no report when no version has the commit as its tag", async () => {
     const { cloudflare, progress } = started();
     cloudflare.deploy("shop", cloudflare.upload("shop"));
     expect(await progress()).toBeUndefined();
+  });
+});
+
+describe("A component that was just added", () => {
+  const added = async (prepare: (cloudflare: ReturnType<typeof exampleCloudflare>) => void) => {
+    const applied: Progress = { state: "works", at: "2026-12-29T12:01:00Z" };
+    const { cloudflare, delivery } = start({ files: async () => new Map([["f1", applied]]) });
+    prepare(cloudflare);
+    const change = filesChange("f1");
+    const pressed = { path: "component", things: ["live:shop"] } as unknown as Pressed;
+    return (await delivery.progress([{ ...change, pressed }])).get("1");
+  };
+
+  it("is live once its files are applied and its code is deployed", async () => {
+    const found = await added((one) => {
+      one.add("shop");
+      one.deploy("shop", one.upload("shop"), 100, "2026-12-29T12:05:00Z");
+    });
+    expect(found).toEqual({ state: "works", at: "2026-12-29T12:05:00Z" });
+  });
+
+  it("is starting while its Worker has no code, and building while it is built", async () => {
+    expect(await added((one) => one.add("shop"))).toEqual({ state: "starting" });
+    const building = await added((one) => {
+      one.add("shop");
+      one.build("shop", "c1", "running");
+    });
+    expect(building).toEqual({ state: "building" });
+  });
+
+  it("failed when its first build did", async () => {
+    const found = await added((one) => {
+      one.add("shop");
+      one.build("shop", "c1", "fail");
+    });
+    expect(found).toMatchObject({ state: "failed", stillRuns: false });
+  });
+
+  it("gives no report when Cloudflare has no such Worker", async () => {
+    expect(await added(() => undefined)).toBeUndefined();
   });
 });
 
@@ -255,6 +347,12 @@ describe("What it asks", () => {
   it("works with a key that reads, and not with another", async () => {
     expect(await start().delivery.works()).toBe(true);
     await expect(start({ token: "another" }).delivery.works()).rejects.toThrow("answered 403");
+  });
+
+  it("never tells the key when the key itself is wrong", async () => {
+    const { delivery, told } = start({ token: "secret\nkey" });
+    await expect(delivery.works()).rejects.toThrow("The key of Cloudflare cannot be read");
+    expect(told.join()).not.toContain("secret");
   });
 
   it("never lets the name of a component change what is asked", async () => {
