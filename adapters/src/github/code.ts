@@ -11,6 +11,7 @@ import {
   notMerged,
   type Pull,
   pull,
+  whyLeft,
   withItsCommit,
 } from "./pulls.ts";
 import { recordOf, titleOf } from "./record.ts";
@@ -129,6 +130,17 @@ interface Newest {
   newest: { target: { history: { nodes: Landed[] } } };
 }
 
+export interface Lately {
+  revision: string;
+  works: boolean;
+  changes: Change[];
+  gone: string[];
+  tidy(): Promise<void>;
+}
+
+const longestSave = 120_000;
+const mostTidied = 10;
+
 export interface Setting {
   ask: Ask;
   askToWrite: Ask;
@@ -147,7 +159,7 @@ export function createCode({
   now,
   tell,
   alone = false,
-}: Setting): Code {
+}: Setting) {
   const [owner, name] = repository.split("/");
   const here = { owner, name };
   let known: Place | undefined;
@@ -236,7 +248,7 @@ export function createCode({
 
   const takeBack = (
     place: Place,
-    { id, headRefName }: Proposed,
+    { id, headRefName }: Pick<Proposed, "id" | "headRefName">,
     pressed: Pressed,
     why: string,
     fault?: unknown,
@@ -329,22 +341,52 @@ export function createCode({
   const pageAfter = (after: string | null) =>
     inPlace<{ pullRequests: Page } & Newest>("list", listPulls, { after });
 
-  async function* lastChanges(): AsyncGenerator<Change> {
+  async function* lastPulls(most: number) {
     let page = await pageAfter(null);
     for (let read = 1; ; read += 1) {
       const { nodes, pageInfo } = page.found.pullRequests;
       const landed = page.found.newest.target.history.nodes;
       for (const one of nodes) {
-        if (isCameLate(one) || !isOurs(one)) continue;
+        if (!isOurs(one)) continue;
         const change = changeIn(withItsCommit(one, landed), page.main, now());
-        if (change) yield change;
+        if (change) yield { pull: one, change };
       }
-      if (!pageInfo.hasNextPage || read === mostPages) return;
+      if (!pageInfo.hasNextPage || read === most) return;
       page = await pageAfter(pageInfo.endCursor);
     }
   }
 
-  return {
+  async function tidy(all: readonly { pull: Pull; change: Change }[]) {
+    const left = all.filter(
+      ({ pull: { state }, change: { pressed } }) =>
+        state === "OPEN" && now() - Date.parse(pressed.at) > longestSave,
+    );
+    const stopped = left.flatMap(({ pull, change }) => {
+      const why = whyLeft(change);
+      return why && known ? [{ place: known, pull, pressed: change.pressed, why }] : [];
+    });
+    for (const { place, pull, pressed, why } of stopped.slice(0, mostTidied)) {
+      await takeBack(place, pull, pressed, why).catch(() => undefined);
+    }
+  }
+
+  async function lately({ isFirst }: { isFirst: boolean }): Promise<Lately> {
+    const found: { pull: Pull; change: Change }[] = [];
+    const gone: string[] = [];
+    for await (const one of lastPulls(isFirst ? mostPages : 1)) {
+      if (isCameLate(one.pull)) gone.push(one.change.id);
+      else found.push(one);
+    }
+    return {
+      revision: known?.head ?? "",
+      works: known?.oneByOne ?? false,
+      changes: found.map(({ change }) => change),
+      gone,
+      tidy: () => tidy(found),
+    };
+  }
+
+  const code: Code = {
     tool: "GitHub",
     works: async () => (await look()).oneByOne,
     async read() {
@@ -368,7 +410,8 @@ export function createCode({
     },
     async changes({ by, projects, last }) {
       const found: Change[] = [];
-      for await (const change of lastChanges()) {
+      for await (const { pull, change } of lastPulls(mostPages)) {
+        if (isCameLate(pull)) continue;
         const { pressed } = change;
         if (pressed.by === by || projects.includes(pressed.project)) found.push(change);
         if (found.length === last) break;
@@ -376,4 +419,5 @@ export function createCode({
       return found;
     },
   };
+  return { code, lately };
 }

@@ -1,3 +1,4 @@
 declare module "cloudflare:test" {
-  export const env: { PASSKEYS: import("@atrium/adapters/passkeys").Database };
+  type Database = import("@atrium/adapters/passkeys").Database;
+  export const env: { PASSKEYS: Database; INDEX: Database };
 }

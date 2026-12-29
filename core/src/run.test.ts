@@ -52,6 +52,50 @@ describe("the press", () => {
     expect(saved).toEqual([]);
   });
 
+  it("reads the tool itself when the code port shows a copy", async () => {
+    const copy = tools();
+    const itself = tools();
+    const asked: string[] = [];
+    copy.adapters.code.toPress = async (person) => {
+      asked.push(person);
+      return itself.adapters.code;
+    };
+    const read = itself.adapters.code.read;
+    itself.adapters.code.read = async () => ({ ...(await read()), revision: "r2" });
+    const seen = await seenBy(sam);
+    expect(await press(copy.adapters, { ...garden, who: sam, seen })).toMatchObject({
+      outcome: "saved",
+    });
+    expect(copy.saved).toEqual([]);
+    expect(itself.saved).toMatchObject([{ base: "r2" }]);
+    expect(asked).toEqual(["sam"]);
+  });
+
+  it("waits when a person pressed too often", async () => {
+    const { adapters, saved } = tools();
+    adapters.code.toPress = async () => "too-many";
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toEqual({
+      outcome: "refused",
+      obstacle: {
+        title: "You pressed many times in a short while",
+        text: "Nothing changed. Try again in an hour at most.",
+      },
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it("changes nothing when it cannot tell how often a person pressed", async () => {
+    const { adapters, saved } = tools();
+    adapters.code.toPress = noAnswer;
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toMatchObject({
+      outcome: "refused",
+      obstacle: { title: "The code tool does not answer", silent: true },
+    });
+    expect(saved).toEqual([]);
+  });
+
   it("saves nothing that is not ready", async () => {
     const { adapters, saved } = tools();
     const answer = await press(adapters, { ...garden, answers: {}, who: sam, seen: "" });

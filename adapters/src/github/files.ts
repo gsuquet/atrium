@@ -13,10 +13,12 @@ export interface Entry {
 
 const described = /^((platform|projects\/.+)\.yaml|(people|groups)\/.+\.ya?ml)$/;
 
-const mayBeTooLong = /[\da-f_]{14}/i;
+const mayBeInexact = /[\da-f_]{14}|\.(inf|nan)/i;
 
 function isExact(value: Json): boolean {
-  if (typeof value === "number") return !Number.isInteger(value) || Number.isSafeInteger(value);
+  if (typeof value === "number") {
+    return Number.isInteger(value) ? Number.isSafeInteger(value) : Number.isFinite(value);
+  }
   return typeof value !== "object" || value === null || Object.values(value).every(isExact);
 }
 
@@ -24,7 +26,7 @@ function documentOf({ text, isTruncated }: Partial<Blob>): Json {
   if (!text || isTruncated) return text ?? "";
   try {
     const document = load(text, { schema: CORE_SCHEMA, maxAliases: 0 }) as Json;
-    return mayBeTooLong.test(text) && !isExact(document) ? text : document;
+    return mayBeInexact.test(text) && !isExact(document) ? text : document;
   } catch {
     return text;
   }

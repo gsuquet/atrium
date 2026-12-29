@@ -21,7 +21,7 @@ export function createGitHub({
   const ask = connectTo(connection);
   const askToWrite = tokenToWrite ? connectTo({ ...connection, token: tokenToWrite }) : ask;
   return {
-    code: createCode({ ask, askToWrite, repository, pause, now, alone, tell: connection.tell }),
+    ...createCode({ ask, askToWrite, repository, pause, now, alone, tell: connection.tell }),
     visitor: () => visitorOf(ask, repository),
   };
 }
