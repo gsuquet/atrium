@@ -1,60 +1,47 @@
-import type { Privacy } from "./description.ts";
-import { projectPath } from "./description.ts";
-import { type Obstacle, ok, type Path, row, write } from "./path.ts";
-import { askPlace, runsRow, way } from "./path-common.ts";
-import { costAt, whereItRuns } from "./places.ts";
-import { nameFault, onPlace, privacyNames } from "./words.ts";
-import type { World } from "./world.ts";
+import { type Privacy, projectPath } from "./description.ts";
+import { projectsObstacle } from "./limits.ts";
+import { isObstacle, ok, type Path, row, write } from "./path.ts";
+import { askPlace, namesOf, retireWay, runsRow, takenProject } from "./path-common.ts";
+import { whereItRuns } from "./places.ts";
+import { euros, nameFault, onPlace, privacyNames } from "./words.ts";
 
-function privacyOf(audience: string, home: boolean): Privacy {
+type Audience = "me" | "people" | "everyone";
+
+function privacyOf(audience: Audience, home: boolean): Privacy {
   if (audience === "everyone") return "public";
   return home ? "home" : "private";
 }
 
-const whoOpens: Record<string, string> = {
+const whoOpens: Record<Audience, string> = {
   me: "Only you",
-  people: "You, and the people you invite",
-  everyone: "Everyone, once something runs",
+  people: "You, and the members you add in Git",
+  everyone: "Nobody yet. Open an endpoint to let everyone in",
 };
 
-const owned = (world: World) =>
-  [...world.description.projects.values()].filter(
-    ({ owner, retired }) => owner === world.who && !retired,
-  ).length;
-
-function tooMany(world: World): Obstacle | undefined {
-  const limits = world.limitsOf(world.who);
-  if (!limits || owned(world) < limits.projects) return undefined;
-  return {
-    title: "You have reached your limit",
-    text: `You have ${owned(world)} of the ${limits.projects} projects you can have. Ask the people who run the platform for more.`,
-  };
-}
+const priceOf = (cost: number) =>
+  cost > 0
+    ? `€0 while it is empty, about ${euros(cost)} a month with a first component`
+    : "€0 while it is empty";
 
 export const project: Path = {
   name: "Start a project",
   gives: "An empty project, ready for its first component",
   group: "Create",
-  missing: tooMany,
+  missing: (world) => projectsObstacle(world, world.who),
   plan(world, ask) {
-    const { platform, taken } = world.description;
     const name = ask.text({
       key: "name",
       label: "Name",
       hint: "Small letters, numbers and dashes, for example garden.",
-      check: (value) => nameFault(value, "garden", (one) => taken.has(`project ${one}`)),
+      check: (value) => nameFault(value, "garden", (one) => takenProject(world, one)),
     });
-    const audience = ask.choice({
+    const audience = ask.choice<Audience>({
       key: "audience",
       label: "Who can open it",
       initial: "people",
       choices: [
-        {
-          value: "me",
-          text: "Only me",
-          hint: "Nobody else can open it, until you invite someone.",
-        },
-        { value: "people", text: "People I choose", hint: "They sign in, from anywhere." },
+        { value: "me", text: "Only me", hint: "Nobody else can open it." },
+        { value: "people", text: "People I choose", hint: "They sign in." },
         {
           value: "everyone",
           text: "Everyone",
@@ -80,11 +67,7 @@ export const project: Path = {
     const other =
       need === "project"
         ? world.project(
-            ask.choice({
-              key: "with",
-              label: "Which project",
-              choices: world.projects.map((one) => ({ value: one.name, text: one.name })),
-            }),
+            ask.choice({ key: "with", label: "Which project", choices: namesOf(world.projects) }),
           )
         : undefined;
     const home =
@@ -102,7 +85,7 @@ export const project: Path = {
         ],
       }) === "yes";
     const chosen = askPlace(
-      whereItRuns(platform, {
+      whereItRuns(world.description.platform, {
         types: [],
         likely: ["web-app"],
         stayHome: home,
@@ -111,12 +94,12 @@ export const project: Path = {
         ...(other ? { beside: { place: other.runs, project: other.name } } : {}),
       }),
       ask,
+      priceOf,
     );
-    if ("title" in chosen) return chosen;
+    if (isObstacle(chosen)) return chosen;
 
-    const { place } = chosen;
+    const { place, cost } = chosen;
     const privacy = privacyOf(audience, home);
-    const later = costAt(place, ["web-app"]);
     const limits = world.limitsOf(world.who);
     return {
       project: name,
@@ -126,17 +109,16 @@ export const project: Path = {
         runsRow(chosen),
         row("Privacy", privacyNames[privacy]),
         row("Has", place.previews ? "A preview for each branch, and Live" : "Test and Live"),
-        row(
-          "Cost",
-          later > 0
-            ? `€0 while it is empty, about €${later} a month with a first component`
-            : "€0 while it is empty",
-        ),
+        row("Cost", priceOf(cost)),
       ],
       checks: [
         ok("The name is free"),
         ...(limits
-          ? [ok(`${owned(world) + 1} of the ${limits.projects} projects you can have`)]
+          ? [
+              ok(
+                `It is project ${world.owned(world.who) + 1} of the ${limits.projects} you can have`,
+              ),
+            ]
           : []),
       ],
       warnings:
@@ -149,10 +131,10 @@ export const project: Path = {
       steps: [`Its space ${onPlace(place)} is prepared`, `${name} is ready`],
       done: {
         title: `${name} is ready`,
-        rows: [runsRow(chosen), row("Who can open it", whoOpens[audience] ?? "")],
+        rows: [runsRow(chosen), row("Who can open it", whoOpens[audience])],
       },
-      stays: "Nothing else changed",
-      undo: way("Retire it", "retire", { what: `project:${name}` }),
+      stays: "Nothing changed",
+      undo: retireWay(world, name, `project:${name}`),
     };
   },
 };

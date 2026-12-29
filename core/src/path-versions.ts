@@ -1,19 +1,20 @@
 import type { Component } from "./description.ts";
 import { type Obstacle, ok, type Path, row } from "./path.ts";
-import { choicesOf, componentNamed, noProject, way } from "./path-common.ts";
+import { componentNamed, namesOf, noProject, way } from "./path-common.ts";
 import type { Preview } from "./ports.ts";
 import { repositoryOf, versionsOf, type World } from "./world.ts";
 
+const hasPreviews = (world: World, component: Component) =>
+  world.place(component.runs).previews && repositoryOf(component) !== undefined;
+
 export const previewed = (world: World) =>
-  world.components.filter(
-    (component) => world.place(component.runs).previews && repositoryOf(component) !== undefined,
-  );
+  world.components.filter((component) => hasPreviews(world, component));
 
 function notReady({ checks, works, fits }: Preview): string | undefined {
-  if (checks === "running") return "Its checks are still running.";
-  if (checks === "failed") return "A check failed.";
-  if (!works) return "Its preview does not work.";
-  return fits ? undefined : "It does not fit with what is live now.";
+  if (checks === "running") return "Its checks are still running. Try again when they are done.";
+  if (checks === "failed") return "A check failed. Correct it on its branch.";
+  if (!works) return "Its preview does not work. Correct it on its branch.";
+  return fits ? undefined : "It does not fit with what is live now. Bring its branch up to date.";
 }
 
 const readyOf = (world: World, component: Component) =>
@@ -22,8 +23,25 @@ const readyOf = (world: World, component: Component) =>
 const waitingOf = (world: World, component: Component) =>
   versionsOf(world, component).previews.flatMap((preview) => {
     const why = notReady(preview);
-    return why ? [{ name: preview.name, why }] : [];
+    return why ? [{ value: preview.id, text: preview.name, why }] : [];
   });
+
+const withOlderVersions = (world: World) =>
+  previewed(world).filter((component) => {
+    const { live: now, older } = versionsOf(world, component);
+    return now !== undefined && older.length > 0;
+  });
+
+const refusedOf = (world: World, chosen: Component[], why: (name: string) => string) =>
+  world.components
+    .filter((component) => !chosen.includes(component))
+    .map((component) => ({
+      value: component.name,
+      text: component.name,
+      why: hasPreviews(world, component)
+        ? why(component.name)
+        : `${component.name} has no previews, so Atrium cannot change its versions yet.`,
+    }));
 
 function repositoryNamed(component: Component): string {
   const repository = repositoryOf(component);
@@ -31,13 +49,20 @@ function repositoryNamed(component: Component): string {
   return repository;
 }
 
-const needsVersions = (world: World): Obstacle | undefined =>
-  previewed(world).length > 0 || world.components.length === 0
-    ? undefined
-    : {
-        title: "Atrium cannot do this here yet",
-        text: "It works for components that have a preview for each branch.",
-      };
+function needsVersions(world: World): Obstacle | undefined {
+  if (previewed(world).length > 0) return undefined;
+  if (world.components.length > 0) {
+    return {
+      title: "Atrium cannot do this here yet",
+      text: "It works for components that have a preview for each branch.",
+    };
+  }
+  return {
+    title: "First, add a component",
+    text: "Only a component has versions.",
+    way: way("Add a component", "component"),
+  };
+}
 
 export const live: Path = {
   name: "Put it live",
@@ -49,24 +74,26 @@ export const live: Path = {
     if (none) return none;
     const components = previewed(world);
     if (components.some((component) => readyOf(world, component).length > 0)) return undefined;
-    const waiting = components.flatMap((component) => waitingOf(world, component));
+    const waiting = components.flatMap((component) =>
+      waitingOf(world, component).map(({ text, why }) => `${text}, of ${component.name}: ${why}`),
+    );
     return {
       title: "Nothing is ready",
-      text:
-        waiting.map(({ name, why }) => `${name}: ${why}`).join(" ") ||
-        "No preview is waiting to go live.",
+      text: waiting.join(" ") || "No preview is waiting to go live.",
     };
   },
   plan(world, ask) {
-    const components = previewed(world);
+    const components = previewed(world).filter((one) => readyOf(world, one).length > 0);
     const component = componentNamed(
       world,
       ask.choice({
         key: "what",
         label: "Which component",
-        choices: choicesOf(components.filter((one) => readyOf(world, one).length > 0)),
-        refused: new Map(
-          components.map((one) => [one.name, `No preview of ${one.name} is ready to go live.`]),
+        choices: namesOf(components),
+        refused: refusedOf(
+          world,
+          components,
+          (name) => `No preview of ${name} is ready to go live.`,
         ),
       }),
     );
@@ -74,10 +101,15 @@ export const live: Path = {
     const chosen = ask.choice({
       key: "version",
       label: "Which preview",
-      choices: ready.map(({ name, note }) => ({ value: name, text: name, hint: note })),
-      refused: new Map(waitingOf(world, component).map(({ name, why }) => [name, why])),
+      choices: ready.map(({ id, name, note, address }) => ({
+        value: id,
+        text: name,
+        hint: note,
+        ...(address ? { link: address } : {}),
+      })),
+      refused: waitingOf(world, component),
     });
-    const preview = ready.find(({ name }) => name === chosen);
+    const preview = ready.find(({ id }) => id === chosen);
     if (!preview) throw new Error(`No preview is called ${chosen}`);
     const { live: now } = versionsOf(world, component);
     return {
@@ -87,7 +119,6 @@ export const live: Path = {
         row("Goes live", preview.name),
         row("On Live now", now?.name ?? "Nothing yet"),
         row("What is new", preview.note),
-        row("Break", "None"),
       ],
       checks: [
         ok("Its preview works"),
@@ -98,18 +129,17 @@ export const live: Path = {
       edit: {
         kind: "live",
         repository: repositoryNamed(component),
-        preview: preview.name,
-        revision: preview.revision,
-        ...(now ? { live: now.revision } : {}),
+        version: preview.id,
+        ...(now ? { live: now.id } : {}),
       },
-      steps: ["The main branch is built", `${component.name} answers`],
+      steps: ["The main branch is built", `${component.name} runs ${preview.name}`],
       done: {
         title: `${preview.name} is live on ${component.name}`,
-        rows: [row("Its preview", "Closed"), ...(now ? [row("Before", now.name)] : [])],
+        rows: now ? [row("Before", now.name)] : [],
       },
       stays: now ? `Live still runs ${now.name}` : "Nothing is live yet",
       undo: now
-        ? way(`Go back to ${now.name}`, "back", { what: component.name, version: now.revision })
+        ? way(`Go back to ${now.name}`, "back", { what: component.name, version: now.id })
         : { never: `Nothing was live before. You can retire ${component.name}.` },
     };
   },
@@ -122,21 +152,24 @@ export const back: Path = {
   readsVersions: true,
   missing(world) {
     const none = noProject(world) ?? needsVersions(world);
-    if (none || goesBack(world).length > 0) return none;
+    if (none || withOlderVersions(world).length > 0) return none;
     return {
       title: "There is no older version yet",
       text: "Nothing of yours has had two versions on Live.",
     };
   },
   plan(world, ask) {
+    const components = withOlderVersions(world);
     const component = componentNamed(
       world,
       ask.choice({
         key: "what",
         label: "Which component",
-        choices: choicesOf(goesBack(world)),
-        refused: new Map(
-          previewed(world).map(({ name }) => [name, `${name} has had only one version on Live.`]),
+        choices: namesOf(components),
+        refused: refusedOf(
+          world,
+          components,
+          (name) => `${name} has no older version to go back to.`,
         ),
       }),
     );
@@ -144,18 +177,14 @@ export const back: Path = {
     const chosen = ask.choice({
       key: "version",
       label: "To what was live before",
-      choices: older.map(({ name, note, revision }) => ({
-        value: revision,
-        text: name,
-        hint: note,
-      })),
+      choices: older.map(({ id, name, note }) => ({ value: id, text: name, hint: note })),
     });
-    const version = older.find(({ revision }) => revision === chosen);
+    const version = older.find(({ id }) => id === chosen);
     if (!now || !version) throw new Error(`${component.name} has no version ${chosen}`);
     return {
       project: component.project,
       summary: `Take ${component.name} back to ${version.name}`,
-      changes: [row("On Live", `From ${now.name} to ${version.name}`), row("Break", "None")],
+      changes: [row("On Live", `From ${now.name} to ${version.name}`)],
       checks: [ok(`${version.name} still exists`)],
       warnings:
         component.uses.length > 0
@@ -164,26 +193,16 @@ export const back: Path = {
       edit: {
         kind: "back",
         repository: repositoryNamed(component),
-        revision: version.revision,
-        live: now.revision,
+        version: version.id,
+        live: now.id,
       },
-      steps: ["The main branch is built", `${component.name} answers`],
+      steps: ["The main branch is built", `${component.name} runs ${version.name}`],
       done: {
         title: `${component.name} is back on ${version.name}`,
         rows: [row("Before", now.name)],
       },
       stays: `Live still runs ${now.name}`,
-      undo: way(`Go back to ${now.name}`, "back", {
-        what: component.name,
-        version: now.revision,
-      }),
+      undo: way(`Go back to ${now.name}`, "back", { what: component.name, version: now.id }),
     };
   },
 };
-
-function goesBack(world: World): Component[] {
-  return previewed(world).filter((component) => {
-    const { live: now, older } = versionsOf(world, component);
-    return now !== undefined && older.length > 0;
-  });
-}

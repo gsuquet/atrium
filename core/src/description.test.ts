@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { readDocuments as read } from "./description.ts";
+import type { Document } from "./documents.ts";
 import { documents, shop } from "./example.test-support.ts";
 
 it("reads the projects, what they hold and the people from the documents of Git", () => {
@@ -63,6 +64,13 @@ it.each([
     "retired.on must be a day, such as 2026-12-29",
   ],
   [
+    "endpoints/shop.example.com.yaml",
+    { to: "atrium", "open-to": "internet" },
+    "to names a component that shop does not have: atrium",
+  ],
+  ["components/orders.yaml", null, "it does not hold fields"],
+  ["resources/shop-db.yaml", {}, "type is missing"],
+  [
     "components/shop-db.yaml",
     { type: "service", runs: "cloud", image: "x.example/y:1" },
     "the name shop-db is used twice",
@@ -101,4 +109,33 @@ it("leaves the files of other tools alone", () => {
     documents({ "clusters/kind-loc-01/example/demo/configmap-test.yaml": { kind: "ConfigMap" } }),
   );
   expect(faults).toEqual([]);
+});
+
+it.each([
+  [{ "retired-days": 0 }, "retired-days must be a whole number from 1 to 3650"],
+  [{ "retired-days": 3651 }, "retired-days must be a whole number from 1 to 3650"],
+  [{ limits: { projects: 1, cost: Number.NaN } }, "limits.cost must be a number, zero or more"],
+  [{ first: 3 }, "first must be a text"],
+  [{ first: "" }, "first must be a text"],
+  [{ "retired-days": 1.5 }, "retired-days must be a whole number from 1 to 3650"],
+  [{ limits: { projects: -1, cost: 25 } }, "limits.projects must be a number, zero or more"],
+  [{ domains: "example.com" }, "domains must be a list of texts"],
+  [
+    { places: { home: { name: "At home", home: "yes" } } },
+    "places.home.home must be true or false",
+  ],
+])("finds the fault %j in the file of the platform", (wrong, text) => {
+  const platform = { ...(documents().get("platform.yaml") as Document), ...wrong };
+  const { faults } = read(documents({ "platform.yaml": platform }));
+  expect(faults).toContainEqual({ path: "platform.yaml", text });
+});
+
+it("knows whose project it is, even when the rest of its file has a mistake", () => {
+  const { faults } = read(documents({ [`${shop}/project.yaml`]: { owner: "lea", runs: "moon" } }));
+  expect(faults).toContainEqual(expect.objectContaining({ project: "shop", owner: "lea" }));
+});
+
+it.each([1, 3650])("keeps what is retired for %i days when the platform says so", (days) => {
+  const platform = { ...(documents().get("platform.yaml") as Document), "retired-days": days };
+  expect(read(documents({ "platform.yaml": platform })).platform?.retiredDays).toBe(days);
 });

@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import { shop } from "./example.test-support.ts";
+import {
+  documentOf,
+  paidShop,
+  prepareAs,
+  storefront,
+  versions,
+} from "./example-paths.test-support.ts";
+
+const file = `${shop}/components/storefront.yaml`;
+
+describe("Put it live", () => {
+  it("merges exactly the preview that was looked at, on what is live now", () => {
+    const { press, undo, state, question } = prepareAs("lea", "live");
+    expect(state).toBe("ready");
+    expect(press?.edit).toEqual({
+      kind: "live",
+      repository: storefront,
+      version: "p1",
+      live: "r3",
+    });
+    expect(question("version")?.choices).toEqual([
+      {
+        value: "p1",
+        text: "gift-cards",
+        hint: "What gift-cards brings",
+        link: "https://gift-cards.example.com",
+      },
+    ]);
+    expect(undo).toMatchObject({ path: "back", answers: { what: "storefront", version: "r3" } });
+  });
+
+  it.each([
+    ["p2", "A check failed. Correct it on its branch."],
+    ["p3", "Its checks are still running. Try again when they are done."],
+    ["p4", "Its preview does not work. Correct it on its branch."],
+    ["p5", "It does not fit with what is live now. Bring its branch up to date."],
+  ])("refuses %s, and says why", (version, fault) => {
+    expect(prepareAs("lea", "live", { version }).fault("version")).toBe(fault);
+  });
+
+  it("cannot go back from a first version", () => {
+    const found = versions.get(storefront);
+    const held = new Map([[storefront, { previews: found?.previews ?? [], older: [] }]]);
+    const { undo, press } = prepareAs("lea", "live", {}, {}, { held });
+    expect(undo).toEqual({ never: "Nothing was live before. You can retire storefront." });
+    expect(press?.edit).not.toHaveProperty("live");
+  });
+
+  it("says what each preview waits for when nothing is ready", () => {
+    const found = versions.get(storefront);
+    const previews = (found?.previews ?? []).filter(({ id }) => id === "p2");
+    const held = new Map([[storefront, { previews, older: [] }]]);
+    expect(prepareAs("lea", "live", {}, {}, { held }).obstacle).toEqual({
+      title: "Nothing is ready",
+      text: "dark-menu, of storefront: A check failed. Correct it on its branch.",
+    });
+    expect(prepareAs("lea", "live", {}, {}, { held: new Map() }).obstacle?.text).toBe(
+      "No preview is waiting to go live.",
+    );
+  });
+
+  it("is only for a component from a repository, where there are previews", () => {
+    const image = { type: "web-app", image: "a.example/b:1", runs: "cloud", uses: [] };
+    expect(
+      prepareAs(
+        "lea",
+        "live",
+        { what: "orders" },
+        { [`${shop}/components/orders.yaml`]: image },
+      ).fault("what"),
+    ).toBe("orders has no previews, so Atrium cannot change its versions yet.");
+    const none = {
+      [file]: { ...documentOf(file), runs: "paid" },
+      [`${shop}/components/orders.yaml`]: image,
+    };
+    expect(prepareAs("lea", "live", {}, none).obstacle?.title).toBe(
+      "Atrium cannot do this here yet",
+    );
+    expect(
+      prepareAs(
+        "lea",
+        "back",
+        {},
+        {
+          [file]: undefined,
+          [`${shop}/components/orders.yaml`]: undefined,
+          [`${shop}/endpoints/shop.example.com.yaml`]: undefined,
+        },
+      ).obstacle?.title,
+    ).toBe("First, add a component");
+  });
+
+  it("shows nothing of a project that a person can no longer change", () => {
+    const alone = { [`${shop}/project.yaml`]: { ...paidShop, members: {} } };
+    expect(prepareAs("sam", "live", {}, alone).obstacle?.title).toBe("Nothing is ready");
+  });
+});
+
+describe("Go back a version", () => {
+  it("goes back to the version before, or to an older one", () => {
+    expect(prepareAs("lea", "back").press?.edit).toEqual({
+      kind: "back",
+      repository: storefront,
+      version: "r2",
+      live: "r3",
+    });
+    expect(prepareAs("lea", "back", { version: "r1" }).shown?.summary).toBe(
+      "Take storefront back to faster-images",
+    );
+  });
+
+  it("says that data does not go back with it", () => {
+    const using = { [file]: { ...documentOf(file), uses: ["shop-db"] } };
+    expect(prepareAs("lea", "back", {}, using).warnings).toHaveLength(1);
+    expect(prepareAs("lea", "back").warnings).toEqual([]);
+  });
+
+  it("says that there is no older version yet, or no project", () => {
+    const live = versions.get(storefront)?.live;
+    const held = new Map([[storefront, { previews: [], older: [], ...(live ? { live } : {}) }]]);
+    expect(prepareAs("lea", "back", {}, {}, { held }).obstacle?.title).toBe(
+      "There is no older version yet",
+    );
+    expect(prepareAs("kim", "back").obstacle?.title).toBe("You can look, not change");
+  });
+
+  it("refuses a component that had one version only", () => {
+    expect(prepareAs("lea", "back", { what: "orders" }).fault("what")).toBe(
+      "orders has no older version to go back to.",
+    );
+  });
+});

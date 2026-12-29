@@ -1,9 +1,9 @@
-import { type Documents, type Fields, fieldsOf, Unreadable } from "./documents.ts";
+import { type Documents, type Fields, fieldsOf, type Json, Unreadable } from "./documents.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
-export const privacies = ["home", "private", "public"] as const;
-export const audiences = ["projects", "platform", "sign-in", "internet", "nobody"] as const;
+const privacies = ["home", "private", "public"] as const;
+const audiences = ["projects", "platform", "sign-in", "internet", "nobody"] as const;
 
 export type ComponentType = (typeof componentTypes)[number];
 export type ResourceType = (typeof resourceTypes)[number];
@@ -84,6 +84,7 @@ export interface Endpoint extends Part {
 export interface Fault {
   path: string;
   project?: string;
+  owner?: string;
   text: string;
 }
 
@@ -99,6 +100,7 @@ export interface Description {
 }
 
 export const platformPath = "platform.yaml";
+export const personPath = (person: string) => `people/${person}.yaml`;
 export const projectPath = (project: string) => `projects/${project}/project.yaml`;
 export const partPath = (
   project: string,
@@ -121,7 +123,7 @@ function platformOf(fields: Fields): Platform {
     domains: fields.texts("domains"),
     first: fields.oneOf("first", ["cheapest", "home"]),
     limits: limitsOf(fields.section("limits")),
-    retiredDays: fields.number("retired-days"),
+    retiredDays: fields.whole("retired-days", 3650),
     notRetired: fields.texts("not-retired"),
     places: new Map(
       places.keys().map((id) => {
@@ -176,6 +178,11 @@ function sourceOf(fields: Fields): Component["source"] {
   throw new Unreadable("repository or image is missing");
 }
 
+function ownerIn(document: Json | undefined): string | undefined {
+  if (typeof document !== "object" || document === null || !("owner" in document)) return undefined;
+  return typeof document.owner === "string" ? document.owner : undefined;
+}
+
 export function readDocuments(documents: Documents): Description {
   const faults: Fault[] = [];
   const read = <T>(path: string, project: string | undefined, make: (fields: Fields) => T) => {
@@ -184,9 +191,20 @@ export function readDocuments(documents: Documents): Description {
       return make(fieldsOf(documents.get(path)));
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
-      faults.push({ path, ...(project === undefined ? {} : { project }), text: error.message });
+      const owner = ownerIn(documents.get(path));
+      faults.push({
+        path,
+        ...(project === undefined ? {} : { project }),
+        ...(owner === undefined ? {} : { owner }),
+        text: error.message,
+      });
       return undefined;
     }
+  };
+
+  const componentIn = (project: string, name: string) => {
+    if (documents.has(partPath(project, "components", name))) return name;
+    throw new Unreadable(`to names a component that ${project} does not have: ${name}`);
   };
 
   const platform = read(platformPath, undefined, platformOf);
@@ -240,7 +258,7 @@ export function readDocuments(documents: Documents): Description {
     } else {
       add(endpoints, (fields) => ({
         ...part,
-        to: fields.text("to"),
+        to: componentIn(owner, fields.text("to")),
         openTo: fields.oneOf("open-to", audiences),
       }));
     }

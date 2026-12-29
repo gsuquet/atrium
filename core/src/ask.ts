@@ -4,6 +4,13 @@ export interface Choice<T extends string = string> {
   value: T;
   text: string;
   hint?: string;
+  link?: string;
+}
+
+export interface Refused {
+  value: string;
+  text: string;
+  why: string;
 }
 
 export interface Question {
@@ -11,6 +18,7 @@ export interface Question {
   label: string;
   hint?: string;
   choices?: readonly Choice[];
+  refused?: readonly Refused[];
   several?: true;
   value: string | readonly string[];
   given: boolean;
@@ -30,90 +38,95 @@ interface AskedText extends Asked {
 
 interface AskedChoice<T extends string> extends Asked {
   choices: readonly Choice<T>[];
-  refused?: ReadonlyMap<string, string>;
+  refused?: readonly Refused[];
 }
 
 export interface Ask {
   text(asked: AskedText): string;
   choice<T extends string>(asked: AskedChoice<T> & { initial?: T }): T;
-  mustChoose<T extends string>(asked: AskedChoice<T> & { missing: string }): T | undefined;
-  several<T extends string>(asked: AskedChoice<T> & { missing?: string }): T[];
+  mustChoose<T extends string>(asked: AskedChoice<T> & { missing: string }): T;
+  several<T extends string>(asked: AskedChoice<T> & { missing: string }): T[];
 }
 
+export class Unanswered extends Error {}
+
+const longest = 500;
+
 const notAChoice = (value: string, choices: readonly Choice[]) =>
-  `“${value}” is not a choice here. Choose ${choices.map(({ text }) => text).join(" or ")}.`;
+  choices.length === 0
+    ? "There is nothing to choose here."
+    : `“${value.slice(0, 60)}” is not a choice here. Answer ${choices.map((one) => one.value).join(" or ")}.`;
+
+const isList = (answer: unknown): answer is readonly string[] =>
+  Array.isArray(answer) && answer.every((item) => typeof item === "string");
 
 export function questionnaire(answers: Answers) {
   const questions: Question[] = [];
-  const answered = (key: string) => (Object.hasOwn(answers, key) ? answers[key] : undefined);
-  const add = (asked: Omit<Question, "fault">, fault: string | undefined) => {
-    questions.push(fault === undefined ? asked : { ...asked, fault });
-  };
+  const answered = (key: string): unknown =>
+    Object.hasOwn(answers, key) ? answers[key] : undefined;
 
-  const one = <T extends string>(
-    asked: AskedChoice<T>,
-    initial: T | undefined,
+  function choose<T extends string>(
+    { initial, ...asked }: AskedChoice<T> & { initial?: T },
     missing: string,
-  ) => {
-    const { key, label, hint, choices, refused } = asked;
-    const answer = answered(key);
-    const found = choices.find(({ value }) => value === answer)?.value;
-    let fault: string | undefined;
-    if (answer === undefined) fault = initial === undefined ? missing : undefined;
-    else if (typeof answer !== "string") fault = "Give one answer.";
-    else if (found === undefined) fault = refused?.get(answer) ?? notAChoice(answer, choices);
-    add(
-      {
-        key,
-        label,
-        ...(hint === undefined ? {} : { hint }),
-        choices,
-        value: answer ?? initial ?? "",
-        given: answer !== undefined,
-      },
-      fault,
-    );
-    return found;
-  };
+  ): T {
+    const answer = answered(asked.key);
+    const found = asked.choices.find(({ value }) => value === answer)?.value;
+    const chosen = answer === undefined ? initial : found;
+    let fault = missing;
+    if (typeof answer === "string") {
+      const refused = asked.refused?.find(({ value }) => value === answer);
+      fault = refused?.why ?? notAChoice(answer, asked.choices);
+    } else if (answer !== undefined) fault = "Send one text, not a list.";
+    questions.push({
+      ...asked,
+      value: chosen ?? (typeof answer === "string" ? answer : ""),
+      given: answer !== undefined,
+      ...(chosen === undefined ? { fault } : {}),
+    });
+    if (chosen === undefined) throw new Unanswered();
+    return chosen;
+  }
 
   const ask: Ask = {
-    text({ key, label, hint, initial = "", check }) {
-      const answer = answered(key);
+    text({ initial = "", check, ...asked }) {
+      const answer = answered(asked.key);
       const value = (typeof answer === "string" ? answer : initial).trim();
-      const wrongKind = answer !== undefined && typeof answer !== "string";
-      add(
-        { key, label, ...(hint === undefined ? {} : { hint }), value, given: answer !== undefined },
-        wrongKind ? "Give one answer." : check(value),
-      );
+      let fault: string | undefined;
+      if (answer !== undefined && typeof answer !== "string") fault = "Send one text, not a list.";
+      else if (value.length > longest) fault = `Use ${longest} characters or fewer.`;
+      else fault = check(value);
+      questions.push({
+        ...asked,
+        value,
+        given: answer !== undefined,
+        ...(fault === undefined ? {} : { fault }),
+      });
       return value;
     },
-    choice({ initial, ...asked }) {
-      const start = initial ?? asked.choices[0]?.value;
-      if (start === undefined) throw new Error(`${asked.key} has no choice`);
-      return one(asked, start, "") ?? start;
+    choice(asked) {
+      return choose({ ...asked, initial: asked.initial ?? asked.choices[0]?.value }, "Choose one.");
     },
-    mustChoose: ({ missing, ...asked }) => one(asked, undefined, missing),
-    several({ key, label, hint, choices, missing }) {
-      const answer = answered(key);
-      const given = Array.isArray(answer) ? [...new Set<string>(answer)] : [];
-      const found = choices.filter(({ value }) => given.includes(value)).map(({ value }) => value);
-      const wrong = given.find((value) => !found.some((good) => good === value));
+    mustChoose({ missing, ...asked }) {
+      return choose(asked, missing);
+    },
+    several({ missing, ...asked }) {
+      const answer = answered(asked.key);
+      const given = isList(answer) ? [...new Set(answer)] : [];
+      const found = asked.choices.filter(({ value }) => given.includes(value));
+      const wrong = given.find((value) => !found.some((good) => good.value === value));
       let fault = found.length === 0 ? missing : undefined;
-      if (wrong !== undefined) fault = notAChoice(String(wrong), choices);
-      if (answer !== undefined && !Array.isArray(answer)) fault = "Give a list of answers.";
-      add(
-        {
-          key,
-          label,
-          ...(hint === undefined ? {} : { hint }),
-          choices,
-          several: true,
-          value: given,
-          given: answer !== undefined,
-        },
-        fault,
-      );
-      return found;
+      if (wrong !== undefined) fault = notAChoice(wrong, asked.choices);
+      if (answer !== undefined && !isList(answer)) {
+        fault = `Send a list, for example ["${asked.choices[0]?.value ?? "name"}"].`;
+      }
+      questions.push({
+        ...asked,
+        several: true,
+        value: given,
+        given: answer !== undefined,
+        ...(fault === undefined ? {} : { fault }),
+      });
+      return found.map(({ value }) => value);
     },
   };
 

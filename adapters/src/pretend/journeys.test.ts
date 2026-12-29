@@ -2,10 +2,12 @@ import {
   type Adapters,
   type Answers,
   follow,
+  notices,
   type PathId,
   prepare,
   press,
   type Run,
+  runs,
   type Way,
 } from "@atrium/core";
 import { expect, it } from "vitest";
@@ -27,9 +29,10 @@ async function walk(
 ): Promise<Run> {
   const asked = { who: { name, agent: false }, path, answers, now };
   const preparation = await prepare(adapters, asked);
-  const faults = preparation.questions.flatMap(({ fault }) => fault ?? []);
-  expect([faults, preparation.obstacle]).toEqual([[], undefined]);
-  const answer = await press(adapters, { ...asked, seen: preparation.seen });
+  if (preparation.state !== "ready") throw new Error(JSON.stringify(preparation));
+  const { seen, shown } = preparation;
+  const typed = shown.toType === undefined ? {} : { typed: shown.toType };
+  const answer = await press(adapters, { ...asked, seen, ...typed });
   if (answer.outcome !== "saved") throw new Error(`${path} was not saved`);
   return look(adapters, name, answer.run);
 }
@@ -79,7 +82,7 @@ it("puts a preview live, goes back, and forward again", async () => {
     const repository = "code.example.com/lea/storefront";
     return (await adapters.code.versions([repository])).get(repository)?.live?.name;
   };
-  const live = await walk(adapters, "lea", "live", { version: "gift-cards" });
+  const live = await walk(adapters, "lea", "live", { version: "c4" });
   expect(await liveName()).toBe("gift-cards");
   const gone = await undo(adapters, "lea", live);
   expect(await liveName()).toBe("delivery-dates");
@@ -97,4 +100,19 @@ it("follows a change from the press until it works, and can try again after a fa
   const second = await walk(adapters, "lea", stopped.again.path as PathId, stopped.again.answers);
   finishChecks(second.id);
   expect((await look(adapters, "lea", second.id)).state).toBe("done");
+});
+
+it("offers the way back, not another try, when what was merged does not work", async () => {
+  const { adapters, deliver } = createPretend();
+  const { id } = await walk(adapters, "lea", "live", {});
+  deliver(id, { state: "failed", while: "starting", error: "No answer after 60 s" });
+  expect(await look(adapters, "lea", id)).toMatchObject({
+    state: "stopped",
+    undo: { path: "back", answers: { version: "c3" } },
+  });
+  const asked = { who: { name: "lea", agent: false }, now, last: 50 };
+  expect(await runs(adapters, asked)).toHaveLength(1);
+  expect(await notices(adapters, asked)).toMatchObject([
+    { level: "needs-you", text: expect.stringContaining("It is saved in Git") },
+  ]);
 });

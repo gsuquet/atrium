@@ -17,23 +17,22 @@ export interface PretendStart {
 }
 
 type VersionEdit = Exclude<Edit, { kind: "write" }>;
+type Merged = Extract<ChangeState, { state: "merged" }>;
 
 function versionWanted({ previews, older }: Versions, edit: VersionEdit): Version | undefined {
-  if (edit.kind === "back") return older.find(({ revision }) => revision === edit.revision);
-  const preview = previews.find(
-    ({ name, revision }) => name === edit.preview && revision === edit.revision,
-  );
-  return preview && { name: preview.name, note: preview.note, revision: preview.revision };
+  const versions = edit.kind === "back" ? older : previews;
+  const found = versions.find(({ id }) => id === edit.version);
+  return found && { id: found.id, name: found.name, note: found.note };
 }
 
 function moveLive(versions: Versions | undefined, edit: VersionEdit): Versions | undefined {
   const next = versions && versionWanted(versions, edit);
-  if (!versions || !next || versions.live?.revision !== edit.live) return undefined;
+  if (!versions || !next || versions.live?.id !== edit.live) return undefined;
   const { live, previews, older } = versions;
   return {
     live: next,
-    previews: previews.filter(({ revision }) => revision !== next.revision),
-    older: [...(live ? [live] : []), ...older].filter(({ revision }) => revision !== next.revision),
+    previews: previews.filter(({ id }) => id !== next.id),
+    older: [...(live ? [live] : []), ...older].filter(({ id }) => id !== next.id),
   };
 }
 
@@ -43,16 +42,18 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
   const repositories = new Map(Object.entries(versions));
   const changes: { change: Change; proposal: Proposal }[] = [];
 
-  function merged({ edit, base }: Proposal): boolean {
+  function merge({ edit, base, pressed: { at } }: Proposal): Merged | undefined {
+    if (base !== String(revision)) return undefined;
     if (edit.kind === "write") {
-      if (base !== String(revision)) return false;
       revision += 1;
       for (const [path, document] of Object.entries(edit.documents)) files.set(path, document);
-      return true;
+      return { state: "merged", at, revision: String(revision) };
     }
-    const next = moveLive(repositories.get(edit.repository), edit);
-    if (next) repositories.set(edit.repository, next);
-    return next !== undefined;
+    const { repository, version } = edit;
+    const next = moveLive(repositories.get(repository), edit);
+    if (!next) return undefined;
+    repositories.set(repository, next);
+    return { state: "merged", at, revision: version, repository };
   }
 
   const code: Code = {
@@ -62,27 +63,31 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
     versions: async (asked) =>
       new Map([...repositories].filter(([repository]) => asked.includes(repository))),
     async save(proposal) {
-      const state: ChangeState = { state: checks === "wait" ? "checking" : "merged" };
-      if (state.state === "merged" && !merged(proposal)) return "moved";
+      const state = checks === "wait" ? ({ state: "checking" } as const) : merge(proposal);
+      if (!state) return "moved";
       const id = String(changes.length + 1);
       changes.unshift({ change: { id, pressed: proposal.pressed, ...state }, proposal });
       return { id };
     },
     change: async (id) => changes.find(({ change }) => change.id === id)?.change,
-    changes: async () => changes.map(({ change }) => change),
+    changes: async ({ repositories: asked, last }) =>
+      changes
+        .filter(
+          ({ proposal: { edit } }) => edit.kind === "write" || asked.includes(edit.repository),
+        )
+        .slice(0, last)
+        .map(({ change }) => change),
   };
 
   function finishChecks(id: string, failed?: string) {
     const found = changes.find(({ change }) => change.id === id);
     if (found?.change.state !== "checking") throw new Error(`Change ${id} waits for no check`);
     const { pressed } = found.change;
-    if (failed !== undefined) {
-      found.change = { id, pressed, state: "stopped", because: "check", check: failed };
-    } else if (merged(found.proposal)) {
-      found.change = { id, pressed, state: "merged" };
-    } else {
-      found.change = { id, pressed, state: "stopped", because: "moved" };
-    }
+    const state: ChangeState =
+      failed === undefined
+        ? (merge(found.proposal) ?? { state: "stopped", because: "moved" })
+        : { state: "stopped", because: "check", check: failed };
+    found.change = { id, pressed, ...state };
   }
 
   return { code, finishChecks };

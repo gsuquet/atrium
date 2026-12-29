@@ -29,8 +29,10 @@ What this asks of the code:
 * **The words of a tool stay in its adapter.** The core says "a change", only the GitHub adapter says "pull request".
 
 Every port asks its adapter the name of its tool, and whether it works. Two ports ask more today, because the first
-paths need them: `code` reads documents, saves a change and lists the versions of a component, and `delivery` tells how
-far a merged change is. Each other port grows with the first path that needs it.
+paths need them: `code` reads the documents and the versions of a repository, saves a change, and lists the changes it
+saved. `delivery` tells how far each merged change is. Each other port grows with the first path that needs it.
+
+The API gives the core adapters that act for the person who is signed in, so that a change is merged in their name.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
@@ -52,21 +54,24 @@ flowchart LR
     undo --> prepare
 ```
 
-* **Nothing changes before the press.** `prepare` can be asked at every key, also by an agent. Only a person presses.
+* **Nothing changes before the press.** `prepare` can be asked at every key, also by an agent. It is `asking`,
+  `blocked` or `ready`. Only a person presses, and only when it is ready. To retire something, they also type its name.
 * **You press what you saw.** `press` gets back what `prepare` showed. If the change would be another one by now, it
   saves nothing and shows the new one.
 * **The run is kept in Git.** What was asked, by whom, the steps, what still runs if it fails and how to undo it are
   saved with the change. Every device can follow it, and Atrium finds it again after a restart.
 * **A path without an undo says so** before the press.
 * **Two changes never mix.** A change goes in only on the revision that it was checked on. If another one was first, it
-  stops and can be tried again.
+  stops, and who pressed can try again.
+* **A change that is in Git stays there.** If it does not work once it is merged, Atrium says so and offers the undo,
+  not another try.
 
 Eight paths exist: Start a project, Add a component, Add a resource, Open an endpoint, Put it live, Go back a version,
-Change who can reach it and Retire something. Bring it back is the undo of the last one. Put it live and Go back a
-version work where each branch has a preview.
+Change who can reach it and Retire something. Bring it back is the undo of the last one, and is listed only when
+something can come back. Put it live and Go back a version work where each branch has a preview.
 
-`runs` lists every run you may see, `noticeOf` and `bell` make one line for each cause, and `phone` decides whether your
-phone may make a sound.
+`runs` lists the last runs you may see. `notices` tells what became of yours, and what you retired that is about to be
+deleted. `bell` makes one line for each cause, and `phone` decides whether your phone may make a sound.
 
 ## One API, several ways in
 
@@ -100,7 +105,11 @@ through Atrium once, to the secret store, and are never written to a commit or a
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
 
 [Decision 5](../decisions/0005-one-file-for-each-thing.md) says why. A file that cannot be read stops the paths of its
-own project only, and Atrium names the file and its fault.
+own project only, and Atrium names the file and its fault. It also stops what would cost its owner more, because their
+costs cannot be counted.
+
+The name of a component or a resource is used once in the whole platform, and stays taken while it is retired. An
+address that was closed can lead to another component of the same project.
 
 ## Who may do what
 

@@ -24,7 +24,7 @@ Each one is agreed, and arrives with the first code it can check:
 | Check | Arrives with |
 |---|---|
 | API v1 compared with the last release | The first release |
-| Main journeys in a browser, on the Worker and the container, with axe, the keyboard, light and dark | The first path |
+| Main journeys in a browser, on the Worker and the container, with axe, the keyboard, light and dark | The first path on the website |
 | Processor time of every route and of the timer, and calls and rows for each page | The first real adapter |
 | Sizes compared with `main` | The first release |
 | Scan of the container image and of our own code | The container image |

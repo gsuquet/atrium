@@ -62,24 +62,26 @@ it("counts what a person spends on what still runs in every project they own", (
   ).toBe(9);
 });
 
-it("compares a new cost with the limit of the owner, whoever adds it", () => {
-  const { costCheck } = worldFor("sam");
-  expect(costCheck("lea", 25)).toEqual({
-    state: "ok",
-    text: "€0 now, €25 after. The limit is €25 a month",
-  });
-  expect(costCheck("lea", 26)).toEqual({
-    state: "bad",
-    text: "€0 now, €26 after. The limit is €25 a month",
-  });
-  expect(costCheck("sam", 260)).toEqual({ state: "ok", text: "It costs €260 a month, was €0" });
-  expect(costCheck("gone", 26)).toMatchObject({ state: "bad" });
+it("says what cannot be counted for an owner", () => {
+  expect(worldFor("lea").uncounted("lea")).toBeUndefined();
+  const broken = { [`${shop}/components/orders.yaml`]: { type: "robot" } };
+  expect(worldFor("lea", broken).uncounted("lea")).toBe("The files of shop");
+  expect(worldFor("lea", broken).uncounted("sam")).toBeUndefined();
+  expect(worldFor("sam", { "people/lea.yaml": "none" }).uncounted("lea")).toBe("The limits");
 });
 
-it("lets somebody above a new, lower limit do what costs nothing more", () => {
-  const { costCheck } = worldFor("lea", {
-    "people/lea.yaml": { limits: { projects: 5, cost: 0 } },
-    [`${shop}/components/orders.yaml`]: { type: "service", image: "a.example/b:1", runs: "paid" },
-  });
-  expect(costCheck("lea", 0)).toEqual({ state: "ok", text: "It costs nothing more" });
+it("gives the limits of the platform to an owner who has no file any more", () => {
+  expect(worldFor("sam").limitsOf("gone")).toEqual({ projects: 5, cost: 25 });
+  expect(worldFor("sam").limitsOf("sam")).toBeUndefined();
+});
+
+it("tells a person only the faults of what they can change", () => {
+  const broken = {
+    [`${shop}/components/orders.yaml`]: { type: "robot" },
+    "projects/blog/components/site.yaml": {},
+  };
+  const paths = (who: string) => worldFor(who, broken).faults.map(({ path }) => path);
+  expect(paths("lea")).toEqual([`${shop}/components/orders.yaml`]);
+  expect(paths("sam")).toHaveLength(2);
+  expect(paths("kim")).toEqual([]);
 });

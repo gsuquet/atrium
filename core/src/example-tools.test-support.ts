@@ -5,6 +5,7 @@ import type {
   Adapters,
   Change,
   ChangeState,
+  Code,
   Pressed,
   Progress,
   Proposal,
@@ -24,7 +25,7 @@ export const pressed: Pressed = {
   at: "2026-12-29T12:00:00Z",
   project: "shop",
   summary: "Retire storefront",
-  steps: ["A last copy is made", "storefront stops"],
+  steps: ["Its place is freed", "storefront stops"],
   done: { title: "storefront is retired", rows: [] },
   stays: "storefront goes on running",
   undo: { text: "Bring it back", path: "bring", answers: { what: "storefront" } },
@@ -50,6 +51,7 @@ export function tools({
   saves = [{ id: "1" }],
 }: Tools = {}) {
   const saved: Proposal[] = [];
+  const listed: Parameters<Code["changes"]>[0][] = [];
   const answers = [...saves];
   const adapters: Adapters = {
     code: {
@@ -62,7 +64,10 @@ export function tools({
         return answers.shift() ?? "moved";
       },
       change: async (id) => changes.find((one) => one.id === id),
-      changes: async () => changes,
+      changes: async (asked) => {
+        listed.push(asked);
+        return changes;
+      },
     },
     delivery: { ...working, progress: async () => new Map(Object.entries(progress)) },
     runtime: working,
@@ -71,5 +76,5 @@ export function tools({
     signals: working,
     cost: working,
   };
-  return { adapters, saved };
+  return { adapters, saved, listed };
 }

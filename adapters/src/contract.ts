@@ -2,12 +2,13 @@ import type {
   Adapter,
   Adapters,
   Change,
-  Code,
+  Document,
   Edit,
+  MergedChange,
   Port,
   Pressed,
-  Version,
-  Versions,
+  Progress,
+  Saved,
 } from "@atrium/core";
 import { describe, expect, it } from "vitest";
 
@@ -23,7 +24,7 @@ export function keepsTheContractOf(port: Port, adapter: Adapter) {
   });
 }
 
-export const pressed: Pressed = {
+const pressed: Pressed = {
   path: "project",
   answers: { name: "garden", use: ["one", "two"] },
   by: "sam",
@@ -37,169 +38,256 @@ export const pressed: Pressed = {
 };
 
 const garden = "projects/garden/project.yaml";
-const write = (owner: string): Edit => ({
-  kind: "write",
-  documents: { [garden]: { owner, members: {}, privacy: "private", runs: "home" } },
-});
+const more = { note: "by hand" };
+const gardenOf = (owner: string) => ({ owner, members: {}, privacy: "private", runs: "home" });
+const write = (owner: string, extra: Document = {}) =>
+  ({
+    kind: "write",
+    documents: {
+      [garden]: { ...gardenOf(owner), ...extra },
+      "projects/garden/resources/garden-queue.yaml": { type: "queue", runs: "home" },
+    },
+  }) satisfies Edit;
 
-interface Start {
+export interface Start {
   adapters: Pick<Adapters, "code" | "delivery">;
   repository: string;
+  another: string;
+  settle(id: string, failed?: string): void | Promise<void>;
+  deliver(id: string, progress: Progress): void | Promise<void>;
 }
 
-async function changeOf(code: Code, saved: Awaited<ReturnType<Code["save"]>>): Promise<Change> {
-  if (saved === "moved") throw new Error("The change was not saved");
-  let change = await code.change(saved.id);
-  for (let look = 0; change?.state === "checking" && look < 100; look += 1) {
-    change = await code.change(saved.id);
-  }
-  if (!change) throw new Error("The change is lost");
+type Begin = () => Start | Promise<Start>;
+
+const last = 50;
+
+async function proposed({ adapters: { code } }: Start, edit: Edit, base?: string) {
+  return code.save({ edit, base: base ?? (await code.read()).revision, pressed });
+}
+
+async function settled({ adapters: { code }, settle }: Start, saved: Saved, failed?: string) {
+  if (saved === "moved") return saved;
+  if ((await code.change(saved.id))?.state === "checking") await settle(saved.id, failed);
+  const change = await code.change(saved.id);
+  if (!change || change.state === "checking") throw new Error("The change does not end");
   return change;
 }
 
-async function versionsIn(code: Code, repository: string) {
-  const versions = (await code.versions([repository])).get(repository);
-  const live = versions?.live;
-  const preview = versions?.previews.find(
-    ({ works, checks, fits }) => works && checks === "passed" && fits,
-  );
-  const [before] = versions?.older ?? [];
-  if (!versions || !live || !preview || !before) {
-    throw new Error(
-      "The contract starts with a live version, an older one and a preview that is ready",
-    );
-  }
-  return { versions, live, preview, before };
+async function merge(start: Start, edit: Edit): Promise<MergedChange> {
+  const change = await settled(start, await proposed(start, edit));
+  if (change === "moved" || change.state !== "merged") throw new Error("It was not merged");
+  return change;
 }
 
-const revisions = (versions: readonly Version[]) => versions.map(({ revision }) => revision);
+const wasLate = (found: Change | "moved") =>
+  found === "moved" || (found.state === "stopped" && found.because === "moved");
 
-export function keepsTheContractOfCode(tool: string, start: () => Start | Promise<Start>) {
+async function versionsOf({ adapters: { code }, repository }: Start) {
+  const versions = (await code.versions([repository])).get(repository);
+  if (!versions) throw new Error(`${repository} has no versions`);
+  return versions;
+}
+
+async function readyVersions(start: Start) {
+  const versions = await versionsOf(start);
+  const { live, previews, older } = versions;
+  const preview = previews.find(({ works, checks, fits }) => works && checks === "passed" && fits);
+  const [before] = older;
+  if (!live || !preview || !before) {
+    throw new Error("It must start with a live version, an older one and a preview that is ready");
+  }
+  const { id, name, note } = preview;
+  return { versions, live, preview: { id, name, note }, before };
+}
+
+export function keepsTheContractOfCode(tool: string, begin: Begin) {
   describe(`${tool}, as the code port, which keeps every change`, () => {
-    it("merges a change, with what was pressed, and gives its documents at a new revision", async () => {
-      const { code } = (await start()).adapters;
-      const { revision: base, documents: before } = await code.read();
-      const change = await changeOf(code, await code.save({ edit: write("sam"), base, pressed }));
-      expect(change).toMatchObject({ state: "merged", pressed });
-
-      const { revision, documents } = await code.read();
-      expect(revision).not.toBe(base);
-      expect(documents.get(garden)).toEqual({
-        owner: "sam",
-        members: {},
-        privacy: "private",
-        runs: "home",
+    it("merges a change of several documents, at a new revision, with what was pressed", async () => {
+      const start = await begin();
+      const { code } = start.adapters;
+      const before = await code.read();
+      const change = await merge(start, write("sam", more));
+      expect(change).toEqual({
+        id: expect.any(String),
+        pressed,
+        state: "merged",
+        at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        revision: expect.any(String),
       });
-      expect(documents.size).toBe(before.size + 1);
-      expect(before.has(garden)).toBe(false);
+
+      const after = await code.read();
+      expect(after.revision).not.toBe(before.revision);
+      const { documents } = write("sam", more);
+      expect(Object.fromEntries(after.documents)).toEqual({
+        ...Object.fromEntries(before.documents),
+        ...documents,
+      });
+    });
+
+    it("writes a document whole: a field that is left out is gone", async () => {
+      const start = await begin();
+      await merge(start, write("sam", { retired: { on: "2026-12-29" } }));
+      await merge(start, write("sam"));
+      const { documents } = await start.adapters.code.read();
+      expect(documents.get(garden)).toEqual(gardenOf("sam"));
     });
 
     it("lets only the first of two changes made from the same revision in", async () => {
-      const { code } = (await start()).adapters;
-      const { revision: base } = await code.read();
-      await changeOf(code, await code.save({ edit: write("sam"), base, pressed }));
-      const second = await code.save({ edit: write("lea"), base, pressed });
-      if (second !== "moved") {
-        expect(await changeOf(code, second)).toMatchObject({ state: "stopped", because: "moved" });
-      }
-      expect((await code.read()).documents.get(garden)).toMatchObject({ owner: "sam" });
+      const start = await begin();
+      const { code } = start.adapters;
+      const { revision } = await code.read();
+      const first = await proposed(start, write("sam"), revision);
+      expect(await settled(start, first)).toMatchObject({ state: "merged" });
+      const { documents } = await code.read();
+      const second = await proposed(start, write("lea", more), revision);
+      expect(wasLate(await settled(start, second))).toBe(true);
+      expect((await code.read()).documents).toEqual(documents);
     });
 
-    it("lists the changes, the last one first, and does not know another", async () => {
-      const { code } = (await start()).adapters;
-      const ids: string[] = [];
-      for (const owner of ["sam", "lea"]) {
-        const { revision: base } = await code.read();
-        ids.unshift(
-          (await changeOf(code, await code.save({ edit: write(owner), base, pressed }))).id,
-        );
-      }
-      expect((await code.changes()).slice(0, 2).map(({ id }) => id)).toEqual(ids);
+    it("lists the last changes, the last one first, and does not know another", async () => {
+      const start = await begin();
+      const { code } = start.adapters;
+      const first = await merge(start, write("sam"));
+      const second = await merge(start, write("lea"));
+      const list = (most: number) => code.changes({ repositories: [], last: most });
+      expect((await list(2)).map(({ id }) => id)).toEqual([second.id, first.id]);
+      expect(await list(1)).toEqual([second]);
+      expect(await code.change(first.id)).toEqual(first);
       expect(await code.change("a change that never was")).toBeUndefined();
     });
 
     it("puts a preview live, and keeps the version before as the first older one", async () => {
-      const { adapters, repository } = await start();
-      const { code } = adapters;
-      const { live, preview } = await versionsIn(code, repository);
-      const { revision: base } = await code.read();
-      const edit: Edit = {
+      const start = await begin();
+      const { versions, live, preview } = await readyVersions(start);
+      const { repository, another } = start;
+      const elsewhere = await start.adapters.code.versions([another]);
+      const change = await merge(start, {
         kind: "live",
         repository,
-        preview: preview.name,
-        revision: preview.revision,
-        live: live.revision,
-      };
-      expect((await changeOf(code, await code.save({ edit, base, pressed }))).state).toBe("merged");
-
-      const after = (await code.versions([repository])).get(repository);
-      expect(after?.live?.name).toBe(preview.name);
-      expect(after?.older[0]).toEqual(live);
-      expect(after?.previews.map(({ name }) => name)).not.toContain(preview.name);
+        version: preview.id,
+        live: live.id,
+      });
+      expect(change).toMatchObject({ pressed, repository });
+      expect(await versionsOf(start)).toEqual({
+        live: preview,
+        previews: versions.previews.filter(({ id }) => id !== preview.id),
+        older: [live, ...versions.older],
+      });
+      expect(await start.adapters.code.versions([another])).toEqual(elsewhere);
     });
 
-    it.each([
-      ["the preview changed since it was looked at", { revision: "another" }],
-      ["another version went live", { live: "another" }],
-    ])("puts nothing live when %s", async (_, stale) => {
-      const { adapters, repository } = await start();
-      const { code } = adapters;
-      const { versions, live, preview } = await versionsIn(code, repository);
-      const { revision: base } = await code.read();
-      const edit: Edit = {
-        kind: "live",
-        repository,
-        preview: preview.name,
-        revision: preview.revision,
-        live: live.revision,
-        ...stale,
-      };
-      const saved = await code.save({ edit, base, pressed });
-      if (saved !== "moved") {
-        expect(await changeOf(code, saved)).toMatchObject({ state: "stopped", because: "moved" });
-      }
-      expect((await code.versions([repository])).get(repository)).toEqual(versions);
+    it("lists a change of versions only for who asks about its repository", async () => {
+      const start = await begin();
+      const { live, before } = await readyVersions(start);
+      const { repository, another } = start;
+      const edit: Edit = { kind: "back", repository, version: before.id, live: live.id };
+      const change = await merge(start, edit);
+      const list = (repositories: string[]) => start.adapters.code.changes({ repositories, last });
+      expect(await list([another, repository])).toContainEqual(change);
+      expect((await list([another])).map(({ id }) => id)).not.toContain(change.id);
     });
 
     it("goes back to an older version, and forward again", async () => {
-      const { adapters, repository } = await start();
-      const { code } = adapters;
-      const { live, before } = await versionsIn(code, repository);
-      const goTo = async (to: Version, from: Version): Promise<Versions | undefined> => {
-        const { revision: base } = await code.read();
-        const edit: Edit = { kind: "back", repository, revision: to.revision, live: from.revision };
-        expect((await changeOf(code, await code.save({ edit, base, pressed }))).state).toBe(
-          "merged",
-        );
-        return (await code.versions([repository])).get(repository);
-      };
-
-      const gone = await goTo(before, live);
-      expect(gone?.live).toEqual(before);
-      expect(gone?.older[0]).toEqual(live);
-      expect(revisions(gone?.older ?? [])).not.toContain(before.revision);
-      expect((await goTo(live, before))?.live).toEqual(live);
+      const start = await begin();
+      const { repository } = start;
+      const { versions, live, before } = await readyVersions(start);
+      await merge(start, { kind: "back", repository, version: before.id, live: live.id });
+      expect(await versionsOf(start)).toEqual({
+        live: before,
+        previews: versions.previews,
+        older: [live, ...versions.older.slice(1)],
+      });
+      await merge(start, { kind: "back", repository, version: live.id, live: before.id });
+      expect((await versionsOf(start)).live).toEqual(live);
     });
 
-    it("knows no version of a repository that it cannot find", async () => {
-      const { code } = (await start()).adapters;
-      expect((await code.versions(["code.example.com/no/where"])).size).toBe(0);
+    it.each([
+      ["live", "the preview is another one now", { version: "another" }],
+      ["live", "another version went live", { live: "another" }],
+      ["back", "the older version is gone", { version: "another" }],
+      ["back", "another version went live", { live: "another" }],
+    ] as const)("does not go %s when %s", async (kind, _, stale) => {
+      const start = await begin();
+      const { versions, live, preview, before } = await readyVersions(start);
+      const version = kind === "live" ? preview.id : before.id;
+      const { repository } = start;
+      const edit: Edit = { kind, repository, version, live: live.id, ...stale };
+      expect(wasLate(await settled(start, await proposed(start, edit)))).toBe(true);
+      expect(await versionsOf(start)).toEqual(versions);
+    });
+
+    it("puts nothing live when the documents changed since it was looked at", async () => {
+      const start = await begin();
+      const { versions, live, preview } = await readyVersions(start);
+      const { revision } = await start.adapters.code.read();
+      await merge(start, write("sam"));
+      const edit: Edit = {
+        kind: "live",
+        repository: start.repository,
+        version: preview.id,
+        live: live.id,
+      };
+      expect(wasLate(await settled(start, await proposed(start, edit, revision)))).toBe(true);
+      expect(await versionsOf(start)).toEqual(versions);
+    });
+
+    it("gives the versions of the repositories that were asked, and of no other", async () => {
+      const { adapters, repository, another } = await begin();
+      const asked = async (...repositories: string[]) =>
+        [...(await adapters.code.versions(repositories)).keys()].sort();
+      expect(await asked(repository, another)).toEqual([repository, another].sort());
+      expect(await asked(another)).toEqual([another]);
+      expect(await asked("code.example.com/no/where")).toEqual([]);
     });
   });
 }
 
-export function keepsTheContractOfDelivery(tool: string, start: () => Start | Promise<Start>) {
+export function keepsTheContractOfChecks(tool: string, begin: Begin) {
+  describe(`${tool}, as the code port, which waits for checks`, () => {
+    it("changes nothing while a check runs, nor when it fails", async () => {
+      const start = await begin();
+      const { code } = start.adapters;
+      const before = await code.read();
+      const saved = await proposed(start, write("sam"));
+      if (saved === "moved") throw new Error("It was not saved");
+      expect(await code.change(saved.id)).toEqual({ id: saved.id, pressed, state: "checking" });
+      expect(await code.read()).toEqual(before);
+      expect(await settled(start, saved, "types")).toEqual({
+        id: saved.id,
+        pressed,
+        state: "stopped",
+        because: "check",
+        check: "types",
+      });
+      expect(await code.read()).toEqual(before);
+    });
+  });
+}
+
+export function keepsTheContractOfDelivery(tool: string, begin: Begin) {
   describe(`${tool}, as the delivery port, which follows every change`, () => {
-    it("tells how far a merged change is, by its id", async () => {
-      const { code, delivery } = (await start()).adapters;
-      const { revision: base } = await code.read();
-      const change = await changeOf(code, await code.save({ edit: write("sam"), base, pressed }));
-      const progress = (await delivery.progress([change])).get(change.id);
-      expect(["building", "starting", "works", "failed", undefined]).toContain(progress?.state);
+    it.each<[Progress, Progress]>([
+      [{ state: "building" }, { state: "works", at: "2026-12-29T12:03:00Z" }],
+      [{ state: "starting" }, { state: "failed", while: "building", error: "No code" }],
+      [{ state: "failed", while: "starting", error: "No answer" }, { state: "building" }],
+    ])("tells how far each merged change is, by its id: %o, %o", async (one, other) => {
+      const start = await begin();
+      const first = await merge(start, write("sam"));
+      const second = await merge(start, write("lea"));
+      const third = await merge(start, write("kim"));
+      await start.deliver(first.id, one);
+      await start.deliver(second.id, other);
+      await start.deliver(third.id, { state: "starting" });
+      expect(await start.adapters.delivery.progress([second, first])).toEqual(
+        new Map([
+          [first.id, one],
+          [second.id, other],
+        ]),
+      );
     });
 
     it("answers nothing about nothing", async () => {
-      const { delivery } = (await start()).adapters;
+      const { delivery } = (await begin()).adapters;
       expect((await delivery.progress([])).size).toBe(0);
     });
   });

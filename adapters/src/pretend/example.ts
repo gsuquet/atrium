@@ -34,6 +34,12 @@ export const documents: Readonly<Record<string, Document>> = {
     runs: "cloudflare",
     uses: ["shop-db"],
   },
+  "projects/shop/components/orders.yaml": {
+    type: "service",
+    repository: "code.example.com/lea/orders",
+    runs: "cloudflare",
+    uses: ["shop-db"],
+  },
   "projects/shop/resources/shop-db.yaml": {
     type: "database",
     gigabytes: 1,
@@ -44,12 +50,12 @@ export const documents: Readonly<Record<string, Document>> = {
 
 export const versions: Readonly<Record<string, Versions>> = {
   "code.example.com/lea/storefront": {
-    live: { name: "delivery-dates", note: "Shows when an order arrives", revision: "c3" },
+    live: { name: "delivery-dates", note: "Shows when an order arrives", id: "c3" },
     previews: [
       {
         name: "gift-cards",
         note: "Gift cards, and 3 fixes",
-        revision: "c4",
+        id: "c4",
         works: true,
         checks: "passed",
         fits: true,
@@ -57,15 +63,20 @@ export const versions: Readonly<Record<string, Versions>> = {
       {
         name: "dark-menu",
         note: "A menu for dark mode",
-        revision: "c5",
+        id: "c5",
         works: true,
         checks: "failed",
         fits: true,
       },
     ],
     older: [
-      { name: "new-footer", note: "A new footer", revision: "c2" },
-      { name: "faster-images", note: "Smaller images", revision: "c1" },
+      { name: "new-footer", note: "A new footer", id: "c2" },
+      { name: "faster-images", note: "Smaller images", id: "c1" },
     ],
+  },
+  "code.example.com/lea/orders": {
+    live: { name: "first-orders", note: "Takes orders", id: "o1" },
+    previews: [],
+    older: [],
   },
 };

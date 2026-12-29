@@ -66,6 +66,10 @@ it("prefers another place to home for a ready-made image that others reach, even
   });
 });
 
+it("does not say that something free costs more", () => {
+  expect(find({ types: [] }).possible[1]?.[1]).toBe("People can reach it from anywhere");
+});
+
 it("starts with home when the platform says so", () => {
   expect(find({ types: ["web-app"] }, "home").possible[0]).toEqual([
     "home",
@@ -90,4 +94,18 @@ it("says that no place is possible when none is", () => {
     possible: [],
     impossible: [{ why: "It has no database yet" }],
   });
+});
+
+it("counts what is likely to run there, and puts the cheaper place first", () => {
+  const dear = { name: "Dear", offers: { "web-app": 5 } };
+  const cheap = { name: "Cheap", offers: { "web-app": 1 } };
+  const { platform } = readDocuments(
+    documents({ "platform.yaml": { ...base, places: { dear, cheap } } }),
+  );
+  if (!platform) throw new Error("no platform");
+  const { possible } = whereItRuns(platform, { types: [], likely: ["web-app"] });
+  expect(possible.map(({ place, cost }) => [place.id, cost])).toEqual([
+    ["cheap", 1],
+    ["dear", 5],
+  ]);
 });

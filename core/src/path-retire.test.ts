@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import { shop } from "./example.test-support.ts";
+import { documentOf, limited, paidShop, prepareAs, retired } from "./example-paths.test-support.ts";
+
+const file = `${shop}/components/storefront.yaml`;
+
+describe("Retire something", () => {
+  it("marks it, tells what stops, and can bring it back until the last day", () => {
+    const { written, warnings, row, undo, shown } = prepareAs("lea", "retire", {
+      what: "storefront",
+    });
+    expect(written).toEqual({
+      [file]: {
+        ...documentOf(file),
+        retired: { on: "2026-12-29", until: "2027-01-28", by: "lea" },
+      },
+    });
+    expect(warnings).toEqual(["shop.example.com stops for everyone on the internet."]);
+    expect(row("Stops now")).toBe("storefront");
+    expect(row("Goes on running")).toBeUndefined();
+    expect(row("Cost")).toBe("Nothing changes");
+    expect(row("Its data")).toBe("It has none");
+    expect(row("To change your mind")).toBe("Bring it back until 28 January 2027");
+    expect(shown?.toType).toBe("storefront");
+    expect(undo).toEqual({ text: "Bring it back", path: "bring", answers: { what: "storefront" } });
+  });
+
+  it("says that the storage of a component goes on, and what the project keeps", () => {
+    const orders = prepareAs("lea", "retire", { what: "orders" });
+    expect([orders.row("Its data"), orders.row("Goes on running")]).toEqual([
+      "It stays where it is",
+      "shop-db",
+    ]);
+    const { row, press } = prepareAs("lea", "retire", { what: "project:shop" });
+    expect(row("Its data")).toBe("shop-db is kept until 28 January 2027");
+    expect(row("Stops now")).toBe("orders, storefront and shop-db");
+    expect(press?.pressed.steps[0]).toBe("Its data is put aside");
+  });
+
+  it("says how much less it costs", () => {
+    const { row } = prepareAs(
+      "lea",
+      "retire",
+      { what: "storefront" },
+      { [file]: { ...documentOf(file), runs: "paid" } },
+    );
+    expect(row("Cost")).toBe("About €3 a month less");
+  });
+
+  it("does not choose for you", () => {
+    const { fault, state } = prepareAs("lea", "retire");
+    expect(fault("what")).toBe("Choose what you want to retire.");
+    expect(state).toBe("asking");
+  });
+
+  it("says who uses a resource, and what stops with a project", () => {
+    expect(prepareAs("lea", "retire", { what: "shop-db" }).warnings).toEqual([
+      "orders uses it, and will not reach it any more.",
+    ]);
+    expect(prepareAs("lea", "retire", { what: "project:shop" }).warnings).toEqual([
+      "shop.example.com stops for everyone on the internet.",
+      "orders, storefront and shop-db stop.",
+    ]);
+  });
+
+  it("does not count what is retired or closed already", () => {
+    const changes = {
+      [`${shop}/components/orders.yaml`]: {
+        ...documentOf(`${shop}/components/orders.yaml`),
+        retired,
+      },
+      [`${shop}/endpoints/shop.example.com.yaml`]: { to: "storefront", "open-to": "nobody" },
+    };
+    expect(prepareAs("lea", "retire", { what: "shop-db" }, changes)).toMatchObject({
+      warnings: [],
+      checks: [{ state: "ok", text: "Nothing else uses it" }],
+    });
+    expect(prepareAs("lea", "retire", { what: "project:shop" }, changes).warnings).toEqual([
+      "storefront and shop-db stop.",
+    ]);
+  });
+
+  it("does not name a component of a project that a person cannot look at", () => {
+    const secret = { type: "service", image: "a.example/b:1", runs: "cloud", uses: ["shop-db"] };
+    const changes = { "projects/blog/components/secret.yaml": secret };
+    expect(prepareAs("lea", "retire", { what: "shop-db" }, changes).warnings).toEqual([
+      "orders uses it, and will not reach it any more.",
+      "Something in a project you cannot see uses it, and will not reach it any more.",
+    ]);
+  });
+
+  it("leaves a project to its owner, and Atrium to nobody", () => {
+    expect(prepareAs("sam", "retire", { what: "project:shop" }).fault("what")).toBe(
+      "Only lea, who owns shop, can retire it.",
+    );
+    expect(prepareAs("sam", "retire", { what: "shop-db" }).state).toBe("ready");
+    expect(prepareAs("sam", "retire", { what: "project:atrium" }).fault("what")).toBe(
+      "The platform does not let anyone retire anything of atrium from Atrium.",
+    );
+    expect(prepareAs("sam", "retire", { what: "atrium" }).fault("what")).toContain(
+      "anything of atrium",
+    );
+  });
+
+  it("says why there is nothing to retire", () => {
+    const { obstacle } = prepareAs(
+      "sam",
+      "retire",
+      {},
+      {
+        "projects/blog/project.yaml": undefined,
+        [`${shop}/project.yaml`]: { ...paidShop, members: {} },
+      },
+    );
+    expect(obstacle).toEqual({
+      title: "There is nothing you can retire",
+      text: "The platform does not let anyone retire anything of atrium from Atrium.",
+    });
+    expect(prepareAs("kim", "retire").obstacle?.title).toBe("You can look, not change");
+  });
+});
+
+describe("Bring it back", () => {
+  const blog = documentOf("projects/blog/project.yaml");
+  const gone = { "projects/blog/project.yaml": { ...blog, retired } };
+
+  it("says that an empty project comes back, and nothing that is not there", () => {
+    const { row, press, warnings } = prepareAs("sam", "bring", { what: "project:blog" }, gone);
+    expect([row("Starts again"), row("Its data"), warnings]).toEqual(["blog", undefined, []]);
+    expect(press?.pressed).toMatchObject({ steps: ["Its place is prepared", "blog starts"] });
+    expect(press?.pressed.done.rows).toEqual([]);
+    expect(prepareAs("sam", "retire", { what: "project:blog" }).row("Stops now")).toBe("blog");
+  });
+
+  it("gives the data back as it was", () => {
+    const path = `${shop}/resources/shop-db.yaml`;
+    const database = { [path]: { ...documentOf(path), retired } };
+    const { row, press } = prepareAs("lea", "bring", { what: "shop-db" }, database);
+    expect(row("Its data")).toBe("shop-db, as it was");
+    expect(press?.pressed.done.rows).toEqual([{ name: "Its data", value: "All there" }]);
+  });
+
+  it("takes the mark away and nothing else, until the last day", () => {
+    const bring = (today: string) =>
+      prepareAs("sam", "bring", { what: "project:blog" }, gone, { today });
+    expect(bring("2026-12-31").written).toEqual({ "projects/blog/project.yaml": blog });
+    expect(bring("2027-01-01").obstacle?.title).toBe("Nothing is retired");
+  });
+
+  it("is for who could retire it", () => {
+    const shopGone = { [`${shop}/project.yaml`]: { ...paidShop, retired } };
+    expect(prepareAs("sam", "bring", {}, shopGone).obstacle?.title).toBe("Nothing is retired");
+    expect(prepareAs("lea", "bring", {}, shopGone).choices("what")).toEqual(["project:shop"]);
+    const partGone = { [file]: { ...documentOf(file), retired } };
+    expect(prepareAs("sam", "bring", {}, partGone).choices("what")).toEqual(["storefront"]);
+    expect(prepareAs("kim", "bring", {}, partGone).obstacle?.title).toBe("Nothing is retired");
+  });
+
+  it("warns about an address that opens again, and about what stays retired", () => {
+    const changes = {
+      [`${shop}/project.yaml`]: { ...paidShop, retired },
+      [`${shop}/resources/shop-db.yaml`]: { type: "database", runs: "cloud", retired },
+    };
+    const { warnings, row } = prepareAs("lea", "bring", { what: "project:shop" }, changes);
+    expect(row("Starts again")).toBe("orders and storefront");
+    expect(row("Its data")).toBeUndefined();
+    expect(row("Cost")).toBe("€0");
+    expect(row("Opens again")).toBe("shop.example.com, to everyone on the internet");
+    expect(warnings).toEqual([
+      "Anyone in the world will be able to open shop.example.com, without signing in.",
+      "shop-db stays retired. Bring it back too if you need it.",
+    ]);
+  });
+
+  it("does not bring back what has a file with a mistake", () => {
+    const changes = { ...gone, "projects/blog/components/site.yaml": { type: "robot" } };
+    expect(prepareAs("sam", "bring", {}, changes).obstacle).toMatchObject({
+      title: "A file of blog has a mistake",
+      detail: expect.stringContaining("site.yaml"),
+    });
+    const more = { ...changes, [file]: { ...documentOf(file), retired } };
+    expect(prepareAs("sam", "bring", { what: "project:blog" }, more).fault("what")).toContain(
+      "site.yaml has a mistake",
+    );
+  });
+
+  it("counts against the limits again", () => {
+    const yard = { owner: "kim", members: {}, privacy: "private", runs: "paid" };
+    const service = { type: "service", image: "a.example/b:1", runs: "paid" };
+    const changes = {
+      "projects/yard/project.yaml": { ...yard, retired },
+      "projects/yard/components/one.yaml": service,
+      "projects/yard/components/two.yaml": service,
+      "people/kim.yaml": limited(1, 5),
+    };
+    const title = (more = {}) =>
+      prepareAs("kim", "bring", { what: "project:yard" }, { ...changes, ...more }).obstacle?.title;
+    expect(title()).toBe("This is above your limit");
+    expect(title({ "projects/field/project.yaml": yard })).toBe("You have reached your limit");
+    expect(title({ "people/kim.yaml": limited(1, 6) })).toBeUndefined();
+  });
+
+  it("brings a component back only once its project is back", () => {
+    const site = { type: "web-app", repository: "a.example/b/c", runs: "cloud", retired };
+    const changes = { ...gone, "projects/blog/components/site.yaml": site };
+    expect(prepareAs("sam", "bring", {}, changes).choices("what")).toEqual(["project:blog"]);
+  });
+});

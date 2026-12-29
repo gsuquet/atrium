@@ -1,9 +1,9 @@
 import type { Ask } from "./ask.ts";
-import type { Component, Project, ResourceType } from "./description.ts";
+import type { Component, Project, ResourceType, Type } from "./description.ts";
 import { type Obstacle, row } from "./path.ts";
-import { costAt, type PlaceAnswer, type Where } from "./places.ts";
-import type { Row, Way } from "./ports.ts";
-import { list, onPlace } from "./words.ts";
+import type { PlaceAnswer, Where } from "./places.ts";
+import type { Row, Undo, Way } from "./ports.ts";
+import { lower, monthly } from "./words.ts";
 import type { World } from "./world.ts";
 
 export const way = (text: string, path: string, answers: Way["answers"] = {}): Way => ({
@@ -12,25 +12,38 @@ export const way = (text: string, path: string, answers: Way["answers"] = {}): W
   answers,
 });
 
+export const askPlatform = "ask the people who run the platform";
+
+export const retireWay = (world: World, project: string, what: string, more = ""): Undo =>
+  world.description.platform.notRetired.includes(project)
+    ? { never: `Atrium does not retire anything of ${project}. You can undo it in Git.` }
+    : way(`Retire it${more}`, "retire", { what });
+
 export function noProject(world: World): Obstacle | undefined {
   if (world.projects.length > 0) return undefined;
-  const { projects, faults } = world.description;
-  const fault = faults.find(({ project }) => project !== undefined && world.mayChange(project));
+  const [fault] = world.faults;
   if (fault) {
     return {
-      title: `${fault.project} cannot be read`,
-      text: `${fault.path}: ${fault.text}. Correct it in Git first.`,
+      title: `A file of ${fault.project} has a mistake`,
+      text: `Correct it in Git, or ${askPlatform}.`,
+      detail: `${fault.path}: ${fault.text}`,
     };
   }
-  const seen = [...projects.values()].filter(
-    ({ name, retired }) => !retired && world.mayLook(name),
-  );
-  const [first] = seen;
-  if (first) {
+  const all = [...world.description.projects.values()];
+  const seen = all.filter(({ name, retired }) => !retired && world.mayLook(name));
+  if (seen.length > 0) {
     return {
-      title: `You can look at ${list(seen.map(({ name }) => name))}, not change it`,
-      text: `Ask ${first.owner}, who owns ${first.name}.`,
+      title: "You can look, not change",
+      text: seen.map(({ name, owner }) => `Ask ${owner}, who owns ${name}.`).join(" "),
       way: way("Start a project of your own", "project"),
+    };
+  }
+  const retired = all.find((one) => world.mayRetire(one.name) && canComeBack(world, one));
+  if (retired) {
+    return {
+      title: `Your project ${retired.name} is retired`,
+      text: "Bring it back, or start another one.",
+      way: way("Bring it back", "bring", { what: `project:${retired.name}` }),
     };
   }
   return {
@@ -40,26 +53,27 @@ export function noProject(world: World): Obstacle | undefined {
   };
 }
 
+export const canComeBack = (world: World, { retired }: Pick<Project, "retired">) =>
+  retired !== undefined && world.today <= retired.until;
+
+export const namesOf = (things: readonly { name: string }[]) =>
+  things.map(({ name }) => ({ value: name, text: name }));
+
 export function askProject(world: World, ask: Ask): Project {
-  const refused = new Map(
-    world.description.faults.flatMap(({ project, path, text }) =>
-      project !== undefined && world.mayChange(project)
-        ? [[project, `${path} cannot be read: ${text}. Correct it in Git first.`] as const]
-        : [],
-    ),
-  );
+  const broken = new Map(world.faults.map((fault) => [fault.project ?? "", fault]));
   return world.project(
     ask.choice({
       key: "project",
       label: "To which project",
-      choices: world.projects.map(({ name }) => ({ value: name, text: name })),
-      refused,
+      choices: namesOf(world.projects),
+      refused: [...broken].map(([name, { path, text }]) => ({
+        value: name,
+        text: name,
+        why: `${path} has a mistake: ${text}. Correct it in Git first.`,
+      })),
     }),
   );
 }
-
-export const choicesOf = (things: readonly Component[]) =>
-  things.map(({ name }) => ({ value: name, text: name }));
 
 export function componentNamed(world: World, name: string): Component {
   const found = world.description.components.get(name);
@@ -67,12 +81,17 @@ export function componentNamed(world: World, name: string): Component {
   return found;
 }
 
-export function askPlace({ possible, impossible }: Where, ask: Ask): PlaceAnswer | Obstacle {
+export function askPlace(
+  { possible, impossible }: Where,
+  ask: Ask,
+  priceOf: (cost: number) => string = monthly,
+): PlaceAnswer | Obstacle {
   const [first] = possible;
   if (!first) {
+    const reasons = impossible.map(({ place, why }) => `${place.name}: ${lower(why)}.`);
     return {
-      title: "No place can run this",
-      text: `${impossible.map(({ place, why }) => `${place.name}: ${why}`).join(". ")}.`,
+      title: "Nothing can run this yet",
+      text: [...reasons, `Change an answer, or ${askPlatform}.`].join(" "),
     };
   }
   const chosen = ask.choice({
@@ -81,9 +100,13 @@ export function askPlace({ possible, impossible }: Where, ask: Ask): PlaceAnswer
     choices: possible.map(({ place, why, cost }) => ({
       value: place.id,
       text: place.name,
-      hint: `${why}. ${cost > 0 ? `About €${cost} a month` : "€0"}.`,
+      hint: `${why}. ${priceOf(cost)}.`,
     })),
-    refused: new Map(impossible.map(({ place, why }) => [place.id, `${place.name}: ${why}.`])),
+    refused: impossible.map(({ place, why }) => ({
+      value: place.id,
+      text: place.name,
+      why: `${why}. Choose ${possible.map((one) => one.place.name).join(" or ")}.`,
+    })),
   });
   return possible.find(({ place }) => place.id === chosen) ?? first;
 }
@@ -91,13 +114,7 @@ export function askPlace({ possible, impossible }: Where, ask: Ask): PlaceAnswer
 export const runsRow = ({ place }: PlaceAnswer): Row =>
   place.home ? row("Runs", place.name) : row("Runs on", place.name);
 
-export const canRunThere = ({ place }: PlaceAnswer) => `It can run ${onPlace(place)}`;
-
-export const costOf = ({ place }: PlaceAnswer, types: Parameters<typeof costAt>[1]) =>
-  costAt(place, types);
-
-export const costRow = (cost: number): Row =>
-  row("Cost", cost > 0 ? `About €${cost} a month` : "€0");
+export const costRow = (cost: number): Row => row("Cost", monthly(cost));
 
 export const suffixes: Record<ResourceType, string> = {
   database: "db",
@@ -105,3 +122,22 @@ export const suffixes: Record<ResourceType, string> = {
   queue: "queue",
   cache: "cache",
 };
+
+export const keepsData = (type: Type) => type === "database" || type === "file-storage";
+
+export function takenName(world: World, name: string): string | undefined {
+  const { components, resources, taken } = world.description;
+  const thing = components.get(name) ?? resources.get(name);
+  return takenText(name, taken.has(name), thing?.retired && world.mayLook(thing.project));
+}
+
+export function takenProject(world: World, name: string): string | undefined {
+  const { projects, taken } = world.description;
+  const retired = projects.get(name)?.retired && world.mayLook(name);
+  return takenText(name, taken.has(`project ${name}`), retired);
+}
+
+function takenText(name: string, taken: boolean, retired = false) {
+  if (retired) return `${name} is retired, and its name is kept. Choose another name.`;
+  return taken ? `${name} exists already. Choose another name.` : undefined;
+}

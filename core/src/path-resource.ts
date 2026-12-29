@@ -7,23 +7,22 @@ import {
   resourceTypes,
 } from "./description.ts";
 import type { Document } from "./documents.ts";
-import { costObstacle, ok, type Path, type Plan, rewritten, row, write } from "./path.ts";
+import { costsOf } from "./limits.ts";
+import { documentAt, isObstacle, ok, type Path, type Plan, row, write } from "./path.ts";
 import {
   askPlace,
   askProject,
-  choicesOf,
-  costOf,
   costRow,
+  keepsData,
+  namesOf,
   noProject,
+  retireWay,
   runsRow,
   suffixes,
-  way,
 } from "./path-common.ts";
 import { whereItRuns } from "./places.ts";
-import { list, lower, typeHints, typeNames } from "./words.ts";
+import { agree, list, lower, typeHints, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
-
-const keepsData = (type: ResourceType) => type === "database" || type === "file-storage";
 
 function freeName(world: World, project: string, type: ResourceType): string {
   const first = `${project}-${suffixes[type]}`;
@@ -36,16 +35,21 @@ function connected(world: World, components: readonly Component[], resource: str
   return Object.fromEntries(
     components.map(({ path, uses }): [string, Document] => [
       path,
-      rewritten(world, path, { uses: [...uses, resource] }),
+      { ...documentAt(world, path), uses: [...uses, resource] },
     ]),
   );
 }
+
+const restartRows = (users: readonly Component[]) => {
+  const names = list(users.map(({ name }) => name));
+  return [row("Used by", names), row("Starts again", `${names}, once`)];
+};
 
 function askUsers(ask: Ask, components: readonly Component[]): Component[] {
   const names = ask.several({
     key: "use",
     label: "Which components use it",
-    choices: choicesOf(components),
+    choices: namesOf(components),
     missing: "Choose at least one component.",
   });
   return components.filter(({ name }) => names.includes(name));
@@ -66,13 +70,13 @@ function connect(
   return {
     project: project.name,
     summary: `Connect ${names} to ${resource}`,
-    changes: [row("Connects to", resource), row("Used by", names), costRow(0)],
+    changes: [row("Connects to", resource), ...restartRows(users), costRow(0)],
     checks: [ok(`${resource} exists`)],
     warnings: [],
     edit: write(connected(world, users, resource)),
-    steps: [`${names} starts again`, "Your components can reach it"],
+    steps: [`${names} ${agree(users, "starts", "start")} again`, `${resource} answers`],
     done: { title: `${names} can use ${resource}`, rows: [row("Connected to", names)] },
-    stays: `${names} runs as before, without ${resource}`,
+    stays: `${names} ${agree(users, "runs", "run")} as before, without ${resource}`,
     undo: { never: "Atrium cannot disconnect it yet. You can do it in Git." },
   };
 }
@@ -111,7 +115,7 @@ export const resource: Path = {
                 text: `Use ${name}`,
                 hint: "It costs nothing more.",
               })),
-              { value: "new", text: "A new one", hint: "It gets its own data and its own backup." },
+              { value: "new", text: "A new one", hint: "It gets its own data." },
             ],
           })
         : "new";
@@ -121,7 +125,6 @@ export const resource: Path = {
       ? ask.choice({
           key: "size",
           label: "Size",
-          hint: "You can make it bigger later.",
           choices: ["1", "5", "20"].map((value) => ({ value, text: `${value} GB` })),
         })
       : undefined;
@@ -134,44 +137,48 @@ export const resource: Path = {
       }),
       ask,
     );
-    if ("title" in chosen) return chosen;
+    if (isObstacle(chosen)) return chosen;
 
     const name = freeName(world, project.name, type);
     const names = list(users.map((one) => one.name)) || "Nothing yet";
-    const cost = costOf(chosen, [type]);
-    const check = world.costCheck(project.owner, cost);
+    const { place, cost } = chosen;
+    const { check, obstacle } = costsOf(world, project.owner, cost);
     return {
       project: project.name,
       summary: `Add a ${lower(typeNames[type])} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, gigabytes ? `${name}, ${gigabytes} GB` : name),
         runsRow(chosen),
-        row("Used by", names),
-        row(chosen.place.previews ? "Previews and Live" : "Test and Live", "Separate data"),
-        row("Backup", keepsData(type) ? "Every night" : "None, it can be made again"),
+        ...(users.length > 0 ? restartRows(users) : [row("Used by", names)]),
+        row(place.previews ? "Previews and Live" : "Test and Live", "Separate data"),
+        row(
+          "Backup",
+          keepsData(type)
+            ? "Every night"
+            : type === "queue"
+              ? "None. What waits in it can be lost"
+              : "None. It can be lost",
+        ),
         costRow(cost),
       ],
       checks: [check],
       warnings: [],
-      obstacle: costObstacle(check, project.owner, world.who),
+      obstacle,
       edit: write({
         [partPath(project.name, "resources", name)]: {
           type,
           ...(gigabytes ? { gigabytes: Number(gigabytes) } : {}),
-          runs: chosen.place.id,
+          runs: place.id,
         },
         ...connected(world, users, name),
       }),
-      steps: [`The ${lower(typeNames[type])} starts`, "Your components can reach it"],
+      steps: [`The ${lower(typeNames[type])} starts`, `${name} is ready`],
       done: {
         title: `${name} is ready`,
-        rows: [
-          row("Connected to", names),
-          ...(users.length > 0 ? [row("Password", "Given to them, you never see it")] : []),
-        ],
+        rows: [row("Connected to", names)],
       },
       stays: `The rest of ${project.name} goes on running`,
-      undo: way("Retire it", "retire", { what: name }),
+      undo: retireWay(world, project.name, name),
     };
   },
 };

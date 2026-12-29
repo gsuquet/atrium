@@ -1,6 +1,8 @@
-import { expect, it } from "vitest";
-import { bell, type Notice, noticeOf, phone, type Settings } from "./notices.ts";
-import type { Run } from "./run.ts";
+import { describe, expect, it } from "vitest";
+import { documents, shop } from "./example.test-support.ts";
+import { change, noAnswer, tools } from "./example-tools.test-support.ts";
+import type { Run } from "./follow.ts";
+import { bell, type Notice, noticeOf, notices, phone, type Settings } from "./notices.ts";
 
 const run = {
   id: "1",
@@ -14,6 +16,7 @@ const run = {
 const done: Run = {
   ...run,
   state: "done",
+  finishedAt: run.at,
   done: { title: "gift-cards is live on storefront", rows: [] },
   undo: { never: "Nothing was live before" },
 };
@@ -29,35 +32,78 @@ const notice = (level: Notice["level"], more: Partial<Notice> = {}): Notice => (
   project: "shop",
   title: level,
   text: "",
-  button: "Open it",
+  button: "See it",
   stopsLive: false,
   ...more,
 });
 const day: Settings = { muted: [], hour: 12, daily: false };
 
-it("tells the result to who started it, and to nobody else", () => {
-  expect(noticeOf(done, "lea")).toMatchObject({
+it("tells the result once there is one", () => {
+  expect(noticeOf(done)).toMatchObject({
     level: "your-results",
     title: "gift-cards is live on storefront",
+    button: "See it",
   });
-  expect(noticeOf(done, "sam")).toBeUndefined();
-  expect(noticeOf({ ...run, state: "running" }, "lea")).toBeUndefined();
+  expect(noticeOf({ ...run, state: "running" })).toBeUndefined();
 });
 
 it("needs you when something could not go live, not when a check fails on your change", () => {
-  expect(noticeOf(stopped("delivery"), "lea")).toMatchObject({
+  expect(noticeOf(stopped("delivery"))).toMatchObject({
     level: "needs-you",
+    stopsLive: false,
     title: "Put gift-cards live on storefront: it stopped",
     text: "No answer. Live still runs delivery-dates.",
-    button: "Try again",
-  });
-  expect(noticeOf(stopped("git"), "lea")).toMatchObject({
-    level: "needs-you",
-    button: "Try again",
-  });
-  expect(noticeOf(stopped("check"), "lea")).toMatchObject({
-    level: "your-results",
     button: "Look at it",
+  });
+  expect(noticeOf(stopped("git"))).toMatchObject({ level: "needs-you", button: "Try again" });
+  expect(noticeOf(stopped("check"))).toMatchObject({ level: "your-results", button: "Look at it" });
+});
+
+describe("what a person is told", () => {
+  const asked = {
+    who: { name: "lea", agent: false },
+    now: "2026-12-29T12:00:00Z",
+    last: 50,
+  };
+  const moved = { state: "stopped", because: "moved" } as const;
+  const merged = { state: "merged", at: asked.now, revision: "r2" } as const;
+  const told = async (given: Parameters<typeof tools>[0]) => {
+    const found = await notices(tools(given).adapters, asked);
+    if (!Array.isArray(found)) throw new Error(found.title);
+    return found.map(({ level, title }) => [level, title]);
+  };
+
+  it("is what became of their own changes", async () => {
+    expect(await told({ changes: [change(moved)] })).toEqual([
+      ["needs-you", "Retire storefront: it stopped"],
+    ]);
+    expect(await told({ changes: [change(moved, { by: "sam" })] })).toEqual([]);
+  });
+
+  it("forgets a failure once they tried again", async () => {
+    const works = { 2: { state: "works", at: asked.now } } as const;
+    const changes = [change(merged, {}, "2"), change(moved)];
+    expect(await told({ changes, progress: works })).toEqual([
+      ["your-results", "storefront is retired"],
+    ]);
+    expect(await told({ changes })).toEqual([]);
+  });
+
+  it("includes what they retired, in its last week", async () => {
+    const until = (day: string) =>
+      documents({
+        [`${shop}/components/orders.yaml`]: {
+          type: "service",
+          image: "a.example/b:1",
+          runs: "cloud",
+          retired: { on: "2026-12-01", until: day, by: "lea" },
+        },
+      });
+    expect(await told({ documents: until("2027-01-04") })).toEqual([
+      ["later", "You can bring orders back until 4 January 2027"],
+    ]);
+    expect(await told({ documents: until("2027-01-05") })).toEqual([]);
+    expect(await told({ documents: until("2026-12-28") })).toEqual([]);
   });
 });
 
@@ -102,4 +148,17 @@ it("comes through at night only for something on Live that stops, unless it is m
   const stop = notice("needs-you", { stopsLive: true });
   expect(phone(stop, { ...day, hour: 3 }, true)).toBe("now");
   expect(phone(stop, { ...day, hour: 3, muted: ["shop"] }, true)).toBe("never");
+});
+
+it("tells the obstacle when there is nothing to tell from", async () => {
+  const { adapters } = tools();
+  const silent = { ...adapters, code: { ...adapters.code, changes: noAnswer } };
+  const asked = { now: run.at, last: 50 };
+  const lea = { name: "lea", agent: false };
+  expect(await notices(silent, { ...asked, who: lea })).toMatchObject({
+    title: "The code tool does not answer",
+  });
+  expect(await notices(adapters, { ...asked, who: { ...lea, name: "noa" } })).toMatchObject({
+    title: "noa has no access yet",
+  });
 });

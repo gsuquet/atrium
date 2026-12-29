@@ -1,28 +1,23 @@
-import type {
-  Component,
-  Description,
-  Endpoint,
-  Limits,
-  Place,
-  Platform,
-  Project,
-  Resource,
+import {
+  type Component,
+  type Description,
+  type Endpoint,
+  type Fault,
+  type Limits,
+  type Place,
+  type Platform,
+  type Project,
+  personPath,
+  projectPath,
+  type Resource,
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
 import { costAt } from "./places.ts";
 import type { Versions } from "./ports.ts";
-import { euros } from "./words.ts";
 
 export interface Check {
-  state: "ok" | "warn" | "bad";
+  state: "ok" | "bad";
   text: string;
-}
-
-export interface Facts {
-  who: string;
-  today: string;
-  documents: Documents;
-  description: Description & { platform: Platform };
 }
 
 export interface World {
@@ -30,31 +25,37 @@ export interface World {
   today: string;
   documents: Documents;
   description: Description & { platform: Platform };
+  versions: ReadonlyMap<string, Versions>;
   projects: Project[];
   components: Component[];
   resources: Resource[];
   endpoints: Endpoint[];
+  faults: Fault[];
   mayLook(project: string): boolean;
   mayChange(project: string): boolean;
   mayRetire(project: string): boolean;
   place(id: string): Place;
   project(name: string): Project;
-  versions: ReadonlyMap<string, Versions>;
-  previewed(component: Component): boolean;
+  owned(owner: string): number;
   limitsOf(owner: string): Limits | undefined;
   spent(owner: string): number;
-  costCheck(owner: string, added: number): Check;
+  uncounted(owner: string): string | undefined;
 }
 
-export function worldOf({ who, today, documents, description }: Facts): World {
-  const { platform, projects, components, resources, endpoints } = description;
+export function worldOf({
+  who,
+  today,
+  documents,
+  description,
+}: Pick<World, "who" | "today" | "documents" | "description">): World {
+  const { platform, people, projects, components, resources, endpoints, faults } = description;
 
   const right = (name: string) => {
     const project = projects.get(name);
     return project?.owner === who ? "own" : project?.members.get(who);
   };
   const mayChange = (name: string) => right(name) === "own" || right(name) === "change";
-  const broken = new Set(description.faults.map(({ project }) => project));
+  const broken = new Set(faults.map(({ project }) => project));
   const active = (name: string) => {
     const project = projects.get(name);
     return project !== undefined && !project.retired;
@@ -75,8 +76,15 @@ export function worldOf({ who, today, documents, description }: Facts): World {
     return found;
   };
   const limitsOf = (owner: string) => {
-    const person = description.people.get(owner);
+    const person = people.get(owner);
     return person ? person.limits : platform.limits;
+  };
+  const unreadable = (owner: string) => faults.filter((fault) => fault.owner === owner);
+  const uncounted = (owner: string) => {
+    if (faults.some(({ path }) => path === personPath(owner))) return "The limits";
+    const names = [...broken].filter((name) => name && projects.get(name)?.owner === owner);
+    const name = names[0] ?? unreadable(owner)[0]?.project;
+    return name && `The files of ${name}`;
   };
   const spent = (owner: string) =>
     [...running(components), ...running(resources)]
@@ -88,46 +96,35 @@ export function worldOf({ who, today, documents, description }: Facts): World {
     today,
     documents,
     description,
+    versions: new Map(),
     projects: [...projects.values()].filter(({ name }) => usable(name)),
     components: myComponents,
-    resources: running(resources).filter(({ project }) => usable(project)),
+    resources: running(resources).filter((thing) => usable(thing.project)),
     endpoints: [...endpoints.values()].filter(
-      ({ openTo, to }) => openTo !== "nobody" && myComponents.some(({ name }) => name === to),
+      (one) =>
+        one.openTo !== "nobody" &&
+        usable(one.project) &&
+        myComponents.some(({ name }) => name === one.to),
+    ),
+    faults: faults.filter(
+      (fault) => fault.owner === who || (fault.project !== undefined && mayChange(fault.project)),
     ),
     mayLook: (name) => right(name) !== undefined,
     mayChange,
     mayRetire: (name) => right(name) === "own",
     place,
     project,
-    versions: new Map(),
-    previewed: ({ runs, source }) => place(runs).previews && "repository" in source,
+    owned: (owner) =>
+      [...projects.values()].filter((one) => one.owner === owner && !one.retired).length +
+      unreadable(owner).filter((fault) => fault.path === projectPath(fault.project ?? "")).length,
     limitsOf,
     spent,
-    costCheck(owner, added) {
-      const limits = limitsOf(owner);
-      const now = spent(owner);
-      const after = now + added;
-      if (added === 0) return { state: "ok", text: "It costs nothing more" };
-      if (!limits) {
-        return { state: "ok", text: `It costs ${euros(after)} a month, was ${euros(now)}` };
-      }
-      return {
-        state: after > limits.cost ? "bad" : "ok",
-        text: `${euros(now)} now, ${euros(after)} after. The limit is ${euros(limits.cost)} a month`,
-      };
-    },
+    uncounted,
   };
 }
 
 export const repositoryOf = ({ source }: Component) =>
   "repository" in source ? source.repository : undefined;
 
-export function versionsOf(world: World, component: Component): Versions {
-  return (
-    world.versions.get(repositoryOf(component) ?? "") ?? {
-      live: undefined,
-      previews: [],
-      older: [],
-    }
-  );
-}
+export const versionsOf = (world: World, component: Component): Versions =>
+  world.versions.get(repositoryOf(component) ?? "") ?? { previews: [], older: [] };

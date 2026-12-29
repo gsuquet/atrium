@@ -23,12 +23,13 @@ export interface Snapshot {
 }
 
 export interface Version {
+  id: string;
   name: string;
   note: string;
-  revision: string;
 }
 
 export interface Preview extends Version {
+  address?: string;
   works: boolean;
   checks: "passed" | "running" | "failed";
   fits: boolean;
@@ -42,8 +43,8 @@ export interface Versions {
 
 export type Edit =
   | { kind: "write"; documents: { readonly [path: string]: Json } }
-  | { kind: "live"; repository: string; preview: string; revision: string; live?: string }
-  | { kind: "back"; repository: string; revision: string; live: string };
+  | { kind: "live"; repository: string; version: string; live?: string }
+  | { kind: "back"; repository: string; version: string; live: string };
 
 export type Answers = { readonly [question: string]: string | readonly string[] };
 
@@ -81,11 +82,13 @@ export interface Proposal {
 
 export type ChangeState =
   | { state: "checking" }
-  | { state: "merged" }
+  | { state: "merged"; at: string; revision: string; repository?: string }
   | { state: "stopped"; because: "check"; check: string }
   | { state: "stopped"; because: "moved" | "closed" };
 
 export type Change = { id: string; pressed: Pressed } & ChangeState;
+
+export type MergedChange = Extract<Change, { state: "merged" }>;
 
 export type Saved = { id: string } | "moved";
 
@@ -94,17 +97,17 @@ export interface Code extends Adapter {
   versions(repositories: readonly string[]): Promise<ReadonlyMap<string, Versions>>;
   save(proposal: Proposal): Promise<Saved>;
   change(id: string): Promise<Change | undefined>;
-  changes(): Promise<Change[]>;
+  changes(asked: { repositories: readonly string[]; last: number }): Promise<Change[]>;
 }
 
 export type Progress =
   | { state: "building" }
   | { state: "starting" }
-  | { state: "works" }
+  | { state: "works"; at: string }
   | { state: "failed"; while: "building" | "starting"; error: string };
 
 export interface Delivery extends Adapter {
-  progress(changes: readonly Change[]): Promise<ReadonlyMap<string, Progress>>;
+  progress(changes: readonly MergedChange[]): Promise<ReadonlyMap<string, Progress>>;
 }
 
 export type Adapters = Record<Exclude<Port, "code" | "delivery">, Adapter> & {

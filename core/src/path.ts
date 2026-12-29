@@ -6,6 +6,7 @@ import type { Check, World } from "./world.ts";
 export interface Obstacle {
   title: string;
   text: string;
+  detail?: string;
   way?: Way;
 }
 
@@ -15,6 +16,7 @@ export interface Plan {
   changes: Row[];
   checks: Check[];
   warnings: string[];
+  toType?: string;
   obstacle?: Obstacle;
   edit: Edit;
   steps: [string, string];
@@ -27,31 +29,21 @@ export interface Path {
   name: string;
   gives: string;
   group: "Create" | "Change" | "End";
-  onlyAsUndo?: true;
+  listedWhenPossible?: true;
   readsVersions?: true;
   missing(world: World): Obstacle | undefined;
-  plan(world: World, ask: Ask): Plan | Obstacle | undefined;
+  plan(world: World, ask: Ask): Plan | Obstacle;
 }
 
 export const row = (name: string, value: string): Row => ({ name, value });
 export const ok = (text: string): Check => ({ state: "ok", text });
 
-export const isObstacle = (found: Plan | Obstacle): found is Obstacle => "title" in found;
+export const isObstacle = (found: object): found is Obstacle => "title" in found;
 
-export function rewritten(world: World, path: string, fields: Document): Document {
-  const before = world.documents.get(path);
-  return { ...(before as Document), ...fields };
-}
+export const documentAt = (world: World, path: string) =>
+  (world.documents.get(path) ?? {}) as Document;
 
 export const write = (documents: { readonly [path: string]: Json }): Edit => ({
   kind: "write",
   documents,
 });
-
-export function costObstacle(check: Check, owner: string, who: string): Obstacle | undefined {
-  if (check.state !== "bad") return undefined;
-  return {
-    title: owner === who ? "This is above your limit" : `This is above the limit of ${owner}`,
-    text: `${check.text}. Ask the people who run the platform for a higher limit.`,
-  };
-}

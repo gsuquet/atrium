@@ -13,6 +13,7 @@ export interface Fields {
   texts(key: string): string[];
   oneOf<const T extends string>(key: string, options: readonly T[]): T;
   number(key: string): number;
+  whole(key: string, most: number): number;
   flag(key: string): boolean;
   day(key: string): string;
   section(key: string): Fields;
@@ -58,8 +59,15 @@ export function fieldsOf(value: Json | undefined, place = ""): Fields {
     },
     number(key) {
       const found = need(key);
-      if (typeof found !== "number" || !(found >= 0)) {
+      if (typeof found !== "number" || !Number.isFinite(found) || found < 0) {
         throw new Unreadable(`${place}${key} must be a number, zero or more`);
+      }
+      return found;
+    },
+    whole(key, most) {
+      const found = need(key);
+      if (typeof found !== "number" || !Number.isInteger(found) || found < 1 || found > most) {
+        throw new Unreadable(`${place}${key} must be a whole number from 1 to ${most}`);
       }
       return found;
     },

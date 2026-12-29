@@ -1,34 +1,66 @@
-import { componentTypes, partPath, type ResourceType, type Type } from "./description.ts";
-import { costObstacle, ok, type Path, row, write } from "./path.ts";
+import {
+  type Component,
+  componentTypes,
+  partPath,
+  type ResourceType,
+  type Type,
+} from "./description.ts";
+import { costsOf } from "./limits.ts";
+import { isObstacle, ok, type Path, row, write } from "./path.ts";
 import {
   askPlace,
   askProject,
-  canRunThere,
-  costOf,
   costRow,
   noProject,
+  retireWay,
   runsRow,
   suffixes,
-  way,
+  takenName,
 } from "./path-common.ts";
 import { whereItRuns } from "./places.ts";
-import { lower, nameFault, typeHints, typeNames } from "./words.ts";
+import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
+import { repositoryOf, type World } from "./world.ts";
 
-const repository = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[\w.-]*[\w-][\w.-]*){2,}$/i;
-const image = /^[a-z0-9.-]+(:\d+)?(\/[\w.-]+)+(:[\w.-]+|@sha256:[a-f0-9]{64})$/i;
+const longestSource = 200;
+const isHost = (text: string) => /^[a-z0-9.-]+(:\d+)?$/i.test(text) && text.includes(".");
+const isSegment = (text: string) => /^[\w.-]+$/.test(text) && !/^\.+$/.test(text);
 
 const withoutProtocol = (address: string) =>
-  address.replace(/^https:\/\//, "").replace(/(\.git)?\/?$/, "");
+  address
+    .replace(/^https:\/\//, "")
+    .replace(/\/$/, "")
+    .replace(/\.git$/, "");
 
-function repositoryFault(value: string): string | undefined {
+function isRepository(value: string): boolean {
+  const [host = "", ...segments] = withoutProtocol(value).split("/");
+  return isHost(host) && segments.length >= 2 && segments.every(isSegment);
+}
+
+function isImage(value: string): boolean {
+  const [host = "", ...segments] = value.replace(/(:[\w.-]+|@sha256:[a-f0-9]{64})$/, "").split("/");
+  return (
+    /(:[\w.-]+|@sha256:[a-f0-9]{64})$/.test(value) &&
+    isHost(host) &&
+    segments.length >= 1 &&
+    segments.every(isSegment)
+  );
+}
+
+function repositoryFault(world: World, value: string): string | undefined {
   if (!value) return "Paste the address of the repository.";
-  return repository.test(withoutProtocol(value))
+  if (value.length > longestSource || !isRepository(value)) {
+    return "Write a full address, for example code.example.com/lea/gift-cards.";
+  }
+  const same = (component: Component) =>
+    repositoryOf(component)?.toLowerCase() === withoutProtocol(value).toLowerCase();
+  const others = [...world.description.components.values()].filter(same);
+  return others.every(({ project }) => world.mayChange(project))
     ? undefined
-    : "Write a full address, for example code.example.com/lea/gift-cards.";
+    : "A project of somebody else uses this repository. Choose another one, or ask to join that project.";
 }
 
 function imageFault(value: string): string | undefined {
-  if (!image.test(value)) {
+  if (value.length > longestSource || !isImage(value)) {
     return "Write the name of the image with its version, for example images.example.com/lea/gift-cards:1.0.0.";
   }
   return value.endsWith(":latest") ? "Choose a version: “latest” changes by itself." : undefined;
@@ -40,7 +72,7 @@ export const component: Path = {
   group: "Create",
   missing: noProject,
   plan(world, ask) {
-    const { platform, taken } = world.description;
+    const { platform } = world.description;
     const project = askProject(world, ask);
     const type = ask.choice({
       key: "what",
@@ -55,7 +87,7 @@ export const component: Path = {
       key: "name",
       label: "Name",
       hint: "For example gift-cards.",
-      check: (value) => nameFault(value, "gift-cards", (one) => taken.has(one)),
+      check: (value) => nameFault(value, "gift-cards", (one) => takenName(world, one)),
     });
     const from = ask.choice({
       key: "from",
@@ -71,7 +103,7 @@ export const component: Path = {
             key: "source",
             label: "Address of the repository",
             hint: "For example code.example.com/lea/gift-cards.",
-            check: repositoryFault,
+            check: (value) => repositoryFault(world, value),
           }
         : {
             key: "source",
@@ -108,13 +140,14 @@ export const component: Path = {
       }),
       ask,
     );
-    if ("title" in chosen) return chosen;
+    if (isObstacle(chosen)) return chosen;
 
-    const { place } = chosen;
+    const { place, cost } = chosen;
     const store = stored && `${name}-${suffixes[stored]}`;
-    const cost = costOf(chosen, types);
-    const check = world.costCheck(project.owner, cost);
-    const nameTaken = store !== undefined && taken.has(store);
+    const { check, obstacle } = costsOf(world, project.owner, cost);
+    const storeTaken = store && takenName(world, store);
+    const answers = type === "web-app" || type === "service";
+    const gigabytes = stored === "file-storage" ? 10 : 1;
     const live = place.previews && from === "repository";
     return {
       project: project.name,
@@ -122,15 +155,30 @@ export const component: Path = {
       changes: [
         row(`New ${lower(typeNames[type])}`, `${name}, in ${project.name}`),
         runsRow(chosen),
-        ...(store && stored ? [row(`With it, a ${lower(typeNames[stored])}`, store)] : []),
-        ...(live ? [row("Goes live", "At once, from the main branch")] : []),
+        ...(store && stored
+          ? [
+              row(
+                `With it, ${lower(typeNames[stored])}`,
+                `${store}, ${gigabytes} GB, backed up every night`,
+              ),
+            ]
+          : []),
+        row(
+          "Goes live",
+          live
+            ? "At once, from the main branch"
+            : "Not yet. It runs on Test, and Atrium cannot put it live there yet",
+        ),
         costRow(cost),
       ],
-      checks: [ok("The name is free"), ok(canRunThere(chosen)), check],
+      checks: [ok("The name is free"), ok(`It can run ${onPlace(place)}`), check],
       warnings: [],
-      obstacle: nameTaken
-        ? { title: `${store} exists already`, text: `Choose another name than ${name}.` }
-        : costObstacle(check, project.owner, world.who),
+      obstacle: storeTaken
+        ? {
+            title: "The name of its storage is not free",
+            text: `Choose another name than ${name}: ${storeTaken}`,
+          }
+        : obstacle,
       edit: write({
         [partPath(project.name, "components", name)]: {
           type,
@@ -142,7 +190,7 @@ export const component: Path = {
           ? {
               [partPath(project.name, "resources", store)]: {
                 type: stored,
-                ...(stored === "file-storage" ? { gigabytes: 10 } : { gigabytes: 1 }),
+                gigabytes,
                 runs: place.id,
               },
             }
@@ -150,17 +198,24 @@ export const component: Path = {
       }),
       steps: [
         from === "repository" ? "The code is built" : "The image is fetched",
-        `${name} answers`,
+        `${name} ${answers ? "answers" : "runs"}`,
       ],
       done: {
         title: live ? `${name} is live` : `${name} runs on Test`,
         rows: [
           ...(live ? [row("Each new branch", "Gets its own preview")] : []),
-          row("Who can open it", `Only the people of ${project.name}`),
+          ...(answers
+            ? [row("Who can reach it", "Only its own project, until you open an endpoint")]
+            : []),
         ],
       },
       stays: `The rest of ${project.name} goes on running`,
-      undo: way("Retire it", "retire", { what: name }),
+      undo: retireWay(
+        world,
+        project.name,
+        name,
+        store ? `. ${store} goes on, and you can retire it too` : "",
+      ),
     };
   },
 };

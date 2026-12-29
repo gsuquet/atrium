@@ -1,32 +1,66 @@
-import type { Audience, Component, Privacy } from "./description.ts";
-import { partPath } from "./description.ts";
-import type { Document } from "./documents.ts";
-import { ok, type Path, row, write } from "./path.ts";
-import { choicesOf, componentNamed, noProject, way } from "./path-common.ts";
-import { audienceNames, peopleOf } from "./words.ts";
+import type { Choice, Refused } from "./ask.ts";
+import { type Audience, type Component, type Project, partPath } from "./description.ts";
+import { documentAt, ok, type Path, row, write } from "./path.ts";
+import { componentNamed, namesOf, noProject, way } from "./path-common.ts";
+import { peopleOf, upper } from "./words.ts";
 import type { World } from "./world.ts";
 
-const allowed: Record<Privacy, readonly Audience[]> = {
-  home: ["platform", "projects"],
-  private: ["platform", "projects", "sign-in"],
-  public: ["platform", "projects", "sign-in", "internet"],
+const widest = ["platform", "projects", "sign-in", "internet"] as const;
+const reaches: Record<Audience, number> = {
+  nobody: 0,
+  projects: 1,
+  platform: 2,
+  "sign-in": 3,
+  internet: 4,
 };
 
-export const audiencesFor = (privacy: Privacy) =>
-  allowed[privacy].map((value) => ({ value, text: audienceNames[value] }));
+function closedTo({ name, privacy }: Project, audience: Audience): string | undefined {
+  if (audience === "internet" && privacy !== "public") {
+    return `${name} is not public, so it cannot open to everyone.`;
+  }
+  return audience === "sign-in" && privacy === "home"
+    ? `${name} stays at home, so it cannot open to the internet.`
+    : undefined;
+}
 
-export const openWarning = "Anyone in the world will be able to open it, without signing in.";
+function audiencesFor(project: Project): { choices: Choice<Audience>[]; refused: Refused[] } {
+  const all = widest.map((value) => ({ value, text: upper(peopleOf(value, project.owner)) }));
+  return {
+    choices: all.filter(({ value }) => !closedTo(project, value)),
+    refused: all.flatMap((one) => {
+      const why = closedTo(project, one.value);
+      return why ? [{ ...one, why }] : [];
+    }),
+  };
+}
+
+export const openWarning = (address: string) =>
+  `Anyone in the world will be able to open ${address}, without signing in.`;
 
 const answering = (world: World) =>
   world.components.filter(({ type }) => type === "web-app" || type === "service");
 
 const isAddress = (value: string) =>
   value.length <= 253 &&
-  /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(value);
+  value.includes(".") &&
+  value.split(".").every((label) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(label));
 
-function closedHere(world: World, address: string, component: Component): boolean {
-  const found = world.description.endpoints.get(address);
-  return found?.project === component.project && found.openTo === "nobody";
+function unusedHere(world: World, address: string, component: Component): boolean {
+  const { endpoints, components } = world.description;
+  const found = endpoints.get(address);
+  if (found?.project !== component.project) return false;
+  return found.openTo === "nobody" || components.get(found.to)?.retired !== undefined;
+}
+
+const isFree = (world: World, address: string, component: Component) =>
+  !world.description.taken.has(`endpoint ${address}`) || unusedHere(world, address, component);
+
+function freeAddress(world: World, component: Component, end: string): string {
+  let address = `${component.name}.${end}`;
+  for (let number = 2; !isFree(world, address, component); number += 1) {
+    address = `${component.name}-${number}.${end}`;
+  }
+  return address;
 }
 
 function addressFault(world: World, address: string, component: Component): string | undefined {
@@ -37,10 +71,9 @@ function addressFault(world: World, address: string, component: Component): stri
   if (!domains.some((domain) => address === domain || address.endsWith(`.${domain}`))) {
     return `Atrium can only open addresses under ${domains.join(" or ")}.`;
   }
-  const taken = world.description.taken.has(`endpoint ${address}`);
-  return taken && !closedHere(world, address, component)
-    ? `${address} is taken. Choose another address.`
-    : undefined;
+  return isFree(world, address, component)
+    ? undefined
+    : `${address} is taken. Choose another address.`;
 }
 
 export const endpoint: Path = {
@@ -67,58 +100,61 @@ export const endpoint: Path = {
   plan(world, ask) {
     const component = componentNamed(
       world,
-      ask.choice({
-        key: "what",
-        label: "To which component",
-        choices: choicesOf(answering(world)),
-      }),
+      ask.choice({ key: "what", label: "To which component", choices: namesOf(answering(world)) }),
     );
-    const { privacy } = world.project(component.project);
+    const project = world.project(component.project);
     const audience = ask.choice({
       key: "who",
       label: "Who can reach it",
-      hint:
-        privacy === "home"
-          ? "This project stays at home, so it cannot open to the internet."
-          : "Its own project can always reach it.",
-      choices: audiencesFor(privacy),
-      refused: new Map([
-        ["internet", `${component.project} is not public, so it cannot open to everyone.`],
-        ["sign-in", `${component.project} stays at home, so it cannot open to the internet.`],
-      ]),
+      hint: "Its own project can always reach it.",
+      ...audiencesFor(project),
     });
     const [domain] = world.description.platform.domains;
     const address = ask.text({
       key: "name",
       label: "Address",
       hint: "Atrium wrote this one. You can change it.",
-      initial: `${component.name}.${privacy === "home" ? "home." : ""}${domain}`,
+      initial: freeAddress(
+        world,
+        component,
+        project.privacy === "home" ? `home.${domain}` : `${domain}`,
+      ),
       check: (value) => addressFault(world, value, component),
     });
 
     const path = partPath(component.project, "endpoints", address);
-    const before = world.documents.get(path) as Document | undefined;
+    const before = world.description.endpoints.get(address);
+    const people = peopleOf(audience, project.owner);
     return {
       project: component.project,
-      summary: `Open ${component.name} to ${peopleOf(audience)}`,
+      summary: `Open ${component.name} to ${people}`,
       changes: [
-        row("New address", address),
+        row(before ? "Opens again" : "New address", address),
+        ...(before && before.to !== component.name ? [row("Led before to", before.to)] : []),
         row("Leads to", component.name),
-        row("Open to", audienceNames[audience]),
+        row("Open to", upper(people)),
       ],
-      checks: [ok("The address is free"), ok(`The privacy of ${component.project} allows it`)],
-      warnings: audience === "internet" ? [openWarning] : [],
-      edit: write({ [path]: { ...before, to: component.name, "open-to": audience } }),
+      checks: [
+        ok(before ? "The address is still yours" : "The address is free"),
+        ok(`The privacy of ${component.project} allows it`),
+      ],
+      warnings: audience === "internet" ? [openWarning(address)] : [],
+      edit: write({
+        [path]: { ...documentAt(world, path), to: component.name, "open-to": audience },
+      }),
       steps: ["The certificate is made", `${address} answers`],
-      done: {
-        title: `${address} is open`,
-        rows: [row("Open to", audienceNames[audience]), row("Certificate", "Renews by itself")],
-      },
-      stays: `${component.name} goes on running, without the new address`,
+      done: { title: `${address} is open`, rows: [row("Open to", upper(people))] },
+      stays: `${component.name} goes on running, without this address`,
       undo: way("Close it again", "reach", { what: address, who: "nobody" }),
     };
   },
 };
+
+function narrows(address: string, from: Audience, to: Audience, owner: string): string[] {
+  if (reaches[to] >= reaches[from]) return [];
+  const except = to === "nobody" ? "" : `, except ${peopleOf(to, owner)}`;
+  return [`${address} stops working for ${peopleOf(from, owner)}${except}.`];
+}
 
 export const reach: Path = {
   name: "Change who can reach it",
@@ -137,57 +173,60 @@ export const reach: Path = {
     const address = ask.choice({
       key: "what",
       label: "Which address",
-      choices: world.endpoints.map(({ name }) => ({ value: name, text: name })),
+      choices: namesOf(world.endpoints),
     });
     const found = world.endpoints.find(({ name }) => name === address);
     if (!found) throw new Error(`No endpoint is called ${address}`);
-    const { privacy } = world.project(found.project);
-    const audience = ask.mustChoose({
+    const { openTo, path, to } = found;
+    const project = world.project(found.project);
+    const { owner } = project;
+    const { choices, refused } = audiencesFor(project);
+    const today = { value: openTo, text: upper(peopleOf(openTo, owner)) };
+    const audience = ask.mustChoose<Audience>({
       key: "who",
       label: "Who can reach it",
-      hint: `Today: ${peopleOf(found.openTo)}.`,
+      hint: `Today: ${peopleOf(openTo, owner)}.`,
       missing: "Choose who can reach it.",
-      choices: [
-        ...audiencesFor(privacy),
-        { value: "nobody" as const, text: audienceNames.nobody },
-      ].filter(({ value }) => value !== found.openTo),
-      refused: new Map([
-        ["internet", `${found.project} is not public, so it cannot open to everyone.`],
-        ["sign-in", `${found.project} stays at home, so it cannot open to the internet.`],
-        [found.openTo, "Choose something else than today."],
-      ]),
+      choices: [...choices, { value: "nobody" as const, text: "Nobody, close it" }].filter(
+        ({ value }) => value !== openTo,
+      ),
+      refused: [
+        { ...today, why: "Choose something else than today." },
+        ...refused.filter(({ value }) => value !== openTo),
+      ],
     });
-    if (!audience) return undefined;
 
     const closes = audience === "nobody";
-    const before = world.documents.get(found.path) as Document;
+    const from = peopleOf(openTo, owner);
+    const people = peopleOf(audience, owner);
+    const lost = closedTo(project, openTo);
     const back = closes
-      ? way("Open it again", "endpoint", { what: found.to, name: address, who: found.openTo })
-      : way("Put it back", "reach", { what: address, who: found.openTo });
-    const warning = closes
-      ? `${address} stops working for ${peopleOf(found.openTo)}.`
-      : audience === "internet" && openWarning;
+      ? way("Open it again", "endpoint", { what: to, name: address, who: openTo })
+      : way("Put it back", "reach", { what: address, who: openTo });
     return {
       project: found.project,
-      summary: closes ? `Close ${address}` : `Open ${address} to ${peopleOf(audience)}`,
+      summary: closes ? `Close ${address}` : `Open ${address} to ${people}`,
       changes: [
         row("Address", address),
-        row("Open to", `From ${peopleOf(found.openTo)} to ${peopleOf(audience)}`),
-        row("The component", "Goes on running"),
+        row("Open to", `From ${from} to ${people}`),
+        row("The component", `${to} goes on running`),
       ],
-      checks: [ok("You can change it again later")],
-      warnings: warning ? [warning] : [],
-      edit: write({ [found.path]: { ...before, "open-to": audience } }),
+      checks: [ok(`The privacy of ${found.project} allows it`)],
+      warnings: [
+        ...narrows(address, openTo, audience, owner),
+        ...(audience === "internet" ? [openWarning(address)] : []),
+      ],
+      edit: write({ [path]: { ...documentAt(world, path), "open-to": audience } }),
       steps: [
         "The new rule is applied",
         closes ? `${address} stops answering` : `${address} answers`,
       ],
       done: {
-        title: closes ? `${address} is closed` : `${address} is open to ${peopleOf(audience)}`,
-        rows: [row("It leads to", found.to)],
+        title: closes ? `${address} is closed` : `${address} is open to ${people}`,
+        rows: [row("It leads to", to)],
       },
-      stays: `${address} stays open to ${peopleOf(found.openTo)}`,
-      undo: back,
+      stays: `${address} stays open to ${from}`,
+      undo: lost ? { never: `${lost} It was opened before that.` } : back,
     };
   },
 };
