@@ -1,15 +1,18 @@
-import type { PlaceSeen, PlatformSeen } from "@atrium/core";
+import type { FaultSeen, PlaceSeen, PlatformSeen } from "@atrium/core";
 import { createMemo, For, Match, Show, Switch } from "solid-js";
 import { api } from "../api.ts";
+import { useAtrium } from "../atrium.ts";
 import { Facts } from "../components/Facts.tsx";
 import { Mistakes } from "../components/Mistakes.tsx";
 import { Row, Rows } from "../components/Row.tsx";
 import { Tabs } from "../components/Tabs.tsx";
+import { mistakesOf } from "../project/mistakes.ts";
 import { go, hrefs, type PlatformTab } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Column, Page, Section } from "../shell/Page.tsx";
-import { count, euros, list } from "../words.ts";
-import { iconOfPlace, limitsInWords, whatRunsIn, whereItIs } from "./platformWords.ts";
+import { iconOfPlace } from "../states.ts";
+import { count, euros, list, onPlace, tabTitle } from "../words.ts";
+import { limitsInWords, whatRunsIn, whereItIs } from "./platformWords.ts";
 import "./Platform.css";
 
 const tabs: Record<string, PlatformTab | undefined> = {
@@ -24,7 +27,18 @@ const keeps = ({ previews, backups }: PlaceSeen) => {
   return kept.length > 0 ? `Makes ${list(kept)}.` : "No previews and no backups.";
 };
 
-function Infrastructure(props: { seen: PlatformSeen }) {
+function Faults(props: { faults: readonly FaultSeen[] }) {
+  const { projects } = useAtrium();
+  return (
+    <Show when={props.faults.length > 0}>
+      <Section title="Files with a mistake" detail="Correct them in Git.">
+        <Mistakes mistakes={mistakesOf(props.faults, projects().projects)} />
+      </Section>
+    </Show>
+  );
+}
+
+function Places(props: { seen: PlatformSeen }) {
   return (
     <Section title="Where projects run">
       <Rows>
@@ -43,9 +57,6 @@ function Infrastructure(props: { seen: PlatformSeen }) {
     </Section>
   );
 }
-
-const onPlace = ({ name, home }: PlaceSeen) =>
-  home ? name.charAt(0).toLowerCase() + name.slice(1) : `on ${name}`;
 
 function typesIn(places: readonly PlaceSeen[]) {
   const types = new Map<string, Map<number, string[]>>();
@@ -101,28 +112,21 @@ function Rules(props: { seen: PlatformSeen }) {
 
 function Access(props: { seen: PlatformSeen }) {
   return (
-    <Column>
-      <Show when={props.seen.faults.length > 0}>
-        <Section title="Files with a mistake" detail="Correct them in Git.">
-          <Mistakes mistakes={props.seen.faults} />
-        </Section>
-      </Show>
-      <Section title="Who may come in" detail="Each person has a file in people, in Git.">
-        <Rows>
-          <For each={props.seen.people}>
-            {({ name, runsPlatform, limits }) => (
-              <Row
-                title={name}
-                detail={limitsInWords(limits)}
-                icon="user"
-                end={runsPlatform ? "Runs the platform" : undefined}
-                href={hrefs.person(name)}
-              />
-            )}
-          </For>
-        </Rows>
-      </Section>
-    </Column>
+    <Section title="Who may come in" detail="Each person has a file in people, in Git.">
+      <Rows>
+        <For each={props.seen.people}>
+          {({ name, runsPlatform, limits }) => (
+            <Row
+              title={name}
+              detail={limitsInWords(limits)}
+              icon="user"
+              end={runsPlatform ? "Runs the platform" : undefined}
+              href={hrefs.person(name)}
+            />
+          )}
+        </For>
+      </Rows>
+    </Section>
   );
 }
 
@@ -131,18 +135,25 @@ export function Platform(props: PageProps) {
   const chosen = () =>
     Object.keys(tabs).find((name) => tabs[name] === props.tab) ?? "Infrastructure";
   return (
-    <Page title="Platform">
+    <Page title="Platform" tabTitle={tabTitle(chosen(), "Platform", "Infrastructure")}>
       <Tabs
         label="Platform"
         tabs={Object.keys(tabs).map((name) => ({
           name,
-          needsALook: name === "Access" && seen().faults.length > 0,
+          needsALook: name === "Infrastructure" && seen().faults.length > 0,
         }))}
         chosen={chosen()}
         onChoose={(name) => go(hrefs.platform(tabs[name]), { stay: true })}
       >
         <div class="platform">
-          <Switch fallback={<Infrastructure seen={seen()} />}>
+          <Switch
+            fallback={
+              <Column>
+                <Faults faults={seen().faults} />
+                <Places seen={seen()} />
+              </Column>
+            }
+          >
             <Match when={props.tab === "types"}>
               <Types seen={seen()} />
             </Match>

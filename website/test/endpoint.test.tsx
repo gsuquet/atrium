@@ -77,3 +77,12 @@ it("shows the mistake in its file, or that nothing is here", async () => {
   await see(visit(address), "Its file has a mistake", "nowhere");
   await see(atrium({ person: "ana" }).visit(address), "Nothing here");
 });
+
+it("is marked as retired with its component, and comes back with it", async () => {
+  const { visit, walk } = atrium();
+  await walk("retire", { what: "storefront" });
+  const root = visit(address);
+  await see(root, "storefront is retired", "Nothing answers at this address now.");
+  expect(find(root, "header .status-mark").textContent).toBe("Retired");
+  expect(hrefOf(root, "Bring it back")).toBe("/paths/bring?what=storefront");
+});

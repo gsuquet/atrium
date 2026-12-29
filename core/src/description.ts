@@ -93,6 +93,7 @@ export interface Fault {
   path: string;
   project?: string;
   owner?: string;
+  changers?: string[];
   text: string;
 }
 
@@ -216,6 +217,13 @@ function ownerIn(document: Json | undefined): string | undefined {
   return typeof document.owner === "string" ? document.owner : undefined;
 }
 
+function changersIn(document: Json | undefined): string[] {
+  if (typeof document !== "object" || document === null || !("members" in document)) return [];
+  return Object.entries(document.members ?? {}).flatMap(([name, may]) =>
+    may === "change" ? [name] : [],
+  );
+}
+
 function claimsIn(document: Json | undefined) {
   if (typeof document !== "object" || document === null) return [];
   const runs = !("retired" in document) || document.retired === null;
@@ -245,11 +253,14 @@ export function readDocuments(documents: Documents): Description {
       return make(fieldsOf(documents.get(path)));
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
-      const owner = projectFile.test(path) ? ownerIn(documents.get(path)) : undefined;
+      const isProject = projectFile.test(path);
+      const owner = isProject ? ownerIn(documents.get(path)) : undefined;
+      const changers = isProject ? changersIn(documents.get(path)) : [];
       faults.push({
         path,
         ...(project === undefined ? {} : { project }),
         ...(owner === undefined ? {} : { owner }),
+        ...(changers.length > 0 ? { changers } : {}),
         text: error.message,
       });
       return undefined;

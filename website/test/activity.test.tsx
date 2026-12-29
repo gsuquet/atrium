@@ -80,7 +80,7 @@ it("puts each change under its day, and keeps the old ones closed", async () => 
       "Earlier, 2",
     ]);
     expect(rowsOf(root, "Last 7 days")).toEqual(["Change 2", "Change 3"]);
-    expect(find(root, "main").textContent).toContain("By you, 12:00");
+    expect(find(root, "main").textContent).toContain("By you, at 12:00");
     const earlier = find<HTMLDetailsElement>(root, "main details");
     expect(earlier.open).toBe(false);
     find(earlier, "summary").click();

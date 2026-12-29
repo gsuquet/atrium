@@ -39,8 +39,10 @@ function audiencesFor(project: Project): { choices: Choice<Audience>[]; refused:
 export const openWarning = (address: string) =>
   `Anyone in the world will be able to open ${address}, without signing in.`;
 
-const answering = (world: World) =>
-  world.components.filter(({ type }) => type === "web-app" || type === "service");
+export const canHaveEndpoint = ({ type }: Pick<Component, "type">) =>
+  type === "web-app" || type === "service";
+
+const answering = (world: World) => world.components.filter(canHaveEndpoint);
 
 const isAddress = (value: string) =>
   value.length <= 253 &&
@@ -214,7 +216,7 @@ export const reach: Path = {
         ({ value }) => value !== openTo,
       ),
       refused: [
-        { ...today, why: "Choose something else than today." },
+        { ...today, why: "That is how it is today." },
         ...refused.filter(({ value }) => value !== openTo),
       ],
     });

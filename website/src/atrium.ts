@@ -1,4 +1,3 @@
-import type { Run } from "@atrium/core";
 import {
   createContext,
   createEffect,
@@ -8,11 +7,11 @@ import {
   useContext,
 } from "solid-js";
 import { api, Blocked, NotThere } from "./api.ts";
+import { keepFresh } from "./keepFresh.ts";
 import { createKept } from "./kept.ts";
 import { onArrival } from "./router.ts";
+import { createMessages } from "./shell/messages.ts";
 import { isMoving } from "./states.ts";
-
-const followEvery = 1500;
 
 export function createAtrium() {
   const kept = createKept();
@@ -26,7 +25,7 @@ export function createAtrium() {
     const first = createMemo(async () => {
       const found = await ask();
       readAt = new Date().toISOString();
-      last = JSON.stringify(found);
+      if (asked === 0) last = JSON.stringify(found);
       return found;
     });
     const read = createMemo(() => {
@@ -68,41 +67,18 @@ export function createAtrium() {
   const again = () =>
     Promise.all([meAgain(), projectsAgain(), pathsAgain(), changesAgain(), noticesAgain()]);
 
-  createEffect(() => changes().some(isMoving), {
-    effect(moving) {
-      if (!moving) return undefined;
-      let timer: ReturnType<typeof setTimeout>;
-      let isOver = false;
-      const later = () => {
-        timer = setTimeout(async () => {
-          await again();
-          if (!isOver) later();
-        }, followEvery);
-      };
-      later();
-      return () => {
-        isOver = true;
-        clearTimeout(timer);
-      };
-    },
-    error: () => undefined,
-  });
+  keepFresh(again, () => changes().some(isMoving));
 
   onSettled(() => {
-    const comeBack = () => {
-      if (document.visibilityState === "visible") again();
-    };
     const stop = onArrival(again);
-    document.addEventListener("visibilitychange", comeBack);
     addEventListener("online", again);
     return () => {
       stop();
-      document.removeEventListener("visibilitychange", comeBack);
       removeEventListener("online", again);
     };
   });
 
-  return { me, projects, paths, changes, notices, again, lostAt, kept };
+  return { me, projects, paths, changes, notices, again, lostAt, kept, ...createMessages() };
 }
 
 export type Atrium = ReturnType<typeof createAtrium>;
@@ -110,7 +86,3 @@ export type Atrium = ReturnType<typeof createAtrium>;
 export const AtriumContext = createContext<Atrium>();
 
 export const useAtrium = (): Atrium => useContext(AtriumContext);
-
-export const isAbout = (run: Run, project: string, ...things: string[]) =>
-  run.project === project &&
-  (things.length === 0 || things.some((thing) => run.things.includes(thing)));

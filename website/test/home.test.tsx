@@ -34,7 +34,7 @@ it("greets you by the hour", async () => {
 
 it("shows your projects, what they hold and what they cost", async () => {
   const root = atrium().visit("/");
-  await see(root, "Nothing needs you", "3 components and 2 resources, €12 a month");
+  await see(root, "3 components and 2 resources, about €12 a month");
   await see(root, "You use €12 of your €25 a month");
   await see(root, "1 component, €0 a month. You may only look");
   expect(hrefOf(root, "3 components")).toBe("/projects/shop");
@@ -68,7 +68,7 @@ it("puts the first thing that needs you before the others", async () => {
   deliver(live, failed);
   const root = visit("/");
   await see(root, "2 things to look at, this one first", "After that", "It did not start.");
-  expect(pressable(root, "Look at it").getAttribute("href")).toBe(`/changes/${live}`);
+  expect(pressable(root, "Find out why").getAttribute("href")).toBe(`/changes/${live}`);
   expect(hrefOf(root, "garden")).toBe(`/changes/${garden}`);
 });
 
@@ -125,6 +125,25 @@ it("does not say that nothing waits when the versions cannot be read", async () 
     throw new Error("Git is silent");
   };
   const root = visit("/");
-  await see(root, "Atrium cannot read the versions of site, orders and storefront now.");
+  await see(root, "Atrium cannot read every version now. Look again in a moment.");
   expect(root.textContent).not.toContain("Nothing is waiting");
+});
+
+it("does not say that nothing needs you above a change that stopped", async () => {
+  const root = atrium().visit("/");
+  await see(root, "dark-menu");
+  expect(root.textContent).not.toContain("Nothing needs you");
+  await see(root, "1 waiting change is stopped");
+});
+
+it("says that nothing needs you when nothing waits stopped", async () => {
+  await see(atrium({ person: "sam", versions: {} }).visit("/"), "Nothing needs you");
+});
+
+it("leaves what waits in a retired project out", async () => {
+  const { walk, visit } = atrium();
+  await walk("retire", { what: "project:shop" });
+  const root = visit("/");
+  await see(root, "Retired", "Nothing is waiting");
+  expect(root.textContent).not.toContain("dark-menu");
 });

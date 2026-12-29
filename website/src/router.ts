@@ -21,24 +21,31 @@ function arrive(stay = false) {
   for (const listener of listeners) listener();
 }
 
-let visits = 0;
+let pressed: Element | null | undefined;
 
-export const isFirstPage = () => visits === 0;
+export function leave() {
+  pressed = document.activeElement;
+}
+
+export function mayTakeTheFocus() {
+  const now = document.activeElement;
+  return pressed !== undefined && (now === document.body || now === pressed);
+}
 
 export function go(href: string, { replace = false, stay = false } = {}) {
   if (replace) history.replaceState(null, "", href);
   else history.pushState(null, "", href);
-  visits += 1;
+  leave();
   arrive(stay);
   if (!stay) scrollTo(0, 0);
 }
 
 function comeBack() {
-  visits += 1;
+  leave();
   arrive();
 }
 
-function pressed(event: MouseEvent) {
+function follow(event: MouseEvent) {
   const { target, button, ctrlKey, metaKey, shiftKey, altKey, defaultPrevented } = event;
   if (defaultPrevented || button !== 0 || ctrlKey || metaKey || shiftKey || altKey) return;
   const link = target instanceof Element ? target.closest("a") : null;
@@ -54,10 +61,10 @@ export function listenToLinks() {
   createEffect(
     () => undefined,
     () => {
-      document.addEventListener("click", pressed);
+      document.addEventListener("click", follow);
       addEventListener("popstate", comeBack);
       return () => {
-        document.removeEventListener("click", pressed);
+        document.removeEventListener("click", follow);
         removeEventListener("popstate", comeBack);
       };
     },
@@ -119,7 +126,9 @@ const at = (...parts: string[]) => `/${parts.map(encodeURIComponent).join("/")}`
 export const hrefs = {
   path: ({ path, answers }: Pick<Way, "path"> & Partial<Way>) =>
     `${at("paths", path)}${searchFor(answers ?? {})}`,
+  paths: () => at("paths"),
   change: (id: string) => at("changes", id),
+  projects: () => at("projects"),
   project: (project: string, tab?: ProjectTab) => at("projects", project, ...(tab ? [tab] : [])),
   component: (project: string, name: string, tab?: ComponentTab) =>
     at("projects", project, "components", name, ...(tab ? [tab] : [])),
@@ -134,4 +143,4 @@ export const hrefs = {
 
 export type ProjectTab = "components" | "cost" | "changes";
 export type PlatformTab = "types" | "rules" | "access";
-export type ComponentTab = "versions" | "connections" | "changes";
+type ComponentTab = "versions" | "connections" | "changes";

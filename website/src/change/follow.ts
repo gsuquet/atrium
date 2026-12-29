@@ -2,16 +2,16 @@ import type { Run } from "@atrium/core";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { api, NotThere } from "../api.ts";
 import { useAtrium } from "../atrium.ts";
+import { keepFresh } from "../keepFresh.ts";
 import { isMoving } from "../states.ts";
-
-const every = 1500;
-
-export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+import { sentence } from "../words.ts";
 
 const endOf = (run: Run) => {
   if (run.state === "done") return `Done. ${sentence(run.done.title)}`;
   return run.state === "stopped" ? `Stopped. ${sentence(run.stopped.why)}` : "";
 };
+
+const isSame = (one?: Run, other?: Run) => JSON.stringify(one) === JSON.stringify(other);
 
 export function createFollowed(id: () => string) {
   const { again } = useAtrium();
@@ -27,7 +27,7 @@ export function createFollowed(id: () => string) {
       throw error;
     }
   });
-  const run = createMemo(() => newer() ?? first());
+  const run = createMemo(() => newer() ?? first(), { equals: isSame });
 
   createEffect(run, {
     effect(now, before) {
@@ -35,25 +35,20 @@ export function createFollowed(id: () => string) {
         setEnd(endOf(now));
         again();
       }
-      if (!now || !isMoving(now)) return undefined;
-      let isOver = false;
-      let isAsking = false;
-      const look = async () => {
-        if (document.visibilityState !== "visible" || isAsking) return;
-        isAsking = true;
-        const found = await api.change(now.id).catch(() => ({ ...now }));
-        if (!isOver) setNewer(found);
-      };
-      const timer = setTimeout(look, every);
-      document.addEventListener("visibilitychange", look);
-      return () => {
-        isOver = true;
-        clearTimeout(timer);
-        document.removeEventListener("visibilitychange", look);
-      };
     },
     error: () => undefined,
   });
+
+  keepFresh(
+    async () => {
+      const found = await api.change(id()).catch(() => undefined);
+      if (found) setNewer(found);
+    },
+    () => {
+      const now = run();
+      return now !== undefined && isMoving(now);
+    },
+  );
 
   return { run, end };
 }

@@ -3,9 +3,9 @@ import type { MapBox, MapContent } from "../components/layOut.ts";
 import type { Status } from "../components/StatusMark.tsx";
 import { hrefs } from "../router.ts";
 import { iconOfType } from "../states.ts";
-import { audienceWords } from "../words.ts";
+import { isKept } from "../things.ts";
+import { audienceWords, onPlace } from "../words.ts";
 import { openAddresses } from "./addresses.ts";
-import { isKept, runsAt } from "./words.ts";
 
 export function mapOf(
   project: ProjectSeen,
@@ -18,7 +18,7 @@ export function mapOf(
     return {
       id: part.name,
       name: part.name,
-      detail: `${part.typeName}, ${runsAt(part.runs)}`,
+      detail: `${part.typeName}, ${onPlace(part.runs)}`,
       icon: iconOfType(part.type),
       href,
       ...(status ? { status } : {}),

@@ -162,3 +162,54 @@ it("takes the message away after 10 seconds, but not while you are on it", async
   await vi.advanceTimersByTimeAsync(11_000);
   expect(texts(root, ".result-message > div")).toEqual([]);
 });
+
+it("keeps the message while the mouse is on it", async () => {
+  const { walk, finishChecks, visit } = atrium({ checks: "wait" });
+  const run = await walk("project", { name: "garden" });
+  const root = visit("/projects");
+  await vi.waitFor(() => find(root, ".bell"));
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"], shouldAdvanceTime: true });
+  finishChecks(run);
+  refresh();
+  await vi.waitFor(() => find(root, ".result-message > div"));
+  const matches = Element.prototype.matches;
+  const mouse = vi.spyOn(Element.prototype, "matches").mockImplementation(function (
+    this: Element,
+    selector,
+  ) {
+    return selector.includes(":hover") || matches.call(this, selector);
+  });
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(texts(root, ".result-message > div")).toHaveLength(1);
+  mouse.mockRestore();
+  await vi.advanceTimersByTimeAsync(11_000);
+  expect(texts(root, ".result-message > div")).toEqual([]);
+});
+
+it("does not tell the end of a change of a muted project", async () => {
+  const { walk, finishChecks, visit } = atrium({ checks: "wait" });
+  localStorage.setItem("atrium-muted", JSON.stringify(["garden"]));
+  const muted = await walk("project", { name: "garden" });
+  const root = visit("/projects");
+  await vi.waitFor(() => find(root, ".bell"));
+  finishChecks(muted);
+  refresh();
+  await see(find(root, "main"), "garden");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(texts(root, ".result-message > div")).toEqual([]);
+});
+
+it("remembers which notices you saw", async () => {
+  const { walk, visit } = atrium();
+  await walk("project", { name: "garden" });
+  const label = (root: HTMLElement) => find(root, ".bell").getAttribute("aria-label");
+  const root = visit("/projects");
+  const panel = await openPanel(root);
+  expect(label(root)).toContain("something new");
+  await see(panel, "garden");
+  press(panel, "Close");
+  expect(label(root)).not.toContain("something new");
+  const later = visit("/projects");
+  await vi.waitFor(() => find(later, ".bell"));
+  expect(label(later)).not.toContain("something new");
+});

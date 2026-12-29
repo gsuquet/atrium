@@ -115,7 +115,10 @@ export function worldOf({
       (one) => one.openTo !== "nobody" && myComponents.some(({ name }) => name === one.to),
     ),
     faults: faults.filter(
-      (fault) => fault.owner === who || (fault.project !== undefined && mayChange(fault.project)),
+      (fault) =>
+        fault.owner === who ||
+        fault.changers?.includes(who) ||
+        (fault.project !== undefined && mayChange(fault.project)),
     ),
     mayLook: (name) => right(name) !== undefined,
     mayChange,

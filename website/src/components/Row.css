@@ -21,7 +21,7 @@
   text-align: left;
   text-decoration: none;
 
-  &:hover strong {
+  &:is(a, button):hover strong {
     text-decoration: underline;
   }
 

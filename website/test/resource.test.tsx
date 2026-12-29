@@ -52,7 +52,7 @@ it("says until when it is kept once it is retired, and brings it back", async ()
   const { visit, walk } = atrium();
   await walk("retire", { what: "shop-db" });
   const root = visit(database);
-  await see(root, "shop-db is retired", "It can come back until");
+  await see(root, "shop-db is retired", "You can bring it back until");
   expect(hrefOf(root, "Bring it back")).toBe("/paths/bring?what=shop-db");
   noPress(root, "Connect a component");
   expect(texts(root, "a")).not.toContain("Retire shop-db");
@@ -91,4 +91,10 @@ it("shows the mistake in its file, or that nothing is here", async () => {
   const { visit } = atrium({ documents: { ...documents, [path]: { type: "base" } } });
   await see(visit(database), "Its file has a mistake", path);
   await see(atrium({ person: "ana" }).visit(database), "Nothing here");
+});
+
+it("lets a member who may change the project retire it", async () => {
+  const root = atrium({ person: "sam" }).visit(database);
+  await see(root, "€0 a month");
+  expect(hrefOf(root, "Retire shop-db")).toBe("/paths/retire?what=shop-db");
 });

@@ -47,7 +47,7 @@ export function ProjectMap(props: MapContent & { title: string; moreHref: string
           </div>
           <Show when={props.addresses.length > 0}>
             <span class="wall-outside" aria-hidden="true">
-              Addresses
+              Endpoints
             </span>
           </Show>
           <Lines class="wide" height={layout().wide.height} lines={layout().wide.lines} />

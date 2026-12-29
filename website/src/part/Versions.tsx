@@ -15,7 +15,8 @@ import type { Status } from "../components/StatusMark.tsx";
 import { hrefs } from "../router.ts";
 import { Column, Columns, Section } from "../shell/Page.tsx";
 import { statusOfPreview } from "../states.ts";
-import { liveStatus, mayChange, sentence } from "./things.ts";
+import { sentence } from "../words.ts";
+import { live, liveNow } from "./live.ts";
 
 const earlier: Status = { state: "not-yet", word: "Earlier" };
 
@@ -50,28 +51,50 @@ function Previews(props: { name: string; previews: readonly PreviewSeen[]; may: 
   );
 }
 
-function OnLive(props: { name: string; versions: VersionsSeen; status: Status; may: boolean }) {
-  const layers = () => [
-    ...(props.versions.live ? [{ ...layerOf(props.versions.live), status: props.status }] : []),
-    ...props.versions.older.map((version) => ({
-      ...layerOf(version),
-      status: earlier,
-      actions:
-        props.may && props.versions.live
-          ? [{ label: `Go back to ${version.name}`, href: to("back", props.name, version) }]
-          : [],
-    })),
-  ];
+const layerOf = ({ name, note }: Version) => ({ title: name, detail: note });
+
+function OnLive(props: {
+  name: string;
+  versions: VersionsSeen;
+  changes: readonly Run[];
+  may: boolean;
+}) {
+  const now = () => liveNow(props.changes, props.name, props.versions);
+  const goBack = (version: Version) =>
+    props.may
+      ? [{ label: `Go back to ${version.name}`, href: to("back", props.name, version) }]
+      : [];
+  const layers = () => {
+    const { runs, next, earlier: older } = now();
+    return [
+      ...(runs ? [{ ...layerOf(runs), status: live, actions: next ? goBack(runs) : [] }] : []),
+      ...older.map((version) => ({
+        ...layerOf(version),
+        status: earlier,
+        actions: goBack(version),
+      })),
+    ];
+  };
   return (
-    <Section title="On Live">
-      <Show when={props.versions.live} fallback={<p>Nothing is live yet.</p>}>
-        <VersionStack layers={layers()} />
+    <>
+      <Show when={now().next}>
+        {(next) => (
+          <Section title="Next version">
+            <VersionStack layers={[{ ...layerOf(next()), status: now().status }]} />
+          </Section>
+        )}
       </Show>
-    </Section>
+      <Section title="On Live">
+        <Show when={!now().runs}>
+          <p>{now().next ? "Nothing runs on Live now." : "Nothing is live yet."}</p>
+        </Show>
+        <Show when={layers().length > 0}>
+          <VersionStack layers={layers()} />
+        </Show>
+      </Section>
+    </>
   );
 }
-
-const layerOf = ({ name, note }: Version) => ({ title: name, detail: note });
 
 export function Versions(props: {
   project: ProjectSeen;
@@ -122,15 +145,15 @@ export function Versions(props: {
                 <Previews
                   name={props.thing.name}
                   previews={found().previews}
-                  may={mayChange(props)}
+                  may={found().mayMove}
                 />
               </Column>
               <Column>
                 <OnLive
-                  status={liveStatus(props.changes, props.thing.name)}
+                  changes={props.changes}
                   name={props.thing.name}
                   versions={found()}
-                  may={mayChange(props)}
+                  may={found().mayMove}
                 />
               </Column>
             </Columns>

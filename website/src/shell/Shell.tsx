@@ -1,10 +1,12 @@
-import { createSignal, type Element, Errored, Loading, Show } from "solid-js";
+import { createSignal, type Element, Errored, Loading, onSettled, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Bell } from "../components/Bell.tsx";
 import { Offline } from "../components/Message.tsx";
 import { Navigation, type Section } from "../components/Navigation.tsx";
 import { Sheet } from "../components/Sheet.tsx";
+import type { Look } from "../kept.ts";
 import { hour } from "../words.ts";
+import { keepFocus } from "./keepFocus.ts";
 import { idOf, Notifications } from "./Notifications.tsx";
 import { Results } from "./Results.tsx";
 import "./Shell.css";
@@ -41,19 +43,41 @@ function Account() {
   );
 }
 
+const darkWhen: Record<Look, string> = {
+  "As the device": "(prefers-color-scheme: dark)",
+  Light: "not all",
+  Dark: "all",
+};
+
+function Logo() {
+  const { kept } = useAtrium();
+  return (
+    <picture>
+      <source srcset="/logo/atrium-24-dark.svg" media={darkWhen[kept.look()]} />
+      <img src="/logo/atrium-24.svg" alt="" width="32" height="32" />
+    </picture>
+  );
+}
+
 export function Shell(props: { section?: Section; onAPath?: boolean; children: Element }) {
   const { me, lostAt } = useAtrium();
+  let content!: HTMLElement;
+  onSettled(() => keepFocus(content));
   return (
     <>
-      <a class="skip" href="#content">
+      <button
+        type="button"
+        class="skip"
+        onClick={() => {
+          content.focus();
+          content.scrollIntoView?.();
+        }}
+      >
         Go to the content
-      </a>
+      </button>
       <header class="shell">
         <a class="brand" href="/">
-          <picture>
-            <source srcset="/logo/atrium-24-dark.svg" media="(prefers-color-scheme: dark)" />
-            <img src="/logo/atrium-24.svg" alt="" width="32" height="32" />
-          </picture>
+          <Logo />
           Atrium
         </a>
         <Quietly fallback={<Navigation current={props.section} onAPath={props.onAPath} />}>
@@ -70,7 +94,7 @@ export function Shell(props: { section?: Section; onAPath?: boolean; children: E
         </div>
       </header>
       <Show when={lostAt()}>{(at) => <Offline since={hour(at())} />}</Show>
-      <main id="content" tabindex="-1">
+      <main id="content" tabindex="-1" ref={content}>
         {props.children}
       </main>
       <Quietly>

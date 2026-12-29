@@ -10,7 +10,7 @@ import type {
   Undo,
   Way,
 } from "./ports.ts";
-import { isPath, paths, prepareIn } from "./prepare.ts";
+import { isPath, type Preparation, paths, prepareIn } from "./prepare.ts";
 import type { World } from "./world.ts";
 
 export interface Step {
@@ -66,18 +66,36 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
   });
 }
 
+export const lastChanges = 100;
+
+export const concerns = ({ things }: Run, name: string) =>
+  things.some((thing) =>
+    thing
+      .replace(/^live:/, "")
+      .split(">")
+      .includes(name),
+  );
+
 const readsVersions = (undo: Undo) =>
   !("never" in undo) && isPath(undo.path) && "readsVersions" in paths[undo.path];
 
-function undoNow(world: World | undefined, undo: Undo): Undo {
+function whyNotReady({ questions }: Preparation): string {
+  const wrong = questions.find(({ fault }) => fault !== undefined);
+  const isGone = wrong?.choices && !wrong.refused?.some((refused) => refused.value === wrong.value);
+  return !wrong?.fault || isGone ? "Something else changed since." : wrong.fault;
+}
+
+function undoNow(world: World, held: World | undefined, { undo, project }: Pressed): Undo {
   if ("never" in undo || !isPath(undo.path)) return undo;
-  if (!world) return { never: "Atrium cannot read the versions now. Look again in a moment." };
-  const { preparation } = prepareIn(world, undo.path, undo.answers);
+  if (world.description.projects.has(project) && !world.mayChange(project)) {
+    return { never: `Only people who may change ${project} can undo it.` };
+  }
+  const now = readsVersions(undo) ? held : world;
+  if (!now) return { never: "Atrium cannot read the versions now. Look again in a moment." };
+  const { preparation } = prepareIn(now, undo.path, undo.answers);
   if (preparation.state === "ready") return undo;
   const why =
-    preparation.state === "blocked"
-      ? `${preparation.obstacle.title}.`
-      : preparation.questions.find(({ fault }) => fault !== undefined)?.fault;
+    preparation.state === "blocked" ? `${preparation.obstacle.title}.` : whyNotReady(preparation);
   return { never: `You cannot undo this now. ${why}` };
 }
 
@@ -108,7 +126,7 @@ function runOf(
         finishedAt: progress.at,
         steps: stepsOf(pressed, finished),
         done,
-        undo: undoNow(readsVersions(pressed.undo) ? held : world, pressed.undo),
+        undo: undoNow(world, held, pressed),
       };
     case "failed":
       return {
@@ -123,7 +141,7 @@ function runOf(
             ? `It is saved in Git, but it did not happen. ${stays}`
             : "It is saved in Git, but it is not finished. Look at what runs now",
         },
-        undo: undoNow(readsVersions(pressed.undo) ? held : world, pressed.undo),
+        undo: undoNow(world, held, pressed),
       };
     case "starting":
       return { ...run, state: "running", steps: stepsOf(pressed, 2) };

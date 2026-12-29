@@ -1,5 +1,6 @@
 import { createPretend } from "@atrium/adapters/pretend";
 import { ports } from "@atrium/core";
+import { Hono } from "hono";
 import { expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 
@@ -24,6 +25,22 @@ it("tells the status of every port", async () => {
 
 it("does not know an address outside its version", async () => {
   expect((await atrium().request("/api/status")).status).toBe(404);
+});
+
+it("tells the tools to nobody without access", async () => {
+  const answer = await atrium("noa").request("/api/v1/status");
+  expect(answer.status).toBe(409);
+  expect(await answer.text()).not.toContain("pretend");
+});
+
+it("answers an unknown address of the API itself, not with a page", async () => {
+  const app = new Hono().route("/", atrium()).get("*", (c) => c.html("<p>A page</p>"));
+  for (const address of ["/api/v1/nothing", "/api/v1/paths/project/press", "/api"]) {
+    const answer = await app.request(address);
+    expect([address, answer.status]).toEqual([address, 404]);
+    expect(await answer.json()).toEqual({ error: "No such address" });
+  }
+  expect((await app.request("/projects")).status).toBe(200);
 });
 
 it("answers nobody who is not signed in", async () => {

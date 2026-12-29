@@ -36,17 +36,39 @@ function moveLive(versions: Versions | undefined, edit: VersionEdit): Versions |
   };
 }
 
+const repositoryIn = (document: Json) =>
+  typeof document === "object" &&
+  document !== null &&
+  "repository" in document &&
+  typeof document.repository === "string"
+    ? document.repository
+    : undefined;
+
 export function pretendCode({ documents, versions, checks }: PretendStart) {
   let revision = 1;
   const files = new Map<string, Json>(Object.entries(documents));
   const repositories = new Map(Object.entries(versions));
   const changes: { change: Change; proposal: Proposal }[] = [];
 
+  function buildFirst(document: Json) {
+    const repository = repositoryIn(document);
+    if (!repository || repositories.has(repository)) return;
+    const live = {
+      id: `first-${revision}`,
+      name: "first-version",
+      note: "What the main branch holds",
+    };
+    repositories.set(repository, { live, previews: [], older: [] });
+  }
+
   function merge({ edit, base, pressed: { at } }: Proposal): Merged | undefined {
     if (edit.kind === "write") {
       if (base !== String(revision)) return undefined;
       revision += 1;
-      for (const [path, document] of Object.entries(edit.documents)) files.set(path, document);
+      for (const [path, document] of Object.entries(edit.documents)) {
+        files.set(path, document);
+        buildFirst(document);
+      }
       return { state: "merged", at, revision: String(revision) };
     }
     const { repository, version } = edit;

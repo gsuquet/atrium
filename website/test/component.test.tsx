@@ -119,7 +119,7 @@ it("says that an address is closed", async () => {
 
 it("offers no endpoint for what nobody calls", async () => {
   const root = atrium().visit("/projects/shop/components/mailer/connections");
-  await see(root, "shop-queue", "No address leads to it");
+  await see(root, "shop-queue", "No endpoint leads to it");
   noPress(root, "Open an endpoint");
   expect(root.textContent).not.toContain("can reach it");
 });
@@ -137,13 +137,13 @@ it("offers nothing to who may only look", async () => {
   noPress(root, "Open an endpoint");
 });
 
-it("retires it only for its owner", async () => {
+it("lets everybody who may change it retire it", async () => {
   const lea = atrium().visit(storefront);
   await see(lea, "€0 a month");
   expect(hrefOf(lea, "Retire storefront")).toBe("/paths/retire?what=storefront");
   const sam = atrium({ person: "sam" }).visit(storefront);
   await see(sam, "€0 a month");
-  noPress(sam, "Retire");
+  expect(hrefOf(sam, "Retire storefront")).toBe("/paths/retire?what=storefront");
 });
 
 it("shows every change of it, and of what it is connected to, by day", async () => {
@@ -185,20 +185,15 @@ it("says why the last change stopped, and what still runs", async () => {
   const id = await walk("live", { what: "storefront", version: "c4" });
   finishChecks(id, "Tests");
   const root = visit(storefront);
-  await see(
-    root,
-    "A change stopped",
-    "The check “Tests” failed.",
-    "Live still runs delivery-dates",
-  );
-  expect(hrefOf(root, "See this change")).toBe(`/changes/${id}`);
+  await see(root, "Change stopped", "The check “Tests” failed.", "Live still runs delivery-dates");
+  expect(hrefOf(root, "Find out why")).toBe(`/changes/${id}`);
 });
 
 it("says until when a retired component is kept, and brings it back", async () => {
   const { visit, walk } = atrium();
   await walk("retire", { what: "storefront" });
   const root = visit(storefront);
-  await see(root, "storefront is retired", "It can come back until");
+  await see(root, "storefront is retired", "You can bring it back until");
   expect(hrefOf(root, "Bring it back")).toBe("/paths/bring?what=storefront");
   noPress(root, "Retire storefront");
   expect(root.textContent).not.toContain("a month");
@@ -245,4 +240,87 @@ it("does not call a version live before it is, nor when it did not start", async
   await vi.waitFor(() => expect(root.textContent).toContain("Did not go live"), 4000);
   press(root, "Overview");
   await see(root, "gift-cards did not go live", "No answer.", "Live still runs delivery-dates");
+});
+
+it("puts what still runs on Live, and apart what did not start", async () => {
+  const { visit, walk, deliver } = atrium();
+  deliver(await walk("live", { what: "storefront", version: "c4" }), {
+    state: "failed",
+    while: "starting",
+    error: "No answer",
+    stillRuns: true,
+  });
+  const root = visit(`${storefront}/versions`);
+  await see(root, "Did not go live");
+  const layers = texts(root, ".version-stack li");
+  expect(layers[0]).toContain("gift-cards");
+  expect(layers[0]).toContain("Did not go live");
+  expect(layers[1]).toContain("delivery-dates");
+  expect(layers[1]).toContain("Live");
+  expect(layers[1]).toContain("Go back to delivery-dates");
+  expect(layers[2]).toContain("new-footer");
+  press(root, "Overview");
+  await see(root, "delivery-dates still runs");
+});
+
+it("calls nothing live when what ran before does not run any more", async () => {
+  const { visit, walk, deliver } = atrium();
+  deliver(await walk("live", { what: "storefront", version: "c4" }), {
+    state: "failed",
+    while: "starting",
+    error: "No answer",
+    stillRuns: false,
+  });
+  const root = visit(`${storefront}/versions`);
+  await see(root, "Did not go live", "Nothing runs on Live now.");
+  expect(texts(root, ".version-stack li")[1]).toContain("Earlier");
+});
+
+it("still knows that a version did not start after a check stopped the next one", async () => {
+  const { visit, walk, deliver, finishChecks } = atrium({ checks: "wait" });
+  const first = await walk("live", { what: "storefront", version: "c4" });
+  finishChecks(first);
+  deliver(first, { state: "failed", while: "starting", error: "No answer", stillRuns: true });
+  finishChecks(await walk("back", { what: "storefront", version: "c2" }), "test");
+  const root = visit(`${storefront}/versions`);
+  await see(root, "Did not go live");
+});
+
+it("offers the way back first, as every other page does", async () => {
+  const { visit, walk, deliver } = atrium();
+  const id = await walk("live", { what: "storefront", version: "c4" });
+  deliver(id, { state: "failed", while: "starting", error: "No answer", stillRuns: true });
+  const helps = async (address: string) => {
+    const root = visit(address);
+    await see(root, "Not done: Put gift-cards live on storefront");
+    return texts(root, ".card .actions a, .card .actions button");
+  };
+  const wanted = ["Go back to delivery-dates", "Find out why"];
+  for (const address of ["/", "/projects/shop", storefront]) {
+    expect([address, await helps(address)]).toEqual([address, wanted]);
+  }
+});
+
+it("moves no version of a repository that somebody else uses too", async () => {
+  const root = atrium({
+    documents: {
+      ...documents,
+      "projects/blog/components/window.yaml": {
+        type: "web-app",
+        repository: "code.example.com/lea/storefront",
+        runs: "cloudflare",
+        uses: [],
+      },
+    },
+  }).visit(`${storefront}/versions`);
+  await see(root, "gift-cards", "new-footer");
+  noPress(root, "Put it live");
+  noPress(root, "Go back to new-footer");
+});
+
+it("says that something it uses is retired", async () => {
+  const { visit, walk } = atrium();
+  await walk("retire", { what: "shop-db" });
+  const root = visit(storefront);
+  await see(root, "shop-db is retired, so storefront cannot reach it");
 });

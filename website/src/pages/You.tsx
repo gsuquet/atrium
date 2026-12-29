@@ -1,4 +1,4 @@
-import { createMemo, Errored, For, Loading, Show } from "solid-js";
+import { createMemo, Errored, Loading, Show } from "solid-js";
 import { api } from "../api.ts";
 import { useAtrium } from "../atrium.ts";
 import { Command } from "../components/Command.tsx";
@@ -6,10 +6,10 @@ import { Facts } from "../components/Facts.tsx";
 import { Fold } from "../components/Fold.tsx";
 import { Mistakes } from "../components/Mistakes.tsx";
 import { SeveralAnswers } from "../components/Question.tsx";
-import { StatusMark } from "../components/StatusMark.tsx";
+import { RowList } from "../components/Row.tsx";
 import { Switch } from "../components/Switch.tsx";
 import { looks } from "../kept.ts";
-import { hrefs } from "../router.ts";
+import { mistakesOf } from "../project/mistakes.ts";
 import { Page } from "../shell/Page.tsx";
 import { count, euros, list } from "../words.ts";
 import "./You.css";
@@ -61,16 +61,6 @@ function Use() {
     if (spent === undefined) return "It cannot be counted";
     return `${euros(spent)}${limits ? ` of ${euros(limits.cost)}` : ""} a month`;
   };
-  const mistakes = () => {
-    const shown = new Set(projects().projects.map(({ name }) => name));
-    return projects().faults.map(({ path, text, project }) => ({
-      path,
-      text,
-      ...(project !== undefined && shown.has(project)
-        ? { action: { label: `Open ${project}`, href: hrefs.project(project) } }
-        : {}),
-    }));
-  };
   const detail = () => {
     if (!me().limits) return "No limit";
     return me().cost === undefined ? ofProjects() : `${ofProjects()}, ${cost()}`;
@@ -85,7 +75,7 @@ function Use() {
       />
       <Show when={me().cost === undefined}>
         <p>Your cost cannot be counted until each file is correct in Git.</p>
-        <Mistakes mistakes={mistakes()} />
+        <Mistakes mistakes={mistakesOf(projects().faults, projects().projects)} />
       </Show>
       <Show when={me().limits} fallback={<p>You have no limit.</p>}>
         <p>The people who run the platform decide your limits.</p>
@@ -113,21 +103,14 @@ function OtherWays() {
 function Tools() {
   const status = createMemo(() => api.status());
   return (
-    <ul class="rows">
-      <For each={status().ports}>
-        {({ port, tool, works }) => (
-          <li class="row">
-            <span class="what">
-              <span>
-                <strong>{tool}</strong>
-                <small>For {port}</small>
-              </span>
-            </span>
-            <StatusMark state={works ? "works" : "failed"} word={works ? "Works" : "Failed"} />
-          </li>
-        )}
-      </For>
-    </ul>
+    <RowList
+      rows={status().ports.map(({ port, tool, works }) => ({
+        icon: "plug",
+        title: tool,
+        detail: `For ${port}`,
+        status: works ? { state: "works", word: "Works" } : { state: "failed", word: "Failed" },
+      }))}
+    />
   );
 }
 

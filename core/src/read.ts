@@ -13,7 +13,8 @@ import type {
 import { answered, type Following, look } from "./look.ts";
 import type { Obstacle } from "./path.ts";
 import { canComeBack } from "./path-common.ts";
-import { notReady } from "./path-versions.ts";
+import { canHaveEndpoint } from "./path-endpoint.ts";
+import { notReady, previewed } from "./path-versions.ts";
 import { costAt } from "./places.ts";
 import type { Adapters, Preview, Version } from "./ports.ts";
 import { cents, typeNames } from "./words.ts";
@@ -34,6 +35,7 @@ export interface PreviewSeen extends Version {
 }
 
 export interface VersionsSeen {
+  mayMove: boolean;
   live?: Version;
   previews: PreviewSeen[];
   older: Version[];
@@ -52,6 +54,7 @@ export interface ComponentSeen extends PartSeen {
   type: Component["type"];
   source: Component["source"];
   uses: string[];
+  canHaveEndpoint: boolean;
   versions?: VersionsSeen | "unknown";
 }
 
@@ -78,6 +81,7 @@ export interface ProjectSeen {
   privacy: Privacy;
   runs: Runs;
   cost: number;
+  partlyRead: boolean;
   components: ComponentSeen[];
   resources: ResourceSeen[];
   endpoints: EndpointSeen[];
@@ -177,6 +181,7 @@ async function versionsSeen(adapters: Adapters, world: World, components: readon
   const repositories = [...new Set(shown.flatMap((one) => repositoryOf(one) ?? []))];
   const found =
     repositories.length > 0 ? await answered(adapters.code.versions(repositories)) : undefined;
+  const movable = previewed(world);
   return new Map(
     shown.map((component): [string, VersionsSeen | "unknown"] => {
       if (!found) return [component.name, "unknown"];
@@ -184,7 +189,12 @@ async function versionsSeen(adapters: Adapters, world: World, components: readon
       const { live, previews = [], older = [] } = versions ?? {};
       return [
         component.name,
-        { ...(live ? { live } : {}), previews: previews.map(previewSeen), older },
+        {
+          mayMove: movable.includes(component),
+          ...(live ? { live } : {}),
+          previews: previews.map(previewSeen),
+          older,
+        },
       ];
     }),
   );
@@ -223,6 +233,7 @@ function projectSeen(
     privacy,
     runs: runsOf(world.place(runs)),
     cost: cents(running.reduce((sum, part) => sum + costOf(world, part), 0)),
+    partlyRead: world.description.faults.some((fault) => fault.project === name),
     components: components.map((component) => {
       const found = versions.get(component.name);
       return {
@@ -230,6 +241,7 @@ function projectSeen(
         type: component.type,
         source: component.source,
         uses: component.uses,
+        canHaveEndpoint: canHaveEndpoint(component),
         ...(found ? { versions: found } : {}),
       };
     }),
@@ -332,6 +344,6 @@ export async function platform(
     first,
     limits,
     retiredDays,
-    faults: faults.filter(({ project }) => project === undefined).map(faultSeen),
+    faults: faults.map(faultSeen),
   };
 }

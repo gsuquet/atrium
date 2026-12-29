@@ -43,6 +43,16 @@
   .unanswered:empty {
     display: none;
   }
+
+  .unanswered:focus {
+    border-radius: 8px;
+    outline: 3px solid var(--link);
+    outline-offset: 4px;
+  }
+
+  input {
+    scroll-margin: 6rem 0 7rem;
+  }
 }
 
 .refused {
@@ -103,6 +113,14 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+
+  > [role="status"] {
+    color: var(--soft);
+
+    &:empty {
+      position: absolute;
+    }
+  }
 }
 
 @media (max-width: 767px) and (min-height: 480px) {

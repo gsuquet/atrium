@@ -116,7 +116,12 @@ it("shows a change of somebody else to who may only look, and offers nothing", a
   if (preparation.state !== "ready") throw new Error("It is not ready");
   await pressAs(adapters, { ...sam, seen: preparation.seen });
   const root = visit("/changes/1");
-  await see(root, "notes.example.com is open", "By sam, 1 Dec", "You cannot undo this now.");
+  await see(
+    root,
+    "notes.example.com is open",
+    "By sam, 1 Dec",
+    "Only people who may change blog can undo it.",
+  );
   expect(() => pressable(root, "Close it again")).toThrow();
 });
 
@@ -131,4 +136,36 @@ it("leads to the first component of a new project", async () => {
 
 it("says so when there is no such change", async () => {
   await see(atrium().visit("/changes/99"), "Nothing here", "This change does not exist");
+});
+
+it("leads from a new component to its page and to an endpoint for it", async () => {
+  const { visit, walk } = atrium();
+  const source = "code.example.com/lea/window";
+  await walk("component", { project: "shop", what: "web-app", name: "window", source });
+  const root = visit("/changes/1");
+  await see(root, "Where next", "Look at window");
+  const links = [...root.querySelectorAll("a.row")].map((link) => link.getAttribute("href"));
+  expect(links).toEqual(["/projects/shop/components/window", "/paths/endpoint?what=window"]);
+});
+
+it("offers no endpoint for a new component that nobody can call", async () => {
+  const { visit, walk } = atrium();
+  const source = "code.example.com/lea/cleaner";
+  await walk("component", { project: "shop", what: "background-job", name: "cleaner", source });
+  const root = visit("/changes/1");
+  await see(root, "Look at cleaner");
+  expect(root.querySelector('a[href^="/paths/endpoint"]')).toBeNull();
+});
+
+it("does not say that something new still runs", async () => {
+  const { visit, walk, deliver } = atrium();
+  deliver(await walk("project", { name: "garden" }), {
+    state: "failed",
+    while: "starting",
+    error: "No answer",
+    stillRuns: true,
+  });
+  const root = visit("/changes/1");
+  await see(root, "It did not work", "“No answer”");
+  expect(root.textContent).not.toContain("What ran before");
 });

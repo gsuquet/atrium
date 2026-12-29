@@ -3,8 +3,8 @@ import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Facts } from "../components/Facts.tsx";
 import { Column, Columns, Section } from "../shell/Page.tsx";
-import { euros } from "../words.ts";
-import { aMonth, isKept, partsOf } from "./words.ts";
+import { costs, isKept, partsOf } from "../things.ts";
+import { aMonth, euros } from "../words.ts";
 import "./Cost.css";
 
 const covers = "The limit covers all your projects.";
@@ -62,8 +62,11 @@ export function Cost(props: { project: ProjectSeen }) {
         <Section title="This project, each month">
           <div class="spent">
             <div>
-              <strong>{aMonth(props.project.cost)}</strong>
+              <strong>{costs(props.project)}</strong>
             </div>
+            <Show when={props.project.partlyRead}>
+              <small>Not everything of this project could be read, so it can cost more.</small>
+            </Show>
             <small>
               Counted from the prices of the places where it runs, without the size of what it
               keeps.
@@ -81,7 +84,13 @@ export function Cost(props: { project: ProjectSeen }) {
         <Section title="What it goes to">
           <Show
             when={goesTo(props.project).length > 0}
-            fallback={<p>Nothing runs in it, so it costs nothing.</p>}
+            fallback={
+              <p>
+                {props.project.partlyRead
+                  ? "Nothing that could be read runs in it."
+                  : "Nothing runs in it, so it costs nothing."}
+              </p>
+            }
           >
             <Facts facts={goesTo(props.project)} />
           </Show>

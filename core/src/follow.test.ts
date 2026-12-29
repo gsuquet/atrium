@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Json } from "./documents.ts";
 import { documents } from "./example.test-support.ts";
 import { change, noAnswer, pressed, tools } from "./example-tools.test-support.ts";
-import { follow, runs } from "./follow.ts";
+import { concerns, follow, runs } from "./follow.ts";
 import type { ChangeState, Progress } from "./ports.ts";
 
 const lea = { name: "lea", agent: false };
@@ -167,12 +167,12 @@ describe("who can see a run", () => {
     };
     const gone = { ...document, retired };
     expect(await undoFor("sam", gone)).toMatchObject({ undo: { path: "bring" } });
-    for (const [name, held] of [
-      ["kim", gone],
-      ["lea", document],
-    ] as const) {
-      expect(await undoFor(name, held)).toMatchObject({
-        undo: { never: "You cannot undo this now. There is nothing to bring back." },
+    expect(await undoFor("lea", document)).toMatchObject({
+      undo: { never: "You cannot undo this now. There is nothing to bring back." },
+    });
+    for (const held of [gone, document]) {
+      expect(await undoFor("kim", held)).toMatchObject({
+        undo: { never: "Only people who may change shop can undo it." },
       });
     }
   });
@@ -192,15 +192,42 @@ describe("who can see a run", () => {
     };
     expect(await undoWith(["r2"])).toMatchObject({ undo });
     expect(await undoWith(["r1"])).toMatchObject({
-      undo: { never: "You cannot undo this now. “r2” is not a choice here. Answer r1." },
+      undo: { never: "You cannot undo this now. Something else changed since." },
     });
     const silent = { ...tooled, code: { ...tooled.code, versions: noAnswer } };
+    expect(
+      await follow(silent, { who: { name: "kim", agent: false }, id: "1", now }),
+    ).toMatchObject({ undo: { never: "Only people who may change shop can undo it." } });
     expect(await follow(silent, { who: lea, id: "1", now })).toMatchObject({
       state: "done",
       undo: { never: "Atrium cannot read the versions now. Look again in a moment." },
     });
     expect(await undoWith(["r2"], "kim")).toMatchObject({
-      undo: { never: "You cannot undo this now. You can look, not change." },
+      undo: { never: "Only people who may change shop can undo it." },
+    });
+  });
+
+  it("keeps the reason that the core gives for what is refused", async () => {
+    const undo = { text: "Retire it", path: "retire", answers: { what: "project:shop" } };
+    const { adapters: tooled } = tools({
+      changes: [change(merged, { undo })],
+      progress: { 1: { state: "works", at: now } },
+    });
+    expect(
+      await follow(tooled, { who: { name: "sam", agent: false }, id: "1", now }),
+    ).toMatchObject({
+      undo: { never: "You cannot undo this now. Only lea, who owns shop, can retire it." },
+    });
+  });
+
+  it("names the mistake, not a missing right, to an owner whose project cannot be read", async () => {
+    const { adapters: tooled } = tools({
+      documents: documents({ "projects/shop/project.yaml": { owner: "lea", privacy: "pub" } }),
+      changes: [change(merged, { undo: { text: "", path: "reach", answers: {} } })],
+      progress: { 1: { state: "works", at: now } },
+    });
+    expect(await follow(tooled, { who: lea, id: "1", now })).toMatchObject({
+      undo: { never: "You cannot undo this now. A file of shop has a mistake." },
     });
   });
 
@@ -274,4 +301,17 @@ it("names the tool that does not answer, and lets in nobody without access", asy
   expect(
     await follow(adapters, { who: { name: "noa", agent: false }, id: "1", now }),
   ).toMatchObject({ title: "noa has no access yet" });
+});
+
+it("knows which component, resource or endpoint a run touches", async () => {
+  const things = ["live:storefront", "orders>shop-db", "shop.example.com"];
+  const { adapters } = tools({ changes: [change({ state: "checking" }, { things })] });
+  const run = await follow(adapters, { who: lea, id: "1", now });
+  if (!run || !("things" in run)) throw new Error("No run");
+  for (const name of ["storefront", "orders", "shop-db", "shop.example.com"]) {
+    expect([name, concerns(run, name)]).toEqual([name, true]);
+  }
+  for (const name of ["store", "shop", "live", "live:storefront"]) {
+    expect([name, concerns(run, name)]).toEqual([name, false]);
+  }
 });

@@ -1,17 +1,18 @@
 import type { ComponentSeen, ProjectSeen, Run, VersionsSeen } from "@atrium/core";
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { TextButton } from "../components/Button.tsx";
-import { Row, type RowContent, Rows } from "../components/Row.tsx";
-import type { State } from "../components/StatusMark.tsx";
+import { Row, type RowContent, RowList, Rows } from "../components/Row.tsx";
+import { RetiredCard } from "../project/Retired.tsx";
 import { hrefs } from "../router.ts";
 import { Column, Columns, Section } from "../shell/Page.tsx";
-import { statusOfPreview, waitingIn } from "../states.ts";
-import { audienceWords, count, euros, list } from "../words.ts";
+import { retired, rowOfWaiting, waitingIn } from "../states.ts";
+import { isKept } from "../things.ts";
+import { aMonth, audienceWords, count, list } from "../words.ts";
 import { Details } from "./Details.tsx";
-import { Gone } from "./Gone.tsx";
+import { liveNow } from "./live.ts";
 import { Now } from "./Now.tsx";
-import { liveStatus, mayChange, monthly, usersOf } from "./things.ts";
+import { mayChange, placedPart, usersOf } from "./things.ts";
 
 function previewsIn({ previews }: VersionsSeen): string {
   if (previews.length === 0) return "No preview waits";
@@ -19,12 +20,11 @@ function previewsIn({ previews }: VersionsSeen): string {
   return `${count(previews.length, "preview")}, ${ready} ready`;
 }
 
-const liveWords: Partial<Record<State, string>> = {
-  running: "is going live",
-  failed: "did not go live",
-};
-
-function liveRow({ name, versions }: ComponentSeen, state: State, href: string): RowContent {
+function liveRow(
+  { name, versions }: ComponentSeen,
+  changes: readonly Run[],
+  href: string,
+): RowContent {
   const row = { icon: "rocket", href } as const;
   if (versions === undefined) {
     return {
@@ -36,13 +36,27 @@ function liveRow({ name, versions }: ComponentSeen, state: State, href: string):
   if (versions === "unknown") {
     return { ...row, title: "Its versions could not be read", detail: "Read them again" };
   }
-  const title = versions.live
-    ? `${versions.live.name} ${liveWords[state] ?? "is live"}`
-    : "Nothing is live yet";
-  return { ...row, title, detail: previewsIn(versions) };
+  const { runs, next, status } = liveNow(changes, name, versions);
+  const previews = previewsIn(versions);
+  if (!next) {
+    return {
+      ...row,
+      title: runs ? `${runs.name} is live` : "Nothing is live yet",
+      detail: previews,
+    };
+  }
+  return {
+    ...row,
+    title: `${next.name} ${status.state === "running" ? "is going live" : "did not go live"}`,
+    detail: `${runs ? `${runs.name} still runs` : "Nothing runs on Live now"}. ${previews}`,
+  };
 }
 
-function reachRow(project: ProjectSeen, { name, type }: ComponentSeen, connections: string) {
+function reachRow(
+  project: ProjectSeen,
+  { name, canHaveEndpoint }: ComponentSeen,
+  connections: string,
+) {
   const open = project.endpoints.filter(({ to, openTo }) => to === name && openTo !== "nobody");
   const [first] = open;
   const icon = "shield" as const;
@@ -57,20 +71,25 @@ function reachRow(project: ProjectSeen, { name, type }: ComponentSeen, connectio
   if (first) {
     return {
       icon,
-      title: `${open.length} addresses lead to it`,
+      title: `${open.length} endpoints lead to it`,
       detail: list(open.map(({ address }) => address)),
       href: connections,
     };
   }
-  return type === "web-app" || type === "service"
+  return canHaveEndpoint
     ? {
         icon,
         title: "Only its own project can reach it",
-        detail: "No address is open",
+        detail: "No endpoint is open",
         href: connections,
       }
     : undefined;
 }
+
+const outOfReach = (lost: readonly string[], component: string) =>
+  lost.length === 1
+    ? `${lost[0]} is retired, so ${component} cannot reach it`
+    : `${list(lost)} are retired, so ${component} cannot reach them`;
 
 function sourceOf({ source }: ComponentSeen) {
   return "repository" in source
@@ -89,36 +108,39 @@ export function Overview(props: {
   const runs = () => !props.project.retired && !props.thing.retired;
   const reach = () => reachRow(props.project, props.thing, tab("connections"));
   const uses = () => list(props.thing.uses);
+  const lost = () =>
+    runs()
+      ? props.thing.uses.filter((name) => {
+          const used = placedPart(projects().projects, name);
+          return used && !isKept(used.thing);
+        })
+      : [];
   const users = () =>
     list(usersOf(projects().projects, props.thing.name).map((one) => one.thing.name));
+  const usedBy = () => (users() ? `Used by ${users()}` : "No component you can see uses it");
   const waiting = () =>
     waitingIn([props.project]).filter(({ component }) => component.name === props.thing.name);
   return (
     <Columns>
       <Column>
-        <Gone project={props.project} thing={props.thing} />
+        <RetiredCard project={props.project} part={props.thing} />
         <Now changes={props.changes} />
         <Rows>
           <Show when={runs()}>
-            <Row
-              {...liveRow(
-                props.thing,
-                liveStatus(props.changes, props.thing.name).state,
-                tab("versions"),
-              )}
-            />
+            <Row {...liveRow(props.thing, props.changes, tab("versions"))} />
           </Show>
           <Show when={runs() && reach()}>{(row) => <Row {...row()} />}</Show>
           <Row
             icon="waypoints"
             title={uses() ? `It uses ${uses()}` : "It uses nothing else"}
-            detail={users() ? `Used by ${users()}` : "No component you can see uses it"}
+            detail={lost().length > 0 ? outOfReach(lost(), props.thing.name) : usedBy()}
+            status={lost().length > 0 ? retired : undefined}
             href={tab("connections")}
           />
           <Show when={runs()}>
             <Row
               icon="wallet"
-              title={monthly(euros(props.thing.cost), props.thing.cost)}
+              title={aMonth(props.thing.cost)}
               detail={`See all costs of ${props.project.name}`}
               href={hrefs.project(props.project.name, "cost")}
             />
@@ -131,25 +153,13 @@ export function Overview(props: {
             title="Waiting"
             end={<TextButton href={tab("versions")}>All versions</TextButton>}
           >
-            <Rows>
-              <For each={waiting()} keyed={({ preview }) => preview.id}>
-                {(one) => (
-                  <Row
-                    icon="arrow-up-from-line"
-                    title={one().preview.name}
-                    detail={one().preview.why ?? one().preview.note}
-                    status={statusOfPreview(one().preview)}
-                    href={tab("versions")}
-                  />
-                )}
-              </For>
-            </Rows>
+            <RowList rows={waiting().map((one) => rowOfWaiting(one, props.project.name))} />
           </Section>
         </Show>
         <Details
           path={props.thing.path}
           more={[sourceOf(props.thing)]}
-          retire={props.project.may === "own" && mayChange(props) ? props.thing.name : undefined}
+          retire={mayChange(props) ? props.thing.name : undefined}
         />
       </Column>
     </Columns>

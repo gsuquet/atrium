@@ -1,6 +1,7 @@
 import { Row } from "../components/Row.tsx";
 import { iconOfType, retired } from "../states.ts";
-import { hrefOfPart, type Part, type Placed } from "./things.ts";
+import type { Part } from "../things.ts";
+import { hrefOfPart, type Placed } from "./things.ts";
 
 export function PartRow(props: { placed: Placed<Part>; from: string }) {
   const thing = () => props.placed.thing;

@@ -2,10 +2,10 @@ import type { PathAnswer } from "@atrium/core";
 import { For } from "solid-js";
 import { TextButton } from "../components/Button.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { useful } from "../paths/useful.ts";
 import { hrefs } from "../router.ts";
 import { Section } from "../shell/Page.tsx";
 import { iconOfPath } from "../states.ts";
-import { useful } from "./useful.ts";
 import "../components/layers.css";
 import "./DoSomething.css";
 
@@ -25,7 +25,7 @@ export function DoSomething(props: { paths: readonly PathAnswer[] }) {
         </For>
       </ul>
       <div>
-        <TextButton href="/paths">All {props.paths.length} paths</TextButton>
+        <TextButton href={hrefs.paths()}>All {props.paths.length} paths</TextButton>
       </div>
     </Section>
   );

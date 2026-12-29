@@ -119,7 +119,9 @@ export const live: Path = {
     );
     return {
       title: "Nothing is ready",
-      text: [...waiting, ...leftToGit(world)].join(" ") || "No preview is waiting to go live.",
+      text:
+        [...waiting, ...leftToGit(world)].join(" ") ||
+        "No preview is waiting to go live. Push a branch, and it gets its own preview.",
     };
   },
   plan(world, ask) {
