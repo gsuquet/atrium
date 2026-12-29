@@ -116,7 +116,8 @@ export function createIndexedDelivery({ source, kept, behind, now = Date.now }: 
     const { told, merged } = await kept.before();
     const changes = merged.filter(
       ({ id, at }) =>
-        told.get(id)?.progress.state !== "works" && askedAt - Date.parse(at) <= askedFor,
+        told.get(id)?.progress.state !== "works" &&
+        (told.size === 0 || askedAt - Date.parse(at) <= askedFor),
     );
     const [works, found] = await Promise.all([
       source.works().catch(() => false),
@@ -124,7 +125,10 @@ export function createIndexedDelivery({ source, kept, behind, now = Date.now }: 
         ? source.progress(changes).catch(() => new Map<string, Progress>())
         : new Map<string, Progress>(),
     ]);
-    const news = [...found].map(([id, progress]) => [id, { progress, toldAt: askedAt }] as const);
+    const news = changes.toReversed().flatMap(({ id }) => {
+      const progress = found.get(id);
+      return progress ? [[id, { progress, toldAt: askedAt }] as const] : [];
+    });
     const all = [...new Map([...told, ...news])].slice(-mostTold);
     await kept.keep({ told: new Map(all), works, askedAt });
   }

@@ -57,7 +57,7 @@ service behind Access gives one.
 
 The first `delivery` adapter only reads. For a change of the files, it follows the job called `cloudflare` in the
 repository of the projects, and for a new component also its first deployment. For a version, it follows the build of
-its commit in Workers Builds, or else the version of the Worker that has the commit as its tag, which
+its commit on `main` in Workers Builds, or else the version of the Worker that has the commit as its tag, which
 `wrangler deploy --tag` writes. The Worker has the name of the component. When none of them says anything, Atrium says
 that it has no report, never that it works.
 
@@ -150,7 +150,7 @@ flowchart LR
 ```
 
 * **Delivery is in the index too.** The same refresh asks Cloudflare about the changes of the last 7 days that do not
-  work yet. What once worked stays so, and "building" is forgotten after 15 minutes without news.
+  work yet, and the first time about all that it lists. What once worked stays so, and "building" is forgotten after 15 minutes without news.
 * **What Atrium saves shows at once.** What somebody changes in Git by hand shows within 5 minutes.
 * **A press never trusts the copy.** It refreshes the index first, checks the rights and the change on that, and the
   change goes in only if Git is still the same.

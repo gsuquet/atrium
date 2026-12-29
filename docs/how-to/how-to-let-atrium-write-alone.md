@@ -146,7 +146,7 @@ says that Cloudflare does not work, and a version has no report.
   that does not answer, and the `fault` says why. On the free plan, all databases of the account together may read 5 million
   rows a day. After that, nothing works until midnight UTC.
 * **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_1; DROP TABLE changes_1; DROP
-  TABLE lists_1; DROP TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1; DROP TABLE delivery_1;`. The next page builds it again, with the changes in the last 300 pull
+  TABLE lists_1; DROP TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 300 pull
   requests.
 * **A change has no report.** The status says whether Cloudflare works. The log of the Worker has a
   `fault` when Atrium could not read something: under `workers`, `builds`, `versions` or `deployments` for Cloudflare,

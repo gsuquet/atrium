@@ -315,6 +315,15 @@ describe("A component that was just added", () => {
     expect(building).toEqual({ state: "building" });
   });
 
+  it("is not called starting when the builds do not answer", async () => {
+    const found = added((one) => {
+      one.add("shop");
+      one.build("shop", "c1", "fail");
+      one.breakAt("builds");
+    });
+    await expect(found).rejects.toThrow("answered 500");
+  });
+
   it("failed when its first build did", async () => {
     const found = await added((one) => {
       one.add("shop");

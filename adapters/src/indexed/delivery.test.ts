@@ -154,15 +154,19 @@ describe("What a page knows about delivery", () => {
 });
 
 describe("The refresh of delivery", () => {
-  it("asks only about merged changes of the last week that do not work yet", async () => {
+  it("asks once about all merged changes, then about those of the last week that do not work yet", async () => {
     const waiting: Change = { ...merged("3"), state: "checking" };
     const long = merged("4", begins - 8 * day);
     const nearly = merged("5", begins - 6 * day);
     const { told, refresh, asked } = await start(merged("1"), merged("2"), waiting, long, nearly);
-    told.set("1", works).set("2", failed).set("5", works);
+    told.set("1", works).set("2", failed);
     await refresh();
     await refresh();
-    expect(asked.map((ids) => ids.sort())).toEqual([["1", "2", "5"], ["2"]]);
+    expect(asked.map((ids) => ids.sort())).toEqual([
+      ["1", "2", "4", "5"],
+      ["2", "5"],
+    ]);
+    told.set("5", works);
     told.set("2", works);
     await refresh();
     await refresh();
@@ -186,6 +190,14 @@ describe("The refresh of delivery", () => {
     await keep(failed, begins + 2);
     await keep(building, begins + 1);
     expect(await page()).toEqual({ "1": failed });
+  });
+
+  it("keeps the newest change as the last one to forget", async () => {
+    const { told, refresh, database } = await start(merged("1"), merged("2", begins + minute));
+    told.set("2", works).set("1", works);
+    await refresh();
+    const { told: all } = await keptDeliveryInD1(database.kept, place).read();
+    expect([...all.keys()]).toEqual(["1", "2"]);
   });
 
   it("does not grow for ever", async () => {

@@ -159,8 +159,7 @@ function createWorker(ask: Ask, { id, tag }: Script) {
     async firstProgress(): Promise<Progress | undefined> {
       const [first] = (await readDeployments()).map(({ created_on }) => created_on).sort();
       if (first !== undefined) return { state: "works", at: first };
-      const [builds] = await Promise.allSettled([readBuilds()]);
-      const found = builds.status === "fulfilled" ? await ofBuilds(builds.value) : undefined;
+      const found = await ofBuilds(await readBuilds());
       return found?.state === "works" ? { state: "starting" } : (found ?? { state: "starting" });
     },
   };
