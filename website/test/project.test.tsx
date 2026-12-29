@@ -404,7 +404,7 @@ it("keeps showing a project whose retirement did not work", async () => {
   expect(root.textContent).not.toContain("Nothing of it runs");
   expect(texts(root, "a").filter((text) => text === "Bring it back")).toHaveLength(1);
   press(root, "Cost");
-  await see(root, "mailer", "€3", "only the storage it keeps still counts in your limit");
+  await see(root, "mailer", "€3", "does not count in your limit any more");
   expect(root.textContent).not.toContain("Nothing runs in it");
 });
 
@@ -444,6 +444,26 @@ it("says that a project keeps retired storage, and what it goes on costing", asy
   await see(started.visit("/"), "1 retired resource, about €9 a month");
   const root = started.visit("/projects/garden");
   await see(root, "1 retired resource", "About €9 a month", "Most goes to garden-db");
+});
+
+it("tells retired storage from what runs, and forgets it once its data is deleted", async () => {
+  const day = "2000-01-01";
+  const retired = { since: day, until: day, by: "lea" };
+  const kept = { ...retired, until: "2099-12-31" };
+  const shop = "projects/shop/resources";
+  const paid = { type: "database", runs: "google-cloud" };
+  const files = filesOf({
+    [`${shop}/shop-db.yaml`]: { ...paid, retired: kept },
+    [`${shop}/old-db.yaml`]: { ...paid, retired },
+    [`${shop}/old-queue.yaml`]: { type: "queue", runs: "google-cloud", retired: kept },
+  });
+  const started = atrium({ documents: { ...documents, ...files } });
+  const card = started.visit("/projects");
+  await see(card, "components, 1 resource and 1 retired resource");
+  const root = started.visit("/projects/shop/cost");
+  await see(root, "What it goes to", "€9, until its data is deleted");
+  expect(texts(sectionOf(root, "What it goes to"), "dd")).toContain("€3");
+  expect(root.textContent).not.toContain("old-");
 });
 
 it("does not speak of a limit for a retired project that keeps nothing paid", async () => {

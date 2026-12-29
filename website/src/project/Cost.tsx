@@ -56,11 +56,19 @@ const goesTo = (project: ProjectSeen) =>
       value: `${euros(part.cost)}${isGone(project) || isGone(part) ? ", until its data is deleted" : ""}`,
     }));
 
-function countsIn({ retired, cost }: ProjectSeen) {
-  if (!retired) return "It counts in the costs of";
-  return cost > 0
-    ? "It is retired in Git. Only the storage it keeps still counts in the costs of"
-    : "It is retired, so it does not count in the costs of";
+const keepsPaid = ({ resources }: ProjectSeen) =>
+  resources.some(
+    ({ type, counts, cost }) =>
+      counts && cost > 0 && (type === "database" || type === "file-storage"),
+  );
+
+const only = "only the storage it keeps still counts in";
+
+function countsIn(project: ProjectSeen) {
+  if (!project.retired) return "It counts in the costs of";
+  return keepsPaid(project)
+    ? `It is retired in Git, so ${only} the costs of`
+    : "It is retired in Git, so it does not count in the costs of";
 }
 
 export function Cost(props: { project: ProjectSeen }) {
@@ -93,8 +101,10 @@ export function Cost(props: { project: ProjectSeen }) {
           <MyLimit />
           <Show when={props.project.retired && props.project.cost > 0}>
             <p>
-              {props.project.name} is retired in Git, so only the storage it keeps still counts in
-              your limit.
+              {props.project.name} is retired in Git, so{" "}
+              {keepsPaid(props.project)
+                ? `${only} your limit.`
+                : "it does not count in your limit any more."}
             </p>
           </Show>
         </Show>

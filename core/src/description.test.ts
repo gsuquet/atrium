@@ -330,26 +330,28 @@ it("does not let a component use what is not in its own project", () => {
   }
 });
 
-it("does not take a resource with the same name for the one of another project", () => {
-  const made = { type: "database", runs: "cloud" };
-  const using = { type: "service", image: "a.example/b:1", runs: "cloud", uses: ["shop-db"] };
-  const { faults } = read(
-    documents({
-      "projects/zeta/project.yaml": {
-        owner: "sam",
-        members: {},
-        privacy: "private",
-        runs: "cloud",
-      },
-      "projects/zeta/resources/shop-db.yaml": made,
-      "projects/zeta/components/secret.yaml": using,
-    }),
-  );
-  expect(faults.map(({ path }) => path).sort()).toEqual([
-    "projects/zeta/components/secret.yaml",
-    "projects/zeta/resources/shop-db.yaml",
-  ]);
-});
+it.each(["shop-db", "storefront"])(
+  "does not take a resource called %s for what has that name in another project",
+  (name) => {
+    const using = { type: "service", image: "a.example/b:1", runs: "cloud", uses: [name] };
+    const { faults } = read(
+      documents({
+        "projects/zeta/project.yaml": {
+          owner: "sam",
+          members: {},
+          privacy: "private",
+          runs: "cloud",
+        },
+        [`projects/zeta/resources/${name}.yaml`]: { type: "database", runs: "cloud" },
+        "projects/zeta/components/secret.yaml": using,
+      }),
+    );
+    expect(faults.map(({ path }) => path).sort()).toEqual([
+      "projects/zeta/components/secret.yaml",
+      `projects/zeta/resources/${name}.yaml`,
+    ]);
+  },
+);
 
 it("reads the moment a project started to the millisecond", () => {
   const path = `${shop}/project.yaml`;

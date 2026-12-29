@@ -343,6 +343,15 @@ describe("Storage that is retired", () => {
     expect(spent(gone, "2027-01-01")).toBe(0);
   });
 
+  it("does not count again when its project is retired after its data was deleted", () => {
+    const changes = {
+      [`${shop}/project.yaml`]: { ...paidShop, retired: { ...retired, until: "2027-03-01" } },
+      [shopDb]: { ...paidDb, retired },
+    };
+    expect(spent(changes, "2026-12-31")).toBe(9);
+    expect(spent(changes, "2027-01-01")).toBe(0);
+  });
+
   it("does not make room for more", () => {
     const changes = {
       [shopDb]: { ...paidDb, retired },
