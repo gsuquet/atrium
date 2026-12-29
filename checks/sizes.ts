@@ -29,10 +29,10 @@ function hasLetters(fontFace: string) {
   });
 }
 
-const fontsIn = (style: string) =>
-  (readFileSync(join(website, style), "utf8").match(/@font-face\s*\{[^}]*\}/g) ?? [])
-    .filter(hasLetters)
-    .flatMap((fontFace) => fontFace.match(/assets\/[\w.-]+/g) ?? []);
+const neededBy = (style: string) =>
+  readFileSync(join(website, style), "utf8")
+    .replace(/@font-face\s*\{[^}]*\}/g, (fontFace) => (hasLetters(fontFace) ? fontFace : ""))
+    .match(/assets\/[\w.-]+/g) ?? [];
 
 const importedAtOnce = /(?:from|import) *["'`]\.\/([\w.-]+)/g;
 const importedLater = /import\(["'`]\.\/([\w.-]+)/g;
@@ -57,18 +57,20 @@ const start = new Set([
   ...atOnce,
   ...withImports(onEveryPage, atOnce, [importedAtOnce, importedLater]),
 ]);
-const fonts = linked.filter((file) => file.endsWith(".css")).flatMap(fontsIn);
-if (fonts.length === 0) throw new Error(`${website}/${page} leads to no font`);
+const styled = linked.filter((file) => file.endsWith(".css")).flatMap(neededBy);
+if (styled.length === 0) throw new Error(`${website}/${page} leads to no font`);
 
 const [heaviest] = later
   .filter(isPage)
   .map((file) => {
     const opened = withImports([file], start, [importedAtOnce, importedLater]);
-    return { name: nameOf(file), kilobytes: kilobytesOf([page, ...start, ...fonts, ...opened]) };
+    return { name: nameOf(file), kilobytes: kilobytesOf([page, ...start, ...styled, ...opened]) };
   })
   .toSorted((a, b) => b.kilobytes - a.kilobytes);
 if (!heaviest) throw new Error(`${website}/${page} leads to no page`);
 const all = readdirSync(join(website, "assets")).map((file) => join("assets", file));
+const unknown = all.filter((file) => !/\.(?:js|woff2)$/.test(file) && !linked.includes(file));
+if (unknown.length > 0) throw new Error(`No first visit counts ${unknown.join(", ")}`);
 
 const sizes = [
   {
