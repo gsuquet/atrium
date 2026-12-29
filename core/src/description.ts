@@ -69,6 +69,7 @@ export interface Project {
   members: ReadonlyMap<string, "look" | "change">;
   privacy: Privacy;
   runs: string;
+  started?: string;
   retired?: Retired;
 }
 
@@ -316,6 +317,12 @@ export function readDocuments(documents: Documents): Description {
     throw new Unreadable(`spec.to is “${name}”, and ${project} has no such component`);
   };
 
+  const usedIn = (project: string, names: readonly string[]) => {
+    const missing = names.find((name) => !documents.has(partPath(project, "resources", name)));
+    if (missing === undefined) return [...names];
+    throw new Unreadable(`spec.uses names “${missing}”, and ${project} has no such resource`);
+  };
+
   const platform = read(platformPath, { kind: "Platform", name: "platform" }, platformOf);
   const people = new Map<string, Holder>();
   const groups = new Map<string, Holder>();
@@ -365,7 +372,7 @@ export function readDocuments(documents: Documents): Description {
         ...part,
         type: fields.oneOf("type", componentTypes),
         source: sourceOf(fields),
-        uses: fields.texts("uses"),
+        uses: usedIn(owner, fields.texts("uses")),
         runs: placeOf(fields, platform),
         ...retiredOf(fields),
       }));
@@ -432,6 +439,7 @@ export function readDocuments(documents: Documents): Description {
         ),
         privacy: fields.oneOf("privacy", privacies),
         runs: placeOf(fields, platform),
+        ...(fields.has("started") ? { started: fields.moment("started") } : {}),
         ...retiredOf(fields),
       };
     });

@@ -42,7 +42,10 @@ it("says who can bring back a retired project of a group", async () => {
   const root = atrium({ documents: withLea({ retired }) }).visit("/projects/workshop");
   await see(root, "Only the group makers can bring it back");
   const cost = asMia({ documents: withLea({ retired }) }).visit("/projects/workshop/cost");
-  await see(cost, "does not count in the costs of the group makers");
+  await see(
+    cost,
+    "It is retired. Only the storage it keeps still counts in the costs of the group makers.",
+  );
 });
 
 it("says on Home for which group a project is", async () => {

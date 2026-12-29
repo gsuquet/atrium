@@ -127,13 +127,34 @@ it("shows no versions where nothing has a preview", async () => {
 const retired = { since: "2026-12-20", until: "2027-01-19", by: "lea" };
 const paid = { type: "database", gigabytes: 5, runs: "paid" };
 
-it("counts what runs, and nothing that is retired", async () => {
-  const costOf = async (changes: Changes) => (await shopFor("lea", changes)).cost;
+it("counts what runs, and storage until its data is deleted", async () => {
   const path = `${shop}/resources/shop-db.yaml`;
-  expect(await costOf({ [path]: paid })).toBe(9);
-  expect(await costOf({ [path]: { ...paid, retired } })).toBe(0);
+  const file = `${shop}/components/storefront.yaml`;
+  const site = { type: "web-app", repository, runs: "paid", uses: [] };
+  const gone = { ...retired, until: "2026-12-28" };
   const project = { owner: "lea", members: {}, privacy: "public", runs: "cloud", retired };
-  expect(await costOf({ [path]: paid, [`${shop}/project.yaml`]: project })).toBe(0);
+  const counted = async (changes: Changes) => {
+    const { cost, components, resources } = await shopFor("lea", changes);
+    const names = [...components, ...resources].filter(({ counts }) => counts);
+    return { cost, names: names.map(({ name }) => name) };
+  };
+  const web = { ...site, retired };
+  expect(await counted({ [path]: paid, [file]: site })).toEqual({
+    cost: 12,
+    names: ["orders", "storefront", "shop-db"],
+  });
+  expect(await counted({ [path]: { ...paid, retired }, [file]: web })).toEqual({
+    cost: 9,
+    names: ["orders", "shop-db"],
+  });
+  expect(await counted({ [path]: { ...paid, retired: gone }, [file]: web })).toEqual({
+    cost: 0,
+    names: ["orders"],
+  });
+  expect(await counted({ [path]: paid, [file]: site, [`${shop}/project.yaml`]: project })).toEqual({
+    cost: 9,
+    names: ["shop-db"],
+  });
 });
 
 it("says until when what is retired can come back", async () => {

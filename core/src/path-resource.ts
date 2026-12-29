@@ -10,14 +10,13 @@ import {
   backupOf,
   connection,
   costRow,
-  keepsData,
   namesOf,
   noProject,
   retireWay,
   runsRow,
   suffixes,
 } from "./path-common.ts";
-import { whereItRuns } from "./places.ts";
+import { keepsData, whereItRuns } from "./places.ts";
 import { agree, list, lower, typeHints, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
 

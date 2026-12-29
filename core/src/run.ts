@@ -1,3 +1,5 @@
+import { isDocument } from "./documents.ts";
+import { specIn } from "./files.ts";
 import { lastChanges, latestRuns } from "./follow.ts";
 import {
   answered,
@@ -9,7 +11,7 @@ import {
   withVersions,
 } from "./look.ts";
 import { isObstacle, type Obstacle, type Path } from "./path.ts";
-import type { Adapters, Answers, Confirming, PasskeyAsk, Pressed } from "./ports.ts";
+import type { Adapters, Answers, Confirming, Edit, PasskeyAsk, Pressed } from "./ports.ts";
 import {
   blocked,
   isPath,
@@ -34,6 +36,21 @@ export type PressAnswer =
   | { outcome: "refused" | "unsure"; obstacle: Obstacle };
 
 const attempts = 3;
+
+const withStart = (edit: Edit, started: string): Edit =>
+  edit.kind === "write"
+    ? {
+        ...edit,
+        documents: Object.fromEntries(
+          Object.entries(edit.documents).map(([path, document]) => [
+            path,
+            isDocument(document)
+              ? { ...document, spec: { ...specIn(document), started } }
+              : document,
+          ]),
+        ),
+      }
+    : edit;
 
 export interface PathAnswer {
   id: PathId;
@@ -160,7 +177,8 @@ export async function press(
       if (stop) return stop;
     }
     const pressed: Pressed = { ...ready.pressed, by: asked.who.name, at: asked.now };
-    const saved = await answered(adapters.code.save({ edit: ready.edit, base, pressed }));
+    const edit = asked.path === "project" ? withStart(ready.edit, asked.now) : ready.edit;
+    const saved = await answered(adapters.code.save({ edit, base, pressed }));
     if (!saved) {
       const text = "It may be saved already. Look in Activity before you try again.";
       return { outcome: "unsure", obstacle: silent(adapters, text) };

@@ -271,3 +271,34 @@ it("reads the addresses that the platform keeps for itself in small letters", ()
     "login.example.com",
   ]);
 });
+
+it("does not let a component use what is not in its own project", () => {
+  const path = "projects/blog/components/site.yaml";
+  const site = { type: "service", image: "a.example/b:1", runs: "cloud" };
+  const faults = (uses: string[]) =>
+    read(documents({ [path]: { ...site, uses } })).faults.filter((fault) => fault.path === path);
+  expect(faults([])).toEqual([]);
+  for (const name of ["shop-db", "nothing-db"]) {
+    expect(faults([name])).toEqual([
+      {
+        path,
+        project: "blog",
+        text: `spec.uses names “${name}”, and blog has no such resource`,
+      },
+    ]);
+  }
+});
+
+it.each(["yesterday", "2026-12-29T25:00:00Z", "2026-12-29 10:00"])(
+  "does not take %s for the moment a project started",
+  (started) => {
+    const path = `${shop}/project.yaml`;
+    const file = { ...specIn(documents().get(path)), started };
+    expect(read(documents({ [path]: file })).faults).toContainEqual(
+      expect.objectContaining({
+        path,
+        text: "spec.started must be a moment, such as 2026-12-29T10:00:00Z",
+      }),
+    );
+  },
+);

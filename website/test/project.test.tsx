@@ -404,8 +404,18 @@ it("keeps showing a project whose retirement did not work", async () => {
   expect(root.textContent).not.toContain("Nothing of it runs");
   expect(texts(root, "a").filter((text) => text === "Bring it back")).toHaveLength(1);
   press(root, "Cost");
-  await see(root, "mailer", "€3", "does not count in your limit");
+  await see(root, "mailer", "€3", "only the storage it keeps still counts in your limit");
   expect(root.textContent).not.toContain("Nothing runs in it");
+});
+
+it("shows what the storage of a retired project still costs", async () => {
+  const path = "projects/shop/resources/shop-db.yaml";
+  const paid = filesOf({ [path]: { type: "database", runs: "google-cloud" } });
+  const started = atrium({ documents: { ...documents, ...paid } });
+  await started.walk("retire", { what: "project:shop" });
+  const root = started.visit("/projects/shop/cost");
+  await see(root, "€9 of €25", "only the storage it keeps still counts in your limit");
+  expect(texts(sectionOf(root, "What it goes to"), "dt")).toEqual(["shop-db"]);
 });
 
 it("keeps what is not retired yet among the components", async () => {

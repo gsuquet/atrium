@@ -51,6 +51,7 @@ interface PartSeen {
   typeName: string;
   runs: Runs;
   cost: number;
+  counts: boolean;
   retired?: RetiredSeen;
   unsettled?: Unsettled;
 }
@@ -165,6 +166,13 @@ const isGone = ({ runs }: World, { retired }: { retired?: Retired }, thing: stri
 const costOf = (world: World, { runs, type }: Component | Resource) =>
   costAt(world.place(runs), [type]);
 
+function counts(world: World, part: Component | Resource): boolean {
+  const project = world.project(part.project);
+  const stopped =
+    isGone(world, project, `project:${project.name}`) || isGone(world, part, nameInRuns(part));
+  return !stopped || world.counts(part);
+}
+
 function partSeen(world: World, part: Component | Resource): PartSeen {
   return {
     name: part.name,
@@ -172,6 +180,7 @@ function partSeen(world: World, part: Component | Resource): PartSeen {
     typeName: typeNames[part.type],
     runs: runsOf(world.place(part.runs)),
     cost: cents(costOf(world, part)),
+    counts: counts(world, part),
     ...retiredSeen(world, part),
     ...unsettledSeen(world, nameInRuns(part)),
   };
@@ -257,9 +266,6 @@ function projectSeen(
     [...all.values()].filter((thing) => thing.project === name).sort(byName);
   const components = inside(world.description.components);
   const resources = inside(world.description.resources);
-  const running = isGone(world, project, `project:${name}`)
-    ? []
-    : [...components, ...resources].filter((part) => !isGone(world, part, nameInRuns(part)));
   return {
     name,
     path,
@@ -268,7 +274,11 @@ function projectSeen(
     members: [...members].map(([member, may]) => ({ name: member, may })).sort(byName),
     privacy,
     runs: runsOf(world.place(runs)),
-    cost: cents(running.reduce((sum, part) => sum + costOf(world, part), 0)),
+    cost: cents(
+      [...components, ...resources]
+        .filter((part) => counts(world, part))
+        .reduce((sum, part) => sum + costOf(world, part), 0),
+    ),
     partlyRead: world.description.faults.some((fault) => fault.project === name),
     components: components.map((component) => {
       const found = versions.get(component.name);
