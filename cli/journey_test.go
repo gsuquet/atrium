@@ -47,7 +47,7 @@ func TestEveryPathCanBeWalkedFromTheTerminal(t *testing.T) {
 	}{
 		{typed{"garden", "yes"}, "paths project", "Start a project called garden"},
 		{typed{"garden-site", "code.example.com/sam/garden", "yes"}, "paths component project=garden", "Add a web app called garden-site to garden"},
-		{typed{"use=", "garden-site", "yes"}, "paths resource project=garden what=database use=garden-site", "garden-site"},
+		{typed{"use=", "garden-site", "yes"}, "paths resource project=garden what=database speaks=SQLite use=garden-site", "garden-site"},
 		{typed{"yes"}, "paths endpoint what=garden-site", "Open garden-site.example.com"},
 		{typed{"yes"}, "paths live what=storefront", "Put gift-cards live on storefront"},
 		{typed{"yes"}, "paths back what=storefront", "Take storefront back to delivery-dates"},

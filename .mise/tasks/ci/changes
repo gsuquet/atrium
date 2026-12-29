@@ -36,7 +36,7 @@ needs_check() {
   fi
 }
 
-needs_check code '^(core|adapters|api|website|assets|cli|checks)/|^(package(-lock)?|tsconfig|biome|limits)\.json$|^vitest\.config\.ts$|^\.npmrc$|^\.node-version$|^\.mise/tasks/(_lib/|check/|lint/code$|build$|install$|test$|deploy$)'
+needs_check code '^(core|adapters|apply|api|website|assets|cli|checks)/|^(package(-lock)?|tsconfig|biome|limits)\.json$|^vitest\.config\.ts$|^\.npmrc$|^\.node-version$|^\.mise/tasks/(_lib/|check/|lint/code$|build$|install$|test$|deploy$)'
 needs_check json_toml '\.(json|toml)$|^\.mise/tasks/lint/json-toml$'
 needs_check lock '^\.mise/tasks/lint/lock$'
 needs_check renovate '^(\.github/renovate\.json|\.mise/tasks/lint/renovate)$'

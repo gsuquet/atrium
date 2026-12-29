@@ -62,6 +62,11 @@ its commit on `main` in Workers Builds, or else the version of the Worker that h
 `wrangler deploy --tag` writes. The Worker has the name of the component. When nothing says anything about one
 of the components of a change, and none failed, Atrium says that it has no report, never that it works.
 
+What the files ask for is made by a program of its own, [`apply/`](../../apply/src/main.ts), which GitHub Actions will
+run in `gitops-tenants`. The core tells it what Git wants on Cloudflare, and it alone holds the key that changes
+Cloudflare. No workflow runs it yet.
+[Decision 12](../decisions/0012-a-program-applies-the-files-to-cloudflare.md) says what it does and what it never does.
+
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
 
