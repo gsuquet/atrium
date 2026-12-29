@@ -10,8 +10,8 @@ there.
 
 **The key.** The private key of the App is a secret of the Worker. Atrium asks GitHub with it for a key that lasts one
 hour. The key that can write opens one repository. It is made for one press, once Atrium has found that the person may
-make the change. The key to read is kept for ten minutes at most, in memory only. Atrium writes only `platform.yaml` and
-the files in `groups/`, `people/` and `projects/`.
+make the change. The keys to read are kept for ten minutes at most, in memory only. Among the projects, Atrium writes only
+`platform.yaml` and the files in `groups/`, `people/` and `projects/`.
 
 **The rules on GitHub.** Atrium writes with its own key only when it sees that a check is required, that branches must
 be up to date, and that GitHub merges by itself. Two presses at once then cannot both go in. It follows only the changes
