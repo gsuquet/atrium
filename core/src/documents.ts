@@ -47,14 +47,14 @@ export function fieldsOf(value: Json | undefined, place = "", around: Document =
     );
   }
   const has = (key: string) => {
+    const outside = Object.keys(around).find((found) => isAlmost(found, key));
+    if (outside !== undefined) {
+      throw new Unreadable(`${outside} is not a field here, it must be ${place}${key}`);
+    }
     if (Object.hasOwn(value, key)) return value[key] !== null;
     const typo = Object.keys(value).find((found) => isAlmost(found, key));
     if (typo !== undefined) {
       throw new Unreadable(`${place}${typo} is not a field here, it must be ${key}`);
-    }
-    const outside = Object.keys(around).find((found) => isAlmost(found, key));
-    if (outside !== undefined) {
-      throw new Unreadable(`${outside} is not a field here, it must be ${place}${key}`);
     }
     return false;
   };

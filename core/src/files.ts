@@ -64,10 +64,15 @@ export function specIn(document: Json | undefined): Document {
   return isDocument(document) && isDocument(document.spec) ? document.spec : {};
 }
 
+function textsIn(value: Json): string[] {
+  if (typeof value === "string") return [value];
+  return typeof value === "object" && value !== null ? Object.values(value).flatMap(textsIn) : [];
+}
+
 export function textsAnywhere(value: Json | undefined, field: string): string[] {
   if (typeof value !== "object" || value === null) return [];
   return Object.entries(value).flatMap(([key, held]) =>
-    typeof held === "string" && isAlmost(key, field) ? [held] : textsAnywhere(held, field),
+    isAlmost(key, field) ? textsIn(held) : textsAnywhere(held, field),
   );
 }
 

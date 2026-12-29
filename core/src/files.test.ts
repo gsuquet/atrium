@@ -69,10 +69,30 @@ it.each<[string, Json]>([
   ["with one line outside spec", { ...around, spec: rest, repository }],
   ["with an empty spec beside another", { ...around, spec: {}, specs: { repository } }],
   ["with a list in spec", { ...around, spec: [{ repository }] }],
+  ["with a list of repositories", { ...around, spec: { ...rest, repository: [repository] } }],
+  [
+    "with a map for the repository",
+    { ...around, spec: { ...rest, repository: { at: repository } } },
+  ],
+  [
+    "with an image and a line outside spec",
+    { ...around, spec: { ...rest, image: "x:1" }, repository },
+  ],
 ])("still knows which repository a file claims when it is %s", (_, file) => {
   const { claims, components } = read(withFile(file));
   expect(components.has("orders")).toBe(false);
   expect(claims).toContainEqual({ project: "shop", component: "orders", repository, runs: true });
+});
+
+it("takes the claims of a name that is used twice from its own file", () => {
+  const mine = { type: "service", repository: "a.example/sam/orders", runs: "cloud" };
+  const { claims } = read(documents({ "projects/zoo/components/orders.yaml": mine }));
+  const of = (project: string) =>
+    claims
+      .filter((claim) => claim.project === project && claim.component === "orders")
+      .map((claim) => claim.repository);
+  expect(of("zoo")).toEqual(["a.example/sam/orders"]);
+  expect(of("shop")).toEqual(["code.example.com/lea/orders"]);
 });
 
 it("takes no claim from a note around the fields of a file that is right", () => {
@@ -108,11 +128,29 @@ it.each<Json[]>([
       owner: "lea",
     },
   ],
+  [{ apiVersion, kind: "Project", metadata: { name: "shop" }, spc: { owner: "lea" } }],
+  [{ apiVersion, kind: "Project", metadata: { name: "shop" }, spec: [{ owner: "lea" }] }],
 ])("still knows whose project it is when owner is not under spec: %j", (held) => {
   const file = `${shop}/project.yaml`;
   expect(read(withFile(held, file)).faults).toContainEqual(
     expect.objectContaining({ path: file, owner: "lea" }),
   );
+});
+
+it("does not guess the owner between two", () => {
+  const file = `${shop}/project.yaml`;
+  const held = { spc: { owner: "lea" }, owner: "sam" };
+  const fault = read(withFile(held, file)).faults.find((one) => one.path === file);
+  expect(fault).not.toHaveProperty("owner");
+});
+
+it("does not choose between a field in spec and the same one beside it", () => {
+  const limits = { projects: 1, cost: 0 };
+  const lea = { apiVersion, kind: "Person", metadata: { name: "lea" }, limits };
+  const file = { ...lea, spec: { limits: { projects: 9, cost: 900 } } };
+  expect(read(withFile(file, "people/lea.yaml")).faults.map(({ text }) => text)).toEqual([
+    "limits is not a field here, it must be spec.limits",
+  ]);
 });
 
 it("keeps what it does not know, around the fields too", () => {
