@@ -46,19 +46,25 @@ function withImports(files: readonly string[], before: ReadonlySet<string>, kind
   return found;
 }
 
-const start = withImports(linked, new Set(), [importedAtOnce]);
+const nameOf = (file: string) => basename(file).replace(/-[\w-]{8}\.js$/, "");
+const pages = new Set(readdirSync("website/src/pages").map((file) => basename(file, ".tsx")));
+const isPage = (file: string) => pages.has(nameOf(file));
+
+const atOnce = withImports(linked, new Set(), [importedAtOnce]);
+const later = [...atOnce].filter(isScript).flatMap((file) => named(file, importedLater));
+const onEveryPage = later.filter((file) => !isPage(file));
+const start = new Set([
+  ...atOnce,
+  ...withImports(onEveryPage, atOnce, [importedAtOnce, importedLater]),
+]);
 const fonts = linked.filter((file) => file.endsWith(".css")).flatMap(fontsIn);
 if (fonts.length === 0) throw new Error(`${website}/${page} leads to no font`);
 
-const [heaviest] = [...start]
-  .filter(isScript)
-  .flatMap((file) => named(file, importedLater))
+const [heaviest] = later
+  .filter(isPage)
   .map((file) => {
     const opened = withImports([file], start, [importedAtOnce, importedLater]);
-    return {
-      name: basename(file).replace(/-[\w-]{8}\.js$/, ""),
-      kilobytes: kilobytesOf([page, ...start, ...fonts, ...opened]),
-    };
+    return { name: nameOf(file), kilobytes: kilobytesOf([page, ...start, ...fonts, ...opened]) };
   })
   .toSorted((a, b) => b.kilobytes - a.kilobytes);
 if (!heaviest) throw new Error(`${website}/${page} leads to no page`);

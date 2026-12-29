@@ -1,7 +1,6 @@
 import { flush } from "solid-js";
 import { expect, it, vi } from "vitest";
-import { routeFor } from "../src/routes.ts";
-import { loadNewRelease, loadQuietly } from "../src/shell/newRelease.ts";
+import { loadNewRelease } from "../src/shell/newRelease.ts";
 import { hour } from "../src/words.ts";
 import { atrium, find, isAt, press, pressable, see, texts } from "./atrium.tsx";
 
@@ -251,8 +250,7 @@ const isAnswered = (works: boolean) =>
       return new Response();
     }),
   );
-const cannotOpen = (payload = new Error("Gone")) =>
-  dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload }));
+const cannotOpen = () => dispatchEvent(new Event("vite:preloadError"));
 
 it("loads the page again when a new release took its files away, once", async () => {
   sessionStorage.clear();
@@ -280,60 +278,4 @@ it("keeps the page when its file is missing because the connection is lost", asy
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(reload).not.toHaveBeenCalled();
   stop();
-});
-
-const missing = async () => {
-  const gone = new Error("Gone");
-  cannotOpen(gone);
-  throw gone;
-};
-
-const aWhile = (milliseconds = 20) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-
-it("loads the page again only for a missing file that somebody asked for", async () => {
-  sessionStorage.clear();
-  isAnswered(true);
-  const reload = vi.fn();
-  const stop = loadNewRelease(reload);
-  loadQuietly(missing, () => false);
-  await aWhile();
-  expect(reload).not.toHaveBeenCalled();
-  loadQuietly(missing, () => true);
-  await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-  stop();
-});
-
-const usualPages = () =>
-  ["/", "/projects/shop"].map((address) => {
-    const page = routeFor(address)?.page;
-    if (!page?.preload) throw new Error(`${address} is not a page of its own`);
-    return vi.spyOn(page as Required<typeof page>, "preload").mockResolvedValue(undefined);
-  });
-
-it("gets the home page and a project ready, once Atrium answers", async () => {
-  const usual = usualPages();
-  const { visit, connection } = atrium();
-  connection.works = false;
-  const root = visit("/activity");
-  await see(root, "Atrium does not answer");
-  await aWhile(1200);
-  for (const load of usual) expect(load).not.toHaveBeenCalled();
-  connection.works = true;
-  press(root, "Try again");
-  await opened(root, "Activity");
-  for (const load of usual) {
-    await vi.waitFor(() => expect(load).toHaveBeenCalled(), { timeout: 3000 });
-    load.mockRestore();
-  }
-});
-
-it("gets them ready when the connection is back", async () => {
-  const usual = usualPages();
-  await opened(atrium().visit("/activity"), "Activity");
-  for (const load of usual) expect(load).not.toHaveBeenCalled();
-  dispatchEvent(new Event("online"));
-  for (const load of usual) {
-    expect(load).toHaveBeenCalledTimes(1);
-    load.mockRestore();
-  }
 });

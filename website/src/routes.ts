@@ -1,5 +1,6 @@
 import { type Component, lazy } from "solid-js";
 import type { Section } from "./components/Navigation.tsx";
+import { Home } from "./pages/Home.tsx";
 import { Path } from "./pages/Path.tsx";
 import { match, type Params } from "./router.ts";
 
@@ -16,11 +17,12 @@ interface Route {
   onAPath?: true;
 }
 
-const Home = lazy(async () => ({ default: (await import("./pages/Home.tsx")).Home }));
-const Project = lazy(async () => ({ default: (await import("./pages/Project.tsx")).Project }));
 const Paths = lazy(async () => ({ default: (await import("./pages/Paths.tsx")).Paths }));
 const Change = lazy(async () => ({ default: (await import("./pages/Change.tsx")).Change }));
 const Projects = lazy(async () => ({ default: (await import("./pages/Projects.tsx")).Projects }));
+
+import { Project } from "./pages/Project.tsx";
+
 const Settings = lazy(async () => ({ default: (await import("./pages/Settings.tsx")).Settings }));
 const OneComponent = lazy(async () => ({
   default: (await import("./pages/Component.tsx")).ComponentPage,
@@ -32,8 +34,6 @@ const You = lazy(async () => ({ default: (await import("./pages/You.tsx")).You }
 const Platform = lazy(async () => ({ default: (await import("./pages/Platform.tsx")).Platform }));
 const Place = lazy(async () => ({ default: (await import("./pages/Place.tsx")).Place }));
 const Person = lazy(async () => ({ default: (await import("./pages/Person.tsx")).Person }));
-
-export const usualPages = [Home, Project];
 
 const tabbed = (route: Route, ...tabs: string[]): Route[] => [
   route,
