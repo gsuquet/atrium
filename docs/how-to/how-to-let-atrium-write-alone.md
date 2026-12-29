@@ -145,7 +145,8 @@ says that Cloudflare does not work, and a version has no report.
   TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1; DROP TABLE delivered_1; DROP TABLE delivery_1;`. The next page builds it again, with the changes in the last 300 pull
   requests.
 * **A change has no report.** The status says whether Cloudflare works. If it does not, the log of the Worker says why,
-  under `"doing":"workers"`. If it does, nothing on Cloudflare has the commit of that change.
+  under `"doing":"workers"`. If it does, nothing on Cloudflare has the commit of that version. A change of the files has a
+  report only when the repository of the projects has a job called `cloudflare`, which applies them.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:

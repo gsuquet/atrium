@@ -1,7 +1,7 @@
 {
   "cliCompressedKilobytes": 15000,
-  "deliveryCallsToCloudflare": 32,
-  "deliveryProcessorMilliseconds": 8,
+  "deliveryCallsToCloudflare": 17,
+  "deliveryProcessorMilliseconds": 6,
   "lighthouse": {
     "accessibility": 100,
     "best-practices": 100,

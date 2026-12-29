@@ -40,18 +40,28 @@ describe("The job that applies the files", () => {
     expect(await progressOf(commit)).toBeUndefined();
   });
 
-  it.each(["FAILURE", "CANCELLED", "TIMED_OUT"])("failed when it ended in %s", async (end) => {
+  it.each(["FAILURE", "TIMED_OUT"])("failed when it ended in %s", async (end) => {
     const { github, progressOf, push } = start();
     const commit = push();
     github.runJob("cloudflare", end);
     expect(await progressOf(commit)).toEqual(failed);
   });
 
-  it("gives no report when it was skipped", async () => {
+  it.each(["SKIPPED", "NEUTRAL", "CANCELLED"])("gives no report when it was %s", async (end) => {
     const { github, progressOf, push } = start();
     const commit = push();
-    github.runJob("cloudflare", "SKIPPED");
+    github.runJob("cloudflare", end);
     expect(await progressOf(commit)).toBeUndefined();
+  });
+
+  it("does not take the failure of a later commit for its own", async () => {
+    const { github, applied, push } = start();
+    const silent = push();
+    const stopped = push();
+    github.runJob("cloudflare", "CANCELLED");
+    const last = push();
+    github.runJob("cloudflare", "FAILURE");
+    expect(await applied([silent, stopped, last])).toEqual(new Map([[last, failed]]));
   });
 
   it("only believes GitHub Actions", async () => {

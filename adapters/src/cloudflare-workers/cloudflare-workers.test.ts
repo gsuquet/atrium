@@ -153,6 +153,24 @@ describe("A Worker that Cloudflare builds", () => {
     });
   });
 
+  it.each(["fail", "skipped"] as const)("works when it was deployed otherwise: %s", async (end) => {
+    const found = await progressOf((one) => {
+      one.build("shop", "c1", end);
+      one.deploy("shop", one.upload("shop", { "workers/tag": "c1" }));
+    });
+    expect(found).toMatchObject({ state: "works" });
+  });
+
+  it("allows for clocks that differ by less than a minute", async () => {
+    const { cloudflare, delivery } = start();
+    cloudflare.add("shop");
+    cloudflare.build("shop", "c1", "success");
+    const mergedAt = async (at: string) =>
+      (await delivery.progress([{ ...versionChange("c1"), at }])).size;
+    expect(await mergedAt("2026-12-29T12:00:50Z")).toBe(1);
+    expect(await mergedAt("2026-12-29T12:02:00Z")).toBe(0);
+  });
+
   it("gives no report on a build that ended without saying how", async () => {
     expect(await progressOf((one) => one.build("shop", "c1", "unknown"))).toBeUndefined();
   });
@@ -242,12 +260,15 @@ describe("A Worker that something else deploys, with the commit as its tag", () 
 });
 
 describe("A component that was just added", () => {
-  const added = async (prepare: (cloudflare: ReturnType<typeof exampleCloudflare>) => void) => {
+  const added = async (
+    prepare: (cloudflare: ReturnType<typeof exampleCloudflare>) => void,
+    path = "component",
+  ) => {
     const applied: Progress = { state: "works", at: "2026-12-29T12:01:00Z" };
     const { cloudflare, delivery } = start({ files: async () => new Map([["f1", applied]]) });
     prepare(cloudflare);
     const change = filesChange("f1");
-    const pressed = { path: "component", things: ["live:shop"] } as unknown as Pressed;
+    const pressed = { path, things: ["live:shop"] } as unknown as Pressed;
     return (await delivery.progress([{ ...change, pressed }])).get("1");
   };
 
@@ -261,6 +282,7 @@ describe("A component that was just added", () => {
 
   it("is starting while its Worker has no code, and building while it is built", async () => {
     expect(await added((one) => one.add("shop"))).toEqual({ state: "starting" });
+    expect(await added((one) => one.add("shop"), "bring")).toEqual({ state: "starting" });
     const building = await added((one) => {
       one.add("shop");
       one.build("shop", "c1", "running");
@@ -312,8 +334,41 @@ describe("What it asks", () => {
       return versionChange("c1", [`live:shop-${index}`], String(index));
     });
     const found = await delivery.progress(changes);
-    expect([...found.keys()]).toEqual(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]);
-    expect(cloudflare.asked.length).toBeLessThanOrEqual(31);
+    expect([...found.keys()]).toEqual(["0", "1", "2", "3", "4"]);
+    expect(cloudflare.asked.length).toBeLessThanOrEqual(16);
+  });
+
+  it("is not kept from a Worker by newer components that are not there", async () => {
+    const { cloudflare, delivery } = start();
+    cloudflare.add("shop");
+    cloudflare.build("shop", "c1", "success");
+    const newer = Array.from({ length: 30 }, (_, index) =>
+      versionChange("c2", [`live:gone-${index}`], `gone-${index}`),
+    );
+    const found = await delivery.progress([...newer, versionChange("c1", ["live:shop"], "shop")]);
+    expect([...found.keys()]).toEqual(["shop"]);
+  });
+
+  it("asks nobody whether a retired component has its first code", async () => {
+    const works: Progress = { state: "works", at: "2026-12-29T12:03:00Z" };
+    const { cloudflare, delivery } = start({ files: async () => new Map([["f1", works]]) });
+    const pressed = { path: "retire", things: ["live:shop"] } as unknown as Pressed;
+    const found = await delivery.progress([{ ...filesChange("f1"), pressed }]);
+    expect(found.get("1")).toEqual(works);
+    expect(cloudflare.asked).toEqual([]);
+  });
+
+  it("does not believe an answer that says that it is none", async () => {
+    const fetch = async () => Response.json({ success: false, result: [] });
+    await expect(start({ fetch }).delivery.works()).rejects.toThrow("Cloudflare gave no result");
+  });
+
+  it("gives up when Cloudflare never answers", async () => {
+    const fetch = (_: string, { signal }: RequestInit) =>
+      new Promise<Response>((_resolve, reject) =>
+        signal?.addEventListener("abort", () => reject(signal.reason)),
+      );
+    await expect(start({ fetch, patience: 5 }).delivery.works()).rejects.toThrow("timeout");
   });
 
   it("still tells the rest when one tool does not answer", async () => {
@@ -365,12 +420,17 @@ describe("What it asks", () => {
 
 describe("The key of Cloudflare", () => {
   it.each([
-    ["", "Atrium has no key for Cloudflare"],
-    ["two words", "The key of Cloudflare cannot be read"],
-  ])("that is %o is never sent, and the log says why", async (wrong, why) => {
-    const { cloudflare, delivery, told } = start({ token: wrong });
+    [{ token: "" }, "Atrium has no key for Cloudflare"],
+    [{ account: "" }, "Atrium has no account for Cloudflare"],
+    [{ token: "two words" }, "The key of Cloudflare cannot be read"],
+  ])("is never sent when the settings are %o, and the log says why", async (wrong, why) => {
+    const { cloudflare, delivery, told } = start(wrong);
     await expect(delivery.works()).rejects.toThrow(why);
     expect(cloudflare.asked).toEqual([]);
     expect(told).toEqual([`workers: ${why}`]);
+  });
+
+  it("does not work for an account that is not there", async () => {
+    expect(await start({ account: "f".repeat(32) }).delivery.works()).toBe(false);
   });
 });

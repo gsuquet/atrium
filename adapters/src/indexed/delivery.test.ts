@@ -110,12 +110,40 @@ describe("What a page knows about delivery", () => {
     expect(await page()).toEqual({ "2": failed });
   });
 
+  it("still says that something is building when the tool said so again", async () => {
+    const { told, page, refresh, wait } = await start(merged("1"));
+    told.set("1", building);
+    await refresh();
+    wait(14 * minute);
+    await refresh();
+    wait(14 * minute);
+    expect(await page()).toEqual({ "1": building });
+  });
+
+  it("watches a new change closely for half an hour", async () => {
+    const { page, behind, wait } = await start(merged("1"));
+    wait(29 * minute);
+    await page();
+    expect(behind()).toBe(1);
+    wait(2 * minute);
+    await page();
+    expect(behind()).toBe(1);
+  });
+
+  it("does not say that a tool works when nobody asked it for long", async () => {
+    const { delivery, refresh, wait } = await start();
+    await refresh();
+    expect(await delivery.works()).toBe(true);
+    wait(16 * minute);
+    expect(await delivery.works()).toBe(false);
+  });
+
   it("keeps projects of another repository apart", async () => {
     const { told, refresh, database } = await start(merged("1"));
     told.set("1", works);
     await refresh();
     const other = keptDeliveryInD1(database.kept, "another/place");
-    expect(await other.told(["1"])).toEqual({ told: [], works: false });
+    expect(await other.told(["1"])).toEqual({ told: [], works: false, triedAt: 0 });
   });
 });
 
@@ -123,11 +151,12 @@ describe("The refresh of delivery", () => {
   it("asks only about merged changes of the last week that do not work yet", async () => {
     const waiting: Change = { ...merged("3"), state: "checking" };
     const long = merged("4", begins - 8 * day);
-    const { told, refresh, asked } = await start(merged("1"), merged("2"), waiting, long);
-    told.set("1", works).set("2", failed);
+    const nearly = merged("5", begins - 6 * day);
+    const { told, refresh, asked } = await start(merged("1"), merged("2"), waiting, long, nearly);
+    told.set("1", works).set("2", failed).set("5", works);
     await refresh();
     await refresh();
-    expect(asked.map((ids) => ids.sort())).toEqual([["1", "2"], ["2"]]);
+    expect(asked.map((ids) => ids.sort())).toEqual([["1", "2", "5"], ["2"]]);
     told.set("2", works);
     await refresh();
     await refresh();

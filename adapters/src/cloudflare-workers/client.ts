@@ -27,6 +27,7 @@ export function connectTo({
   patience = 10_000,
 }: Connection): Ask {
   async function ask<Data>(path: string): Promise<Data | undefined> {
+    if (account === "") throw new Error("Atrium has no account for Cloudflare");
     if (token === "") throw new Error("Atrium has no key for Cloudflare");
     if (!/^[\w.-]+$/.test(token)) throw new Error("The key of Cloudflare cannot be read");
     const response = await fetch(

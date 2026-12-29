@@ -158,6 +158,13 @@ describe("Whether a change is live", () => {
     });
   });
 
+  it("still asks Cloudflare when GitHub is away", async () => {
+    const atrium = await start();
+    atrium.github.goAway();
+    await atrium.timer();
+    expect(atrium.cloudflare.asked).toEqual(["workers/scripts"]);
+  });
+
   it("never tells the key of Cloudflare in the log", async () => {
     const atrium = await start();
     await atrium.walk("lea", "project", answers);

@@ -8,7 +8,9 @@ interface Told {
 }
 
 export interface KeptDelivery {
-  told(ids: readonly string[]): Promise<{ told: (Told & { toldAt: number })[]; works: boolean }>;
+  told(
+    ids: readonly string[],
+  ): Promise<{ told: (Told & { toldAt: number })[]; works: boolean; triedAt: number }>;
   unfinished(since: string): Promise<MergedChange[]>;
   claim(now: number, pause: number): Promise<boolean>;
   keep(found: { told: readonly Told[]; works: boolean; askedAt: number }): Promise<void>;
@@ -51,13 +53,14 @@ export function keptDeliveryInD1(database: Database, place: string, tell?: Tell)
           WHERE place = ?1 AND id IN (SELECT value FROM json_each(?2))`,
           JSON.stringify(ids),
         ),
-        ask("SELECT works FROM delivery_1 WHERE place = ?1"),
+        ask("SELECT works, triedAt FROM delivery_1 WHERE place = ?1"),
       ]);
       const rows = (found?.results ?? []) as { id: string; progress: string; toldAt: number }[];
-      const [row] = (state?.results ?? []) as { works: number }[];
+      const [row] = (state?.results ?? []) as { works: number; triedAt: number }[];
       return {
         told: rows.map((one) => ({ ...one, progress: JSON.parse(one.progress) as Progress })),
         works: row?.works === 1,
+        triedAt: row?.triedAt ?? 0,
       };
     },
     async unfinished(since) {
@@ -146,7 +149,10 @@ export function createIndexedDelivery({ source, kept, behind, now = Date.now }: 
 
   const delivery: Delivery = {
     tool: source.tool,
-    works: async () => (await kept.told([])).works,
+    async works() {
+      const { works, triedAt } = await kept.told([]);
+      return works && now() - triedAt < trustedFor;
+    },
     async progress(changes) {
       if (changes.length === 0) return new Map();
       const { told } = await kept.told(changes.map(({ id }) => id));

@@ -110,13 +110,13 @@ export async function refreshIndex(
   by: "timer" | "page",
 ): Promise<void> {
   const { files, deliveries } = indexOf(alone, setting, tell, () => {});
-  if (by === "page") {
-    await files.catchUp();
-    return deliveries.catchUp();
+  const isPage = by === "page";
+  try {
+    if (isPage) await files.catchUp();
+    else await (await files.refresh()).tidy();
+  } finally {
+    await (isPage ? deliveries.catchUp() : deliveries.refresh());
   }
-  const { tidy } = await files.refresh();
-  await tidy();
-  await deliveries.refresh();
 }
 
 function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: () => void): Open {

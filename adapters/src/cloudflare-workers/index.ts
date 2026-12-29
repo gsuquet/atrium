@@ -32,7 +32,7 @@ interface Deployment {
   versions: { version_id: string; percentage: number }[];
 }
 
-const mostWorkers = 10;
+const mostWorkers = 5;
 const last = "per_page=25";
 
 const productionBranch = "main";
@@ -143,7 +143,10 @@ function createWorker(ask: Ask, { id, tag }: Script) {
                 of?.commit_hash === change.revision && isSince(created_on, change.at),
             )
           : [];
-      const found = await (own.length > 0 ? ofBuilds(own) : ofTag(change));
+      const built = await ofBuilds(own);
+      if (built?.state === "works" || built?.state === "building") return built;
+      const tagged = await ofTag(change);
+      const found = tagged?.state === "works" ? tagged : (built ?? tagged);
       if (!found && builds.status === "rejected") throw builds.reason;
       return found;
     },
@@ -175,11 +178,10 @@ const startsComponents = ({ pressed }: MergedChange) =>
 
 function workersOf(ask: Ask, changes: readonly MergedChange[]) {
   const read = kept(async () => {
-    const names = [...new Set(changes.flatMap(served))].slice(0, mostWorkers);
     const scripts = (await ask<Script[]>("workers", "workers/scripts")) ?? [];
-    return new Map(
-      scripts.filter(({ id }) => names.includes(id)).map((one) => [one.id, createWorker(ask, one)]),
-    );
+    const known = new Map(scripts.map((one) => [one.id, one]));
+    const found = [...new Set(changes.flatMap(served))].flatMap((name) => known.get(name) ?? []);
+    return new Map(found.slice(0, mostWorkers).map((one) => [one.id, createWorker(ask, one)]));
   });
   return async (change: MergedChange) => {
     if (served(change).length === 0) return [];
@@ -219,8 +221,7 @@ export function createCloudflareWorkers({ files, ...connection }: Setting): Deli
   return {
     tool: "Cloudflare",
     async works() {
-      await ask("workers", "workers/scripts");
-      return true;
+      return (await ask("workers", "workers/scripts")) !== undefined;
     },
     async progress(changes) {
       const versions = changes.filter(({ repository }) => repository !== undefined);
