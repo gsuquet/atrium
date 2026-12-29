@@ -1,0 +1,47 @@
+.gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+  padding-bottom: 96px;
+
+  > header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .component {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+
+    > h2 {
+      font-size: 1.75rem;
+      line-height: 1.25;
+    }
+  }
+
+  .examples {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+    gap: 28px 36px;
+
+    &.one {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .example {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: flex-start;
+    min-width: 0;
+
+    > :not(.button, .text-button, .switch, .bell, .status-mark) {
+      width: 100%;
+    }
+  }
+}

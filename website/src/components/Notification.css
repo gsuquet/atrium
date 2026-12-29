@@ -1,0 +1,8 @@
+.notice .about {
+  padding: 1px 8px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}

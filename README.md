@@ -94,6 +94,8 @@ Get started with Atrium by running it on your computer.
     mise run dev
     ```
 
+    <http://localhost:5173/components.html> shows every component of the website, with made-up projects.
+
 2. Ask the same from a terminal, while Atrium runs.
 
     ```sh
@@ -136,7 +138,7 @@ adapters/      one folder for each tool behind a port, and the contract tests th
 api/           the API in Hono, with one entry for the Worker and one for the container
 website/       the website in Solid, served as static files
 cli/           the CLI in Go
-assets/        the logo, served by the website
+assets/        the logo, and the logos of the tools, served by the website
 checks/        the checks that compare a build with limits.json
 docs/          explanations, and one page for each big decision
 ```

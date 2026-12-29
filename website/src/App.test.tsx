@@ -1,28 +1,16 @@
-import { render } from "@solidjs/web";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
+import { open } from "./testing.ts";
 
-let close = () => {};
-
-function open(answer: () => Promise<Response>) {
+function atrium(answer: () => Promise<Response>) {
   vi.stubGlobal("fetch", vi.fn(answer));
-  const root = document.createElement("div");
-  document.body.append(root);
-  const dispose = render(() => <App />, root);
-  close = () => {
-    dispose();
-    root.remove();
-  };
-  return root;
+  return open(() => <App />);
 }
 
-afterEach(() => {
-  close();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 it("shows each port, its tool and whether it works", async () => {
-  const root = open(async () =>
+  const root = atrium(async () =>
     Response.json({
       ports: [
         { port: "code", tool: "pretend", works: true },
@@ -38,7 +26,7 @@ it("shows each port, its tool and whether it works", async () => {
 });
 
 it("says so when Atrium does not answer", async () => {
-  const root = open(async () => new Response(null, { status: 503 }));
+  const root = atrium(async () => new Response(null, { status: 503 }));
   await vi.waitFor(() => {
     expect(root.querySelector("[role=alert]")?.textContent).toContain("Atrium does not answer");
   });

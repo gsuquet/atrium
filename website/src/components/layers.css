@@ -1,0 +1,63 @@
+.coral,
+.sky,
+.azure {
+  --text: var(--ink);
+}
+
+.cobalt,
+.navy {
+  --text: #ffffff;
+}
+
+.coral,
+.sky,
+.azure,
+.cobalt,
+.navy {
+  --heading: var(--text);
+  --soft: var(--text);
+  --link: var(--text);
+  --line: var(--text);
+  --control: var(--text);
+  --bad: var(--text);
+  --review: var(--text);
+
+  color: var(--text);
+}
+
+.coral {
+  --ground: var(--coral);
+  --edge: light-dark(#ad6950, #ffc9b4);
+}
+
+.sky {
+  --ground: var(--sky);
+  --edge: light-dark(#7387a8, #d3e2fb);
+}
+
+.azure {
+  --ground: var(--azure);
+  --edge: light-dark(#496697, #9dbaec);
+}
+
+.cobalt {
+  --ground: var(--cobalt);
+  --edge: light-dark(#274376, #6f93d6);
+}
+
+.navy {
+  --ground: var(--navy);
+  --edge: light-dark(#182b52, #5b7cc0);
+}
+
+.layer {
+  border-radius: 8px;
+  background: var(--ground);
+  box-shadow: 0 8px 0 var(--edge);
+}
+
+@media (forced-colors: active) {
+  .layer {
+    border: 1px solid;
+  }
+}
