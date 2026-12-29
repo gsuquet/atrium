@@ -29,8 +29,9 @@ What this asks of the code:
 * **The words of a tool stay in its adapter.** The core says "a change", only the GitHub adapter says "pull request".
 
 Every port asks its adapter the name of its tool, and whether it works. Three ports ask more today, because the first
-paths need them: `sign-in` gives the groups of a person, or says that it does not know them. `code` reads the documents and the versions of a repository, saves a change, and lists the changes it
-saved. `delivery` tells how far each merged change is. Each other port grows with the first path that needs it.
+paths need them: `sign-in` gives the groups of a person, or says that it does not know them. `code` reads the documents
+and the versions of a repository, saves a change, and lists the changes it saved. `delivery` tells how far each merged
+change is. Each other port grows with the first path that needs it.
 
 What these ports promise, beyond what the contract tests can check:
 
@@ -104,10 +105,10 @@ The same code runs in two places:
 | Index and usage | Two D1 databases | Two SQLite files |
 | Regular work | Cron trigger, every 5 minutes | A timer in the process |
 
-The databases and the regular work are not there yet. Neither is the sign-in: a request that brings a GitHub key in
-its `Authorization` header acts with the rights of that key, on the repository named by `GITHUB_REPOSITORY`, and
-Atrium does not keep the key. Any other request gets the pretend tools. The answer to a request with a key says how
-long GitHub took for each part, in its `Server-Timing` header.
+The databases and the regular work are not there yet. Nor can anybody sign in on the website: a request that brings a
+GitHub key in its `Authorization` header acts with the rights of that key, on the repository named by
+`GITHUB_REPOSITORY`, if the person may write there, and Atrium does not keep the key. Any other request gets the pretend
+tools. The answer to a request with a key says how long GitHub took for each part, in its `Server-Timing` header.
 
 ## Where everything is kept
 
@@ -137,10 +138,10 @@ spec:
   openTo: internet
 ```
 
-The kind is Platform, Person, Group, Project, Component, Resource or Endpoint. It must fit the folder, and `metadata.name` must
-be the name in the path; the platform is called `platform`. The project of a component is only in its path. These files
-are not for a cluster: no cluster knows these kinds, and Argo CD must leave them alone. What runs, and how well, is
-never written in them, so they have no `status`.
+The kind is Platform, Person, Group, Project, Component, Resource or Endpoint. It must fit the folder, and
+`metadata.name` must be the name in the path; the platform is called `platform`. The project of a component is only in
+its path. These files are not for a cluster: no cluster knows these kinds, and Argo CD must leave them alone. What runs,
+and how well, is never written in them, so they have no `status`.
 
 [Decision 5](../decisions/0005-one-file-for-each-thing.md) says why. A file that cannot be read stops the paths of its
 own project only, and Atrium names the file and its fault. A field with a typo, such as `limit` for `limits`, is a fault
@@ -162,7 +163,8 @@ leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-ou
 * A project belongs to a person, `owner: lea`, or to a group, `owner: group:makers`. Its members are written the same
   way. Whoever is in the group has the right of the group, and the widest of their rights counts.
 * A limit belongs to an owner. A person has one for the projects of their own, and a group has one for all of its
-  projects together. Without a file it is the limit in `platform.yaml`.
+  projects together. A person without a file, and a group whose file names no limits, have the limits in
+  `platform.yaml`.
 * A group needs a file before it can own a project. Many tools let anybody make a group, and each one would bring a new
   limit.
 * Who runs the platform has no limit when their own file says so. When the file of a group says so, the projects of the

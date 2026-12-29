@@ -118,15 +118,26 @@ const rowOf = ({ name, runsPlatform, limits }: HolderSeen) => ({
 
 function Holders(props: {
   holders: readonly HolderSeen[];
+  folder: string;
+  faults: readonly FaultSeen[];
   none: string;
   children: (holder: HolderSeen) => Element;
 }) {
+  const isBroken = () => props.faults.some(({ path }) => path.startsWith(`${props.folder}/`));
   return (
-    <Show when={props.holders.length > 0} fallback={<p>{props.none}</p>}>
-      <Rows>
-        <For each={props.holders}>{props.children}</For>
-      </Rows>
-    </Show>
+    <>
+      <Show when={props.holders.length > 0}>
+        <Rows>
+          <For each={props.holders}>{props.children}</For>
+        </Rows>
+      </Show>
+      <Show when={isBroken()}>
+        <p>A file in {props.folder} has a mistake. Infrastructure says which one.</p>
+      </Show>
+      <Show when={props.holders.length === 0 && !isBroken()}>
+        <p>{props.none}</p>
+      </Show>
+    </>
   );
 }
 
@@ -140,12 +151,22 @@ function Access(props: { seen: PlatformSeen }) {
         </p>
       </Section>
       <Section title="Groups" detail="With a file in groups, in Git. They can own projects.">
-        <Holders holders={props.seen.groups} none="No group has a file yet.">
+        <Holders
+          folder="groups"
+          faults={props.seen.faults}
+          holders={props.seen.groups}
+          none="No group has a file yet."
+        >
           {(group) => <Row {...rowOf(group)} icon="users" />}
         </Holders>
       </Section>
       <Section title="Exceptions" detail="People with a file of their own in people, in Git.">
-        <Holders holders={props.seen.people} none="Nobody has a file of their own.">
+        <Holders
+          folder="people"
+          faults={props.seen.faults}
+          holders={props.seen.people}
+          none="Nobody has a file of their own."
+        >
           {(person) => <Row {...rowOf(person)} icon="user" href={hrefs.person(person.name)} />}
         </Holders>
       </Section>

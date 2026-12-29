@@ -10,7 +10,7 @@ import {
   specOf,
   textsAnywhere,
 } from "./files.ts";
-import { asGroup, groupIn, readName } from "./owners.ts";
+import { asGroup, groupIn, meant, readName } from "./owners.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
@@ -207,8 +207,10 @@ function sourceOf(fields: Fields): Component["source"] {
 
 function ownerIn(document: Json | undefined): string | undefined {
   const { owner } = specIn(document);
-  if (typeof owner === "string" && owner !== "") return owner;
-  if (isDocument(owner)) return typeof owner.group === "string" ? asGroup(owner.group) : undefined;
+  if (typeof owner === "string" && owner !== "") {
+    return groupIn(meant(owner)) === "" ? undefined : meant(owner);
+  }
+  if (isDocument(owner) && typeof owner.group === "string") return asGroup(owner.group);
   const named = textsAnywhere(document, "owner", ["metadata", "members"]).filter(Boolean);
   const [one, ...others] = new Set(named);
   return others.length === 0 ? one : undefined;
@@ -216,7 +218,9 @@ function ownerIn(document: Json | undefined): string | undefined {
 
 function changersIn(document: Json | undefined): string[] {
   const members = specIn(document).members ?? (isDocument(document) ? document.members : {});
-  return Object.entries(members ?? {}).flatMap(([name, may]) => (may === "change" ? [name] : []));
+  return Object.entries(members ?? {}).flatMap(([name, may]) =>
+    may === "change" ? [meant(name)] : [],
+  );
 }
 
 function claimedBy(component: Component | undefined, document: Json | undefined): string[] {
@@ -227,6 +231,7 @@ function claimedBy(component: Component | undefined, document: Json | undefined)
 const projectOf = (described: Described) =>
   "project" in described ? described.project : undefined;
 
+const strayHolder = /^(people|groups)\/.*\.ya?ml$/;
 const strayFile = /^projects\/([^/]+)\/.*\.ya?ml$/;
 
 const byProject = (one: string, other: string) => {
@@ -280,10 +285,12 @@ export function readDocuments(documents: Documents): Description {
   for (const path of [...documents.keys()].sort(byProject)) {
     const described = describedAt(path);
     if (!described) {
+      const text = "Atrium does not know this kind of file here";
       const project = strayFile.exec(path)?.[1];
-      if (!project) continue;
-      mentioned.add(project);
-      faults.push({ path, project, text: "Atrium does not know this kind of file here" });
+      if (project) {
+        mentioned.add(project);
+        faults.push({ path, project, text });
+      } else if (strayHolder.test(path)) faults.push({ path, text });
       continue;
     }
     if (described.kind === "Platform") continue;
@@ -342,8 +349,13 @@ export function readDocuments(documents: Documents): Description {
   const ownerOf = (fields: Fields) => {
     const owner = readName(fields.text("owner"), "spec.owner");
     const group = groupIn(owner);
-    if (group !== undefined && !documents.has(groupPath(group))) {
-      throw new Unreadable(`spec.owner is “${owner}”, and ${groupPath(group)} is missing`);
+    if (group === undefined) return owner;
+    const path = groupPath(group);
+    if (describedAt(path)?.kind !== "Group") {
+      throw new Unreadable(`spec.owner is “${owner}”, and the name of a group has no / in it`);
+    }
+    if (!documents.has(path)) {
+      throw new Unreadable(`spec.owner is “${owner}”, and ${path} is missing`);
     }
     return owner;
   };

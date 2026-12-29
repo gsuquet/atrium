@@ -11,7 +11,7 @@ export interface Entry {
   object: (Partial<Blob> & { entries?: Entry[] }) | null;
 }
 
-const described = /^(platform|people\/.+|groups\/.+|projects\/.+)\.yaml$/;
+const described = /^(platform|people\/.+|groups\/.+|projects\/.+)\.ya?ml$/;
 
 function documentOf({ text, isTruncated }: Partial<Blob>): Json {
   if (!text || isTruncated) return text ?? "";

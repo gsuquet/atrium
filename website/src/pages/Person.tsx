@@ -10,7 +10,6 @@ import { NothingHere } from "../shell/Problem.tsx";
 import { retired } from "../states.ts";
 import { holds, isGone } from "../things.ts";
 import { count, euros } from "../words.ts";
-import { whatTheyDo } from "./platformWords.ts";
 
 export function Person(props: PageProps) {
   const { projects } = useAtrium();
@@ -24,7 +23,7 @@ export function Person(props: PageProps) {
           title={found().name}
           back={{ label: "Access", href: hrefs.platform("access") }}
           icon="user"
-          lead={whatTheyDo(found())}
+          lead={found().runsPlatform ? "Runs the platform" : undefined}
         >
           <Columns>
             <Column>
@@ -42,8 +41,8 @@ export function Person(props: PageProps) {
               </Section>
               <Section title="Access">
                 <p>
-                  It is written in people/{found().name}.yaml. To change the limits, or who runs the
-                  platform, change that file in Git.
+                  It is written in people/{found().name}.yaml. To change the limits, change that
+                  file in Git. A group with a file can also let its people run the platform.
                 </p>
               </Section>
             </Column>

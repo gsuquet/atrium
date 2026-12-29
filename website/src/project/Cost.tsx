@@ -76,7 +76,14 @@ export function Cost(props: { project: ProjectSeen }) {
         </Section>
         <Show
           when={props.project.owner === me().name}
-          fallback={<p>It counts in the costs of {called(props.project.owner)}.</p>}
+          fallback={
+            <p>
+              {props.project.retired
+                ? "It is retired, so it does not count in the costs of"
+                : "It counts in the costs of"}{" "}
+              {called(props.project.owner)}.
+            </p>
+          }
         >
           <MyLimit />
           <Show when={props.project.retired && !isGone(props.project)}>

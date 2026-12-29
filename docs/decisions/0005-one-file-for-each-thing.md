@@ -2,8 +2,8 @@
 
 Proposed in December 2026.
 
-**Decision.** Git describes each project, component, resource and endpoint in one small file. People and groups have
-one only when they need other limits or rights than everyone, as
+**Decision.** Git describes each project, component, resource and endpoint in one small file. A group has
+one when it owns projects or runs the platform, and a person only as an exception, as
 [decision 7](0007-people-outside-git-rules-inside.md) says. Atrium adds or
 changes these files, keeps the fields it does not know, and never writes the settings of a tool. What the platform
 offers, and at what price, is one more file, `platform.yaml`. Something retired keeps its file, with a mark that says

@@ -49,6 +49,17 @@ it("says so when there is no group and no exception", async () => {
   const { "groups/makers.yaml": _, "people/ana.yaml": __, ...others } = documents;
   const alone = { ...others, ...filesOf({ "people/sam.yaml": { runsPlatform: true } }) };
   await see(asSam({ documents: alone }).visit("/platform/access"), "No group has a file yet");
+  const { "people/sam.yaml": ___, ...nobody } = alone;
+  const byGroup = { ...nobody, ...filesOf({ "groups/makers.yaml": { runsPlatform: true } }) };
+  const root = asSam({ documents: byGroup }).visit("/platform/access");
+  await see(root, "makers", "Runs the platform", "Nobody has a file of their own.");
+});
+
+it("does not say that no group has a file when one has a mistake", async () => {
+  const broken = { ...documents, ...filesOf({ "groups/makers.yaml": { limit: 1 } }) };
+  const root = asSam({ documents: broken }).visit("/platform/access");
+  await see(root, "A file in groups has a mistake");
+  expect(root.textContent).not.toContain("No group has a file yet");
 });
 
 it("shows the people with a file of their own", async () => {
@@ -95,7 +106,7 @@ it("does not count what is retired in a place", async () => {
 it("shows the limits of a person, their projects and where to change them", async () => {
   const lea = filesOf({ "people/lea.yaml": { limits: { projects: 5, cost: 40 } } });
   const root = asSam({ documents: { ...documents, ...lea } }).visit("/platform/people/lea");
-  await see(root, "Uses the platform", "€40 a month", "people/lea.yaml");
+  await see(root, "€40 a month", "people/lea.yaml");
   expect(texts(root, "main li strong")).toEqual(["shop"]);
 });
 

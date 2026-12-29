@@ -21,11 +21,14 @@ export function calledFirst(owner: string): string {
 export const whoOwns = (owner: string, project: string) =>
   `${called(owner)}, ${groupIn(owner) === undefined ? "who" : "which"} owns ${project}`;
 
-export function readName(written: string, field: string): string {
+export function meant(written: string): string {
   const [first = "", ...rest] = written.split(":");
-  const group = rest.join(":");
   const isGroup = rest.length > 0 && isAlmost(first.trim(), word);
-  if (isGroup && (first !== word || group === "" || group.trim() !== group)) {
+  return isGroup ? asGroup(rest.join(":").trim()) : written;
+}
+
+export function readName(written: string, field: string): string {
+  if (meant(written) !== written || written === mark) {
     throw new Unreadable(`${field} is “${written}”, a group is written as ${asGroup("makers")}`);
   }
   return written;

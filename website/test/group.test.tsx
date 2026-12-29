@@ -15,7 +15,7 @@ const withLea = (project: object = {}) => ({
 
 it("says that you own a project with your group", async () => {
   const root = asMia().visit("/projects");
-  await see(root, "workshop", "You own it with the group makers");
+  await see(root, "workshop", "You own it, through the group makers");
   expect(root.textContent).not.toContain("group:");
 });
 
@@ -41,6 +41,35 @@ it("says who can bring back a retired project of a group", async () => {
   const retired = { since: "2026-12-01", until: "2099-12-31", by: "mia" };
   const root = atrium({ documents: withLea({ retired }) }).visit("/projects/workshop");
   await see(root, "Only the group makers can bring it back");
+  const cost = asMia({ documents: withLea({ retired }) }).visit("/projects/workshop/cost");
+  await see(cost, "does not count in the costs of the group makers");
+});
+
+it("says on Home for which group a project is", async () => {
+  await see(asMia().visit("/"), "for the group makers");
+});
+
+it("says that the group can correct a file that nobody else can", async () => {
+  const bad = filesOf({ "projects/workshop/components/bench.yaml": { type: "robot" } });
+  const root = atrium({ documents: { ...withLea(), ...bad } }).visit("/projects/workshop");
+  await see(root, "The group makers can correct it in Git.");
+});
+
+it("does not blame a file of the group for costs of your own", async () => {
+  const robot = { type: "robot" };
+  const own = { ...workshop, owner: "mia" };
+  const root = asMia({
+    documents: {
+      ...documents,
+      ...filesOf({
+        "projects/own/project.yaml": own,
+        "projects/own/components/mine.yaml": robot,
+        "projects/workshop/components/bench.yaml": robot,
+      }),
+    },
+  }).visit("/you");
+  await see(root, "projects/own/components/mine.yaml");
+  expect(root.textContent).not.toContain("bench.yaml");
 });
 
 it("starts a project for a group", async () => {

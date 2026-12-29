@@ -35,6 +35,21 @@ it("writes down what it asked GitHub, and never the key", async () => {
   expect(lines.join()).not.toContain(key);
 });
 
+it("lets nobody in who may not write to the repository, whatever the pretend tools say", async () => {
+  const { ask } = start({
+    people: { [key]: { login: "sam", rights: "merge", permission: "READ" } },
+  });
+  const answer = await ask("me");
+  expect(answer.status).toBe(409);
+  expect(await answer.json()).toMatchObject({ obstacle: { title: "sam has no access yet" } });
+});
+
+it("lets in who may write to the repository, without a file and without a group", async () => {
+  const { ask } = start({ people: { [key]: { login: "kim", rights: "merge" } } });
+  const kim = { name: "kim", runsPlatform: false, groups: [] };
+  expect(await (await ask("me")).json()).toMatchObject(kim);
+});
+
 it("shows the pretend projects without a key, and does not ask GitHub", async () => {
   const { lines, ask } = start();
   const answer = await ask("me", undefined, "");

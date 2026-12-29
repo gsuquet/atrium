@@ -5,6 +5,7 @@ import { type Changes, limited, prepareAs, retired } from "./example-paths.test-
 import { noAnswer, tools } from "./example-tools.test-support.ts";
 import { me, platform, prepare } from "./index.ts";
 import { costsOf } from "./limits.ts";
+import { peopleOf } from "./words.ts";
 
 const workshop = "projects/workshop/project.yaml";
 const ofMakers = { owner: "group:makers", members: {}, privacy: "private", runs: "paid" };
@@ -31,6 +32,7 @@ describe("A project of a group", () => {
     };
     expect(right("mia", { "group:makers": "change", mia: "look" })).toEqual([true, true]);
     expect(right("mia", { mia: "change", "group:makers": "look" })).toEqual([true, true]);
+    expect(right("mia", { mia: "look", "group:makers": "change" })).toEqual([true, true]);
     expect(right("mia", { "group:makers": "look" })).toEqual([false, true]);
     expect(right("mia", { makers: "change" })).toEqual([false, false]);
     expect(right("lea", { "group:makers": "look" })).toEqual([true, true]);
@@ -71,6 +73,44 @@ describe("A project of a group", () => {
         why: "Only the group makers, which owns workshop, can retire it.",
       }),
     );
+  });
+
+  it("is called by its group everywhere", () => {
+    const changes = { ...makers, [workshop]: { ...ofMakers, members: { sam: "look" } } };
+    const only = { ...changes, [`${shop}/project.yaml`]: { ...ofMakers, owner: "lea" } };
+    const seen = prepareAs(
+      "sam",
+      "component",
+      {},
+      {
+        ...only,
+        "projects/blog/project.yaml": undefined,
+        "projects/atrium/project.yaml": undefined,
+        "projects/atrium/components/atrium.yaml": undefined,
+      },
+    );
+    expect(seen.obstacle?.text).toBe(
+      "Ask the group makers, which owns workshop, to let you change it.",
+    );
+    expect(peopleOf("projects", "group:makers")).toBe("the other projects of the group makers");
+  });
+
+  it("says before it is retired that a mistake would keep it from coming back", () => {
+    const broken = { ...makers, "groups/makers.yaml": { limit: 3 } };
+    const { undo, warnings } = prepareAs("mia", "retire", { what: "project:workshop" }, broken);
+    expect(JSON.stringify([undo, warnings])).toContain("groups/makers.yaml has a mistake.");
+  });
+
+  it("uses no repository of a project with another owner, and says so", () => {
+    const own = { ...ofMakers, owner: "mia", runs: "cloud" };
+    const site = { type: "web-app", repository: "a.example/mia/site", runs: "cloud" };
+    const { fault } = prepareAs(
+      "mia",
+      "component",
+      { project: "workshop", name: "list", source: "a.example/mia/site" },
+      { ...makers, "projects/own/project.yaml": own, "projects/own/components/site.yaml": site },
+    );
+    expect(fault("source")).toContain("A project with another owner uses this repository.");
   });
 
   it("comes back only within the limit of the group", () => {
@@ -131,6 +171,10 @@ describe("Start a project", () => {
     const { written, row, checks } = start("mia", { owner: "group:makers" });
     expect(written).toMatchObject({ [garden]: { owner: "group:makers" } });
     expect(row("Owner")).toBe("The group makers");
+    const only = start("mia", { owner: "group:makers", audience: "me" });
+    expect(only.question("audience")?.choices?.[0]?.text).toBe("Only the group");
+    expect(only.written).toMatchObject({ [garden]: { runs: "cloud" } });
+    expect(start("mia", { audience: "me" }).written).toMatchObject({ [garden]: { runs: "home" } });
     expect(checks?.map(({ text }) => text)).toContain(
       "It is project 2 of the 2 the group makers can have",
     );
@@ -177,7 +221,43 @@ describe("The files", () => {
 
   it("still know the group when it is written as a field", () => {
     expect(faultOf({ owner: { group: "makers" } })?.owner).toBe("group:makers");
-    expect(faultOf({ owner: { name: "makers" } })).not.toHaveProperty("owner");
+    expect(faultOf({ owner: { name: "mia" } })?.owner).toBe("mia");
+  });
+
+  it.each(["Group:makers", "groups:makers", "group: makers", " group:makers"])(
+    "count a project of “%s” for the group that is meant, and tell its people",
+    (owner) => {
+      const changes = { ...makers, "groups/makers.yaml": limited(1, 10) };
+      const world = worldFor("mia", { ...changes, [workshop]: { ...ofMakers, owner } });
+      expect(world.owned("group:makers")).toBe(1);
+      expect(world.uncounted("group:makers")).toBe(`${workshop} has a mistake.`);
+      expect(world.uncounted("mia")).toBeUndefined();
+      expect(world.faults).toHaveLength(1);
+      const member = { owner: "lea", members: { [owner]: "change" } };
+      expect(worldFor("mia", { [workshop]: { ...ofMakers, ...member } }).faults).toHaveLength(1);
+    },
+  );
+
+  it("do not hide a project of a group without a name from the limits", () => {
+    expect(worldFor("lea", { [workshop]: { ...ofMakers, owner: "group:" } }).unowned).toBe(true);
+  });
+
+  it.each(["people/kim.yml", "people/team/kim.yaml", "groups/org/makers.yaml"])(
+    "name %s, whose limits would not be read",
+    (path) => {
+      expect(readDocuments(documents({ [path]: limited(1, 1) })).faults).toEqual([
+        { path, text: "Atrium does not know this kind of file here" },
+      ]);
+    },
+  );
+
+  it("do not let a group in a folder own a project", () => {
+    const text = "spec.owner is “group:org/makers”, and the name of a group has no / in it";
+    const changes = { "groups/org/makers.yaml": {}, [workshop]: ofMakers };
+    const { faults } = readDocuments(
+      documents({ ...changes, [workshop]: { ...ofMakers, owner: "group:org/makers" } }),
+    );
+    expect(faults).toContainEqual(expect.objectContaining({ path: workshop, text }));
   });
 
   it("with a mistake are told to the people of a group that can correct them", () => {

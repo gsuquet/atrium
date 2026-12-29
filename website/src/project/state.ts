@@ -17,7 +17,7 @@ export const rights = { own: "own it", change: "may change it", look: "may look"
 
 function owning({ owner, may }: ProjectSeen) {
   if (may !== "own") return `${calledFirst(owner)} owns it, and you ${rights[may]}`;
-  return groupIn(owner) === undefined ? "You own it" : `You own it with ${called(owner)}`;
+  return groupIn(owner) === undefined ? "You own it" : `You own it, through ${called(owner)}`;
 }
 
 export const faultsOf = ({ projects }: Atrium, project: string) =>

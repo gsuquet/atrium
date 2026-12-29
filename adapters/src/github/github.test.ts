@@ -78,6 +78,7 @@ describe("What GitHub reads", () => {
         "people/sam.yaml": "runsPlatform: true\n",
         "people/notes.md": "notes",
         "groups/makers.yaml": "{}\n",
+        "people/kim.yml": "{}\n",
         "projects/shop/project.yaml": "owner: lea\n",
         "projects/shop/components/web.yaml": "type: web-app\n",
         "projects/shop/components/deep/er.yaml": "type: web-app\n",
@@ -90,6 +91,7 @@ describe("What GitHub reads", () => {
       "platform.yaml": { domains: ["example.com"] },
       "people/sam.yaml": { runsPlatform: true },
       "groups/makers.yaml": {},
+      "people/kim.yml": {},
       "projects/shop/project.yaml": { owner: "lea" },
       "projects/shop/components/web.yaml": { type: "web-app" },
     });
