@@ -687,3 +687,30 @@ it("puts the focus on what is chosen when you change it", async () => {
   change(root, "What does it store?");
   expect(document.activeElement).toBe(find(root, 'input[value="A database"]'));
 });
+
+const arriveFromElsewhere = (href: string) => {
+  history.pushState(null, "", href);
+  dispatchEvent(new PopStateEvent("popstate"));
+  flush();
+};
+
+it("starts at the questions when somebody else made the address", async () => {
+  const root = atrium().visit("/");
+  await see(root, "Good");
+  arriveFromElsewhere("/paths/project?name=garden#check");
+  await titled(root, "Start a project");
+  await see(root, "Already chosen for you", "garden");
+  arriveFromElsewhere("/paths/project?name=kitchen#check");
+  await see(root, "kitchen");
+  expect(heading(root)).toBe("Start a project");
+  press(root, "Check it");
+  await titled(root, "Start a project called kitchen");
+});
+
+it("goes back to the questions when the browser brings the page back as it was", async () => {
+  const root = atrium().visit("/paths/project?name=garden#check");
+  await titled(root, "Start a project called garden");
+  dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  flush();
+  await titled(root, "Start a project");
+});

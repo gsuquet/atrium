@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { linkTo } from "../outside.ts";
 import { Button, TextButton } from "./Button.tsx";
 import type { Action } from "./Press.tsx";
 import { type Status, StatusMark } from "./StatusMark.tsx";
@@ -31,8 +32,8 @@ export function Preview(props: {
               </Button>
             )}
           </Show>
-          <Show when={props.address}>
-            {(address) => <TextButton href={`https://${address()}`}>Open it</TextButton>}
+          <Show when={props.address && linkTo(props.address)}>
+            {(href) => <TextButton href={href()}>Open it</TextButton>}
           </Show>
           <Show when={props.change}>
             {(change) => <TextButton href={change().href}>Change {change().number}</TextButton>}

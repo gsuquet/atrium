@@ -189,6 +189,7 @@ it("keeps the message while the mouse is on it", async () => {
 it("does not tell the end of a change of a muted project", async () => {
   const { walk, finishChecks, visit } = atrium({ checks: "wait" });
   localStorage.setItem("atrium-muted", JSON.stringify(["garden"]));
+  localStorage.setItem("atrium-person", '"lea"');
   const muted = await walk("project", { name: "garden" });
   const root = visit("/projects");
   await vi.waitFor(() => find(root, ".bell"));
