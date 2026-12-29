@@ -218,6 +218,7 @@ describe("the rights, with a Git that takes everything", () => {
     for (const name of ["kim", "mia", "noa"]) {
       const { adapters, saved } = open(changes);
       const asked = { path, answers, now, who: { name, agent: false } };
+      expect((await prepare(adapters, asked)).state).not.toBe("ready");
       const answer = await press(adapters, { ...asked, seen, typed: toType(answers) });
       expect(answer.outcome).not.toBe("saved");
       expect(saved).toEqual([]);
