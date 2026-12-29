@@ -38,8 +38,10 @@ function connect(start: GitHubStart = { checks: ["types"] }) {
   };
   const setting = { repository: "example/projects", fetch: measured, now: github.time };
   const keys: string[] = [];
+  const asked: string[] = [];
   const { code, lately } = createGitHub({
     ...setting,
+    tell: ({ doing }) => void asked.push(doing),
     token: "reads",
     tokenToWrite: async () => {
       keys.push("writes");
@@ -54,7 +56,7 @@ function connect(start: GitHubStart = { checks: ["types"] }) {
     const pressedNow = { ...pressed, by, at: new Date(github.time()).toISOString() };
     return code.save({ edit: { kind: "write", documents }, base: revision, pressed: pressedNow });
   };
-  return { github, code, lately, press, keys, sizes };
+  return { github, code, lately, press, keys, sizes, asked };
 }
 
 describe("The last changes, for the index", () => {
@@ -106,22 +108,50 @@ describe("The last changes, for the index", () => {
     expect(Math.max(...sizes)).toBeLessThan(100_000);
   });
 
-  it("read again what ended only when it is open again", async () => {
+  it("read again what ended only when Git says something else now", async () => {
+    const { github, lately, press } = connect();
+    await press();
+    const [pull] = github.pulls;
+    if (!pull) throw new Error("No pull request");
+    const asked = { ...again, settled: [{ id: "1", isMerged: false }] };
+    pull.state = "CLOSED";
+    expect((await lately(asked)).changes).toEqual([]);
+    pull.state = "OPEN";
+    expect((await lately(asked)).changes).toHaveLength(1);
+    github.finishChecks("1");
+    expect((await lately(asked)).changes).toMatchObject([{ change: { state: "merged" } }]);
+    const merged = { ...again, settled: [{ id: "1", isMerged: true }] };
+    expect((await lately(merged)).changes).toEqual([]);
+  });
+
+  it("read what came late only while the index still has it", async () => {
+    const { github, lately, press, asked } = connect();
+    github.beforeNext("createRef", () => github.push({ "people/kim.yaml": "{}\n" }));
+    expect(await press()).toBe("moved");
+    asked.length = 0;
+    await lately(again);
+    expect(asked).toEqual(["list"]);
+    expect((await lately({ ...again, waiting: ["1"] })).gone).toEqual(["1"]);
+  });
+
+  it("say that a change is in only once GitHub names its commit", async () => {
     const { github, lately, press } = connect();
     await press();
     github.finishChecks("1");
-    const asked = { ...again, settled: ["1"] };
-    expect((await lately(asked)).changes).toEqual([]);
     const [pull] = github.pulls;
-    if (pull) pull.state = "OPEN";
-    expect((await lately(asked)).changes).toHaveLength(1);
+    const commit = pull?.mergeCommit;
+    if (!pull || !commit) throw new Error("Not merged");
+    delete pull.mergeCommit;
+    expect((await lately(again)).changes).toMatchObject([{ change: { state: "checking" } }]);
+    pull.mergeCommit = commit;
+    expect((await lately(again)).changes).toMatchObject([{ change: { revision: commit } }]);
   });
 
-  it("name what Atrium proposed again after it came late", async () => {
+  it("leave out what Atrium proposed again after it came late", async () => {
     const { github, lately, press } = connect({ checks: ["types"] });
     github.beforeNext("createRef", () => github.push({ "people/kim.yaml": "{}\n" }));
     expect(await press()).toBe("moved");
-    expect(await lately(first)).toMatchObject({ changes: [], gone: ["1"] });
+    expect(await lately(first)).toMatchObject({ changes: [], gone: [] });
   });
 });
 
@@ -203,15 +233,27 @@ describe("What stopped and stays open on GitHub", () => {
     expect(all.keys).toEqual([]);
   });
 
-  it("is closed ten at a time, so that a run stays short", async () => {
+  it("is closed five at a time, so that a run stays short", async () => {
     const all = connect();
-    for (let made = 0; made < 12; made += 1) await all.press();
+    for (let made = 0; made < 7; made += 1) await all.press();
     all.github.push({ "people/kim.yaml": "{}\n" });
     all.github.wait(minutes(5));
     await (await all.lately(first)).tidy();
     expect(open(all)).toBe(2);
     await (await all.lately(first)).tidy();
     expect(open(all)).toBe(0);
+  });
+
+  it("is left alone when it went in, although GitHub does not say so", async () => {
+    const all = connect();
+    await all.press();
+    all.github.mergeWithoutMarking();
+    all.github.finishChecks("1");
+    for (let made = 0; made < 6; made += 1) all.github.push({ "people/kim.yaml": `${made}\n` });
+    all.github.wait(minutes(5));
+    const settled = [{ id: "1", isMerged: true }];
+    await (await all.lately({ ...again, settled })).tidy();
+    expect(all.github.pulls[0]?.state).toBe("OPEN");
   });
 
   it("does not stop the others when GitHub does not answer about one", async () => {

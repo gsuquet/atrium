@@ -43,10 +43,17 @@ export function titleOf({ project, summary }: Pressed): string {
   return title.length > longest ? `${title.slice(0, longest - 1)}…` : title;
 }
 
-export const recordOf = (pressed: Pressed) => mark + JSON.stringify(pressed);
+const skipsChecks = /\[(?=(skip|no|ci|actions)\b)/gi;
+
+const written = (value: object) => JSON.stringify(value).replace(skipsChecks, "\\u005b");
+
+export const recordOf = (pressed: Pressed) => mark + written(pressed);
 
 const markedIn = (message: string, wanted: string) =>
-  message.split("\n").find((one) => one.startsWith(wanted));
+  message
+    .split("\n")
+    .slice(1)
+    .find((one) => one.startsWith(wanted));
 
 export const lineIn = (message: string) => markedIn(message, mark);
 
@@ -66,7 +73,7 @@ export function pressedIn(message: string): Pressed | undefined {
 }
 
 export const versionLine = ({ id, name, note }: Version) =>
-  versionMark + JSON.stringify({ id, name, note });
+  versionMark + written({ id, name, note });
 
 export function versionInside(message: string): Version | undefined {
   const found = readIn(message, versionMark);

@@ -17,7 +17,7 @@ export type AskMany = <Data>(
   doing: string,
   query: string,
   variables: object,
-) => Promise<ReadonlyMap<string, Data | null>>;
+) => Promise<{ found: ReadonlyMap<string, Data | null>; unread: ReadonlySet<string> }>;
 
 export type Post = <Data>(doing: string, path: string, body: object) => Promise<Data>;
 
@@ -43,6 +43,8 @@ export const isKey = (text: string) => key.test(text);
 
 export const isForbidden = (error: unknown) =>
   error instanceof GitHubFault && error.type === "FORBIDDEN";
+
+const isClosed = (type?: string) => type === "NOT_FOUND" || type === "FORBIDDEN";
 
 export const isMissing = (error: unknown, about: string) =>
   error instanceof GitHubFault && error.type === "NOT_FOUND" && error.about === about;
@@ -125,13 +127,15 @@ export function connectToMany(connection: Connection): AskMany {
     );
     if (!data) throw new GitHubFault(errors[0]?.message ?? "GitHub answered nothing");
     const found = new Map(Object.entries(data as Record<string, Data | null>));
+    const unread = new Set<string>();
     for (const { path, message, type } of errors) {
       if (isHidden(path, message, type)) continue;
       const about = String(path?.[0]);
       connection.tell?.({ doing: `read ${about}`, milliseconds: 0, fault: message });
       found.delete(about);
+      if (!isClosed(type)) unread.add(about);
     }
-    return found as ReadonlyMap<string, Data | null>;
+    return { found, unread };
   }
   return (doing, query, variables) => timed(connection, doing, () => ask<never>(query, variables));
 }

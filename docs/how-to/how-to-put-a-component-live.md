@@ -1,11 +1,12 @@
 # How to let Atrium put a component live
 
 Atrium can move a version of a component live on GitHub, and go back to an older one.
-[Decision 10](../decisions/0010-versions-live-in-their-repository.md) says why it works this way.
+[Decision 11](../decisions/0011-versions-live-in-their-repository.md) says why it works this way.
 
 You need:
 
-* An Atrium that [writes alone](how-to-let-atrium-write-alone.md).
+* An Atrium that [writes alone](how-to-let-atrium-write-alone.md). A request that brings its own GitHub key sees no
+  versions.
 * A component in a place that has `previews: true` in `platform.yaml`, and whose `repository` is on GitHub, such as
   `github.com/<your login>/site`.
 * A plan that has rulesets for that repository: on the free plan of GitHub, it has to be public.
@@ -29,16 +30,13 @@ else could take its name later.
 
 ## Hold the App with rules
 
-Do this before you give Atrium access.
+Do the first two steps before you give Atrium access.
 
 1. In the settings of the repository, switch on **Allow squash merging**, **Allow auto-merge** and **Automatically delete
    head branches**.
 2. Under **Rules**, add a ruleset for the default branch: require a pull request, and require at least one status check
    with **Require branches to be up to date before merging**. Give nobody a bypass. Ask for no approval: nobody would
    give it when Atrium goes back a version.
-3. Add a second ruleset for the branches `atrium/**` that restricts creations, updates and deletions, and let only the
-   App bypass it.
-
 What is on the main branch has to go live by itself, for example with a build of Cloudflare. Atrium only moves the
 branch.
 
@@ -48,6 +46,8 @@ branch.
    permission in [the installation](https://github.com/settings/installations). Atrium reads there where a preview opens and
    whether it works.
 2. In the same installation, add the repository under **Only select repositories**.
+3. In the repository, add a second ruleset for the branches `atrium/**` that restricts creations, updates and deletions,
+   and let only the App bypass it. Then what goes back is what the person confirmed.
 
 ## Try it
 
@@ -59,8 +59,11 @@ branch.
 
 ## When something goes wrong
 
-* **Atrium says that it cannot open the repository.** The App is not installed there, **Deployments** is not accepted yet, or the
-  repository was renamed. The log of the Worker says `gave the App no key: 422` for the first two.
+* **Atrium says that it has no access to the repository.** There are three causes. The App is not installed there, and the
+  log of the Worker says `Could not resolve to a Repository`. The new permission is not accepted yet, and the log says
+  `gave the App no key: 422`: then no component shows its versions. Or the repository has another name now, and the
+  component still names the old one. A repository outside GitHub, and that of the projects itself, never work.
+* **Atrium says that no check must pass.** The first ruleset is missing, its check is missing, or **Allow auto-merge** is off.
 * **Atrium says that the repository does not name the project.** Look at `.github/atrium.yaml` on the main branch: the kind, the
   name of the repository and the project have to be exact.
 * **A preview has no address.** No deployment on GitHub says where the last commit of its branch opens. You can still
@@ -69,4 +72,5 @@ branch.
   its pull request, and wait for the checks.
 * **Git refused the change.** The pull request changes a workflow, and Atrium has no permission for these. Merge it on
   GitHub.
-* **A preview is missing.** A draft, a pull request from a fork and one into another branch are not previews.
+* **A preview is missing.** A draft, a pull request from a fork and one into another branch are not previews. Atrium looks at
+  the 30 open pull requests that changed last.

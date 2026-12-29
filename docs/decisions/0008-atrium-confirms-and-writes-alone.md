@@ -35,4 +35,4 @@ platform.
 
 **The repositories of components.** A repository names its projects in a small file of its own, so that nobody can move
 the repository of somebody else. Atrium asks GitHub for a key that writes there only when the two agree.
-[Decision 10](0010-versions-live-in-their-repository.md) says how.
+[Decision 11](0011-versions-live-in-their-repository.md) says how.

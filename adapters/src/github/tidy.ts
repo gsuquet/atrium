@@ -7,8 +7,23 @@ export interface Last {
   takeBack(why: string): Promise<unknown>;
 }
 
+export const inParts = <One>(all: readonly One[], size: number): One[][] =>
+  Array.from({ length: Math.ceil(all.length / size) }, (_, part) =>
+    all.slice(part * size, (part + 1) * size),
+  );
+
+export type Settled = readonly { id: string; isMerged: boolean }[];
+
+export function settledIn(settled: Settled) {
+  const wasMerged = new Map(settled.map(({ id, isMerged }) => [id, isMerged]));
+  return (id: string, state: Pull["state"]) => {
+    const isMerged = wasMerged.get(id);
+    return isMerged || (isMerged === false && state === "CLOSED");
+  };
+}
+
 const longestSave = 120_000;
-const mostTidied = 10;
+const mostTidied = 5;
 
 export async function tidy(all: readonly Last[], now: number): Promise<void> {
   const left = all.flatMap(({ pull, change, takeBack }) => {

@@ -10,8 +10,12 @@ export interface Merged {
   headRefOid: string;
   isCrossRepository: boolean;
   viewerDidAuthor: boolean;
-  mergedBy: { login: string } | null;
+  mergedBy: { __typename: string; login: string } | null;
   mergeCommit: { oid: string } | null;
+}
+
+interface Proposed {
+  commits: { nodes: { commit: { message: string } }[] };
 }
 
 export interface Landing {
@@ -19,7 +23,7 @@ export interface Landing {
   message: string;
   tree: { oid: string };
   parents: { nodes: { oid: string }[] };
-  associatedPullRequests: { nodes: Merged[] } | null;
+  associatedPullRequests: { nodes: (Merged & Proposed)[] } | null;
 }
 
 interface Deployed {
@@ -36,6 +40,7 @@ export interface Waiting extends Checked {
   baseRefName: string;
   headRefOid: string;
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  mergeStateStatus: string;
   potentialMergeCommit: {
     tree: { oid: string };
     parents: { nodes: { oid: string }[] };
@@ -46,15 +51,16 @@ export interface Waiting extends Checked {
 }
 
 export const merged = `number title headRefName headRefOid isCrossRepository viewerDidAuthor
-  mergedBy { login }`;
+  mergedBy { __typename login }`;
 
 export const history = `history(first: 20) { nodes {
   oid message tree { oid } parents(first: 1) { nodes { oid } }
-  associatedPullRequests(first: 3) { nodes { ${merged} mergeCommit { oid } } }
+  associatedPullRequests(first: 3) { nodes { ${merged} mergeCommit { oid }
+    commits(first: 1) { nodes { commit { message } } } } }
 } }`;
 
 export const waiting = `id number title headRefName isCrossRepository isDraft baseRefName
-  headRefOid mergeable ${rollup}
+  headRefOid mergeable mergeStateStatus ${rollup}
   potentialMergeCommit { tree { oid } parents(first: 1) { nodes { oid } } }
   last: commits(last: 1) { nodes { commit {
     tree { oid }
@@ -63,14 +69,33 @@ export const waiting = `id number title headRefName isCrossRepository isDraft ba
     }
   } } }`;
 
-const plainLogin = (login: string) => login.replace(/\[bot\]$/, "");
+const longestText = 300;
+const cut = (text: string) =>
+  text.length > longestText ? `${text.slice(0, longestText - 1)}…` : text;
+
+const textsOf = ({ id, name, note }: Version): Version => ({
+  id,
+  name: cut(name),
+  note: cut(note),
+});
+
+const loginOf = ({ __typename, login }: NonNullable<Merged["mergedBy"]>) =>
+  __typename === "Bot" ? `${login.replace(/\[bot\]$/, "")}[bot]` : login;
 
 export const isMergedBy = ({ mergedBy }: Pick<Merged, "mergedBy">, viewer: string) =>
-  mergedBy !== null && viewer !== "" && plainLogin(mergedBy.login) === plainLogin(viewer);
+  mergedBy !== null && loginOf(mergedBy) === viewer;
 
 export interface Landed {
   version: Version;
   commit: Landing;
+}
+
+function versionSaidIn(pull: Merged & Proposed, message: string, viewer: string) {
+  if (isOfAtrium(pull)) {
+    const proposed = pull.commits.nodes[0]?.commit.message ?? "";
+    return pull.viewerDidAuthor ? versionInside(proposed) : undefined;
+  }
+  return isMergedBy(pull, viewer) ? versionInside(message) : undefined;
 }
 
 function versionIn(commit: Landing, viewer: string): Version | undefined {
@@ -81,9 +106,8 @@ function versionIn(commit: Landing, viewer: string): Version | undefined {
     if (pulls.length > 0) return undefined;
     return { id: oid, name: oid.slice(0, 7), note: message.split("\n", 1)[0] ?? "" };
   }
-  const isOurs = isMergedBy(pull, viewer) || (isOfAtrium(pull) && pull.viewerDidAuthor);
-  const written = isOurs ? versionInside(message) : undefined;
-  return written ?? { id: pull.headRefOid, name: pull.headRefName, note: pull.title };
+  const said = versionSaidIn(pull, message, viewer);
+  return said ?? { id: pull.headRefOid, name: pull.headRefName, note: pull.title };
 }
 
 export function landedIn(commits: readonly Landing[], head: string, viewer: string): Landed[] {
@@ -92,7 +116,7 @@ export function landedIn(commits: readonly Landing[], head: string, viewer: stri
   let commit = byId.get(head);
   while (commit) {
     const version = versionIn(commit, viewer);
-    if (version) landed.push({ version, commit });
+    if (version) landed.push({ version: textsOf(version), commit });
     commit = byId.get(commit.parents.nodes[0]?.oid ?? "");
   }
   return landed;
@@ -103,7 +127,9 @@ const broken = ["FAILURE", "ERROR"];
 const starting = ["PENDING", "QUEUED", "IN_PROGRESS", "WAITING"];
 
 const isShown = (address: string | null | undefined): address is string =>
-  typeof address === "string" && URL.parse(address)?.protocol === "https:";
+  typeof address === "string" &&
+  address.length <= 2000 &&
+  URL.parse(address)?.protocol === "https:";
 
 function previewOf(found: Waiting, main: Place): Preview {
   const { title, headRefName, headRefOid, mergeable, potentialMergeCommit } = found;
@@ -117,12 +143,11 @@ function previewOf(found: Waiting, main: Place): Preview {
   const checks = checksOf(found, main.mustPass);
   const fits =
     mergeable === "MERGEABLE" &&
+    found.mergeStateStatus !== "BEHIND" &&
     potentialMergeCommit?.parents.nodes[0]?.oid === main.head &&
     potentialMergeCommit.tree.oid === commit?.tree.oid;
   return {
-    id: headRefOid,
-    name: headRefName,
-    note: title,
+    ...textsOf({ id: headRefOid, name: headRefName, note: title }),
     checks: checks === "passed" && isWaiting ? "running" : checks,
     fits,
     ...(working.includes(state) ? { works: true } : {}),

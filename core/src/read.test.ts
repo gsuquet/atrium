@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
+import type { Document } from "./documents.ts";
 import { documents, shop } from "./example.test-support.ts";
-import { tools } from "./example-tools.test-support.ts";
+import { change, tools } from "./example-tools.test-support.ts";
+import { specIn } from "./files.ts";
 import { isObstacle, type Obstacle } from "./path.ts";
 import type { Versions } from "./ports.ts";
 import { me, platform, projects } from "./read.ts";
@@ -102,9 +104,14 @@ it("shows nothing of a repository that does not name the project, and says what 
     previews: [],
     older: [],
   });
+  const loose = { ...versions, isUnguarded: true };
+  expect(await seenWith(new Map([[repository, loose]]))).toMatchObject({
+    mayMove: false,
+    why: "The repository of storefront has no check that every change must pass. Ask the people who run the platform to add one.",
+  });
   expect(await seenWith(new Map())).toEqual({
     mayMove: false,
-    why: "Atrium cannot open the repository of storefront. Ask the people who run the platform to give it access.",
+    why: "Atrium has no access to the repository of storefront. Ask the people who run the platform if it can have it.",
     previews: [],
     older: [],
   });
@@ -175,6 +182,24 @@ it("counts what runs, and storage until its data is deleted", async () => {
     cost: 9,
     names: ["shop-db"],
   });
+});
+
+it("tells what counts in the limit from what still runs after a retirement that failed", async () => {
+  const path = `${shop}/resources/shop-db.yaml`;
+  const failed = change(
+    { state: "merged", at: "2026-12-20T10:00:00Z", revision: "r2" },
+    { things: ["shop-db"] },
+  );
+  const { adapters } = tools({
+    documents: documents({ [path]: { ...paid, retired: { ...retired, until: "2026-12-28" } } }),
+    changes: [failed],
+    progress: {
+      [failed.id]: { state: "failed", while: "starting", error: "Refused", stillRuns: true },
+    },
+  });
+  const { projects: all } = answer(await projects(adapters, as("lea")));
+  const found = all.find(({ name }) => name === "shop")?.resources;
+  expect(found).toMatchObject([{ name: "shop-db", counts: true, countsInLimit: false }]);
 });
 
 it("says until when what is retired can come back", async () => {
@@ -289,7 +314,88 @@ it("shows the platform only to who runs it", async () => {
     type: "database",
     name: "Database",
     cost: 9,
+    backups: false,
   });
+});
+
+it("never tells a project which provider holds its storage", async () => {
+  const { resources } = await shopFor("sam");
+  expect(resources).toHaveLength(1);
+  expect(resources[0]).not.toHaveProperty("runs");
+  expect(JSON.stringify(resources)).not.toMatch(/cloud/i);
+});
+
+it("tells who runs the platform where everything is kept, also in projects of others", async () => {
+  const hidden = {
+    "projects/diary/project.yaml": { owner: "kim", members: {}, privacy: "private", runs: "cloud" },
+    "projects/diary/resources/diary-files.yaml": {
+      type: "file-storage",
+      gigabytes: 1,
+      runs: "paid",
+    },
+    "platform.yaml": {
+      ...specIn(documents().get("platform.yaml")),
+      resources: { "file-storage": "paid" },
+    },
+    [`${shop}/resources/shop-db.yaml`]: {
+      type: "database",
+      runs: "cloud",
+      retired: { since: "2026-12-01", until: "2026-12-31", by: "lea" },
+    },
+  };
+  const { storage, resources } = answer(await platform(example(hidden), as("sam")));
+  expect(resources).toEqual([
+    {
+      name: "diary-files",
+      project: "diary",
+      type: "file-storage",
+      typeName: "File storage",
+      gigabytes: 1,
+      cost: 9,
+      runs: { id: "paid", name: "Google Cloud", home: false },
+    },
+    {
+      name: "shop-db",
+      project: "shop",
+      type: "database",
+      typeName: "Database",
+      cost: 0,
+      runs: { id: "cloud", name: "Cloudflare", home: false },
+      retired: true,
+    },
+  ]);
+  expect(storage).toEqual([
+    { type: "database", name: "Database" },
+    {
+      type: "file-storage",
+      name: "File storage",
+      place: { id: "paid", name: "Google Cloud", home: false },
+    },
+    { type: "queue", name: "Queue" },
+    { type: "cache", name: "Cache" },
+  ]);
+});
+
+it("still shows the platform, and what is kept, when the file of a project has a mistake", async () => {
+  const broken = { [`${shop}/project.yaml`]: { owner: "lea", runs: "cloud" } };
+  const { resources, faults } = answer(await platform(example(broken), as("sam")));
+  expect(resources).toMatchObject([{ name: "shop-db", project: "shop" }]);
+  expect(faults).toMatchObject([{ path: `${shop}/project.yaml` }]);
+});
+
+it("says what a project's code needs, from the platform", async () => {
+  const base = specIn(documents().get("platform.yaml"));
+  const places = base.places as Record<string, { offers: Document }>;
+  const offers = {
+    ...places.cloud?.offers,
+    database: { cost: 0, speaks: "SQLite", backups: false },
+  };
+  const changes = {
+    "platform.yaml": { ...base, places: { cloud: { ...places.cloud, offers } } },
+  };
+  expect((await shopFor("lea", changes)).resources).toMatchObject([
+    { name: "shop-db", speaks: "SQLite", backups: false },
+  ]);
 });
 
 it("says why nothing can be read", async () => {

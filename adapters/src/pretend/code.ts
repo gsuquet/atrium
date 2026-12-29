@@ -5,6 +5,7 @@ import {
   type Document,
   type Edit,
   type Json,
+  type Preview,
   type Proposal,
   specIn,
   type Version,
@@ -21,8 +22,11 @@ export interface PretendStart {
 type VersionEdit = Exclude<Edit, { kind: "write" }>;
 type Merged = Extract<ChangeState, { state: "merged" }>;
 
+const isReady = ({ checks, works, fits }: Preview) =>
+  checks === "passed" && works !== false && fits;
+
 function versionWanted({ previews, older }: Versions, edit: VersionEdit): Version | undefined {
-  const versions = edit.kind === "back" ? older : previews;
+  const versions = edit.kind === "back" ? older : previews.filter(isReady);
   const found = versions.find(({ id }) => id === edit.version);
   return found && { id: found.id, name: found.name, note: found.note };
 }
@@ -83,8 +87,10 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
     async save(proposal) {
       const { edit, pressed } = proposal;
       if (edit.kind !== "write") {
-        const { belongsTo } = repositories.get(edit.repository) ?? {};
+        const { belongsTo, previews = [] } = repositories.get(edit.repository) ?? {};
         if (!belongsTo?.projects.includes(pressed.project)) return "refused";
+        const preview = previews.find(({ id }) => id === edit.version);
+        if (edit.kind === "live" && preview && !isReady(preview)) return "moved";
       }
       const state = checks === "wait" ? ({ state: "checking" } as const) : merge(proposal);
       if (!state) return "moved";

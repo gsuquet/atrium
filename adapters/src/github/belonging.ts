@@ -25,11 +25,13 @@ export function belongingIn(found: Belonging | null, address: string): string[] 
   const document = documentIn(found.text);
   const about = (document ?? {}) as Named;
   const [, name = ""] = address.split("/");
+  const written = about.metadata?.name;
   const isRight =
+    typeof written === "string" &&
+    written.toLowerCase() === name.toLowerCase() &&
     about.apiVersion === apiVersion &&
-    about.kind === "Repository" &&
-    String(about.metadata?.name).toLowerCase() === name.toLowerCase();
+    about.kind === "Repository";
   const { projects } = specIn(document);
   if (!isRight || !Array.isArray(projects)) return [];
-  return projects.filter((project) => typeof project === "string");
+  return projects.filter((one) => typeof one === "string" && one.length <= 100).slice(0, 100);
 }

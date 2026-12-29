@@ -43,6 +43,7 @@ export interface Held {
 
 export interface Versions extends Held {
   belongsTo: { projects: readonly string[]; file: string };
+  isUnguarded?: boolean;
 }
 
 export type Edit =

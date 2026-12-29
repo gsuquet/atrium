@@ -139,7 +139,8 @@ export function withItsCommit(found: Pull, last: Landed[]): Pull {
 function stateOf(found: Pull, base: string | undefined, main: Main, now: number): ChangeState {
   const { state, title, mergedAt, mergeCommit } = found;
   if (state === "MERGED") {
-    return { state: "merged", at: mergedAt ?? "", revision: mergeCommit?.oid ?? "" };
+    if (!mergedAt || !mergeCommit) return { state: "checking" };
+    return { state: "merged", at: mergedAt, revision: mergeCommit.oid };
   }
   const check = failedCheck(found, main.mustPass);
   if (state === "CLOSED") {
@@ -156,7 +157,7 @@ function stateOf(found: Pull, base: string | undefined, main: Main, now: number)
   return isStuck ? { state: "stopped", because: "stuck" } : { state: "checking" };
 }
 
-export const isCameLate = ({ state, title }: Pull) =>
+export const isCameLate = ({ state, title }: Pick<Pull, "state" | "title">) =>
   state === "CLOSED" && title.startsWith(cameLate);
 
 export const isOfAtrium = (one: Pick<Pull, "isCrossRepository" | "headRefName">) =>

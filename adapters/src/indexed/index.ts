@@ -27,9 +27,12 @@ export interface Setting {
   lately(asked: {
     isFirst: boolean;
     waiting: readonly string[];
-    settled: readonly string[];
-    repositories: readonly string[];
+    settled: readonly { id: string; isMerged: boolean }[];
+    repositories?: readonly string[];
   }): Promise<Lately>;
+  readVersions?(
+    repositories: readonly string[],
+  ): Promise<{ found: ReadonlyMap<string, Versions>; unread: readonly string[] }>;
   kept: Kept;
   behind(by: "page" | "press"): void;
   now?: () => number;
@@ -41,9 +44,9 @@ const minute = 60 * second;
 const shortest = 10 * second;
 const longest = 10 * minute;
 const longestMoving = 15 * minute;
+const longestUnread = 24 * 60 * minute;
 const notWorkingAfter = 15 * minute;
-const pressesAnHour = 60;
-const longestUnlisted = 2 * minute;
+const presses = { hour: 60, minute: 10 };
 const waits = [500, 1000, 2000];
 
 const wait = (milliseconds: number) =>
@@ -65,9 +68,12 @@ function newIn(found: readonly FoundChange[], known: readonly FoundChange[]): Fo
   });
 }
 
+type Only = "all" | "moving" | "files";
+
 export function createIndexed({
   source,
   lately,
+  readVersions = async (asked) => ({ found: await source.versions(asked), unread: [] }),
   kept,
   behind,
   now = Date.now,
@@ -82,8 +88,9 @@ export function createIndexed({
   }
 
   async function versionsOf(repositories: readonly string[]) {
-    const found = await source.versions(repositories);
-    return new Map(repositories.map((repository) => [repository, found.get(repository)]));
+    const { found, unread } = await readVersions(repositories);
+    const read = repositories.filter((repository) => !unread.includes(repository));
+    return new Map(read.map((repository) => [repository, found.get(repository)]));
   }
 
   async function freshVersions(repositories: readonly string[]) {
@@ -93,37 +100,40 @@ export function createIndexed({
     return found;
   }
 
-  async function refresh({ readsFiles = false, isPress = false } = {}): Promise<Lately> {
+  async function refresh({ readsFiles = false, only = "all" as Only } = {}): Promise<Lately> {
     const askedAt = now();
     const before = await kept.before();
     const { revision, changes: known } = before;
     const waiting = known.filter(({ isOpen }) => isOpen);
+    const isAll =
+      only === "all" || revision === undefined || (only === "moving" && waiting.length === 0);
+    const moving = only === "moving" ? waiting.flatMap(({ repository }) => repository ?? []) : [];
+    const asked = isAll ? before.repositories : [...new Set(moving)];
     const found = await lately({
       isFirst: revision === undefined,
       waiting: waiting.map(({ change }) => change.id),
-      settled: known.flatMap(({ change, isOpen }) => (isOpen ? [] : [change.id])),
-      repositories: isPress ? [] : before.repositories,
+      settled: known.flatMap(({ change, isOpen }) =>
+        isOpen ? [] : [{ id: change.id, isMerged: change.state === "merged" }],
+      ),
+      ...(asked.length > 0 || isAll ? { repositories: asked } : {}),
     });
     const files = !readsFiles && found.revision === revision ? undefined : await readFiles();
-    const { repositories } = files ?? before;
+    const repositories = isAll ? (files ?? before).repositories : asked;
     const versions =
-      isPress || repositories.length === 0
-        ? undefined
-        : await versionsOf(repositories).catch(() => undefined);
+      repositories.length > 0 ? await versionsOf(repositories).catch(() => undefined) : undefined;
     const isYoung = (longest: number, { pressed: { at } }: Change) =>
       askedAt - Date.parse(at) < longest;
     const unread = new Set(found.unread);
     const listed = new Set([...found.changes.map(({ change }) => change.id), ...found.gone]);
-    const unlisted = waiting.flatMap(({ change }) =>
-      listed.has(change.id) || unread.has(change.id) ? [] : [change],
+    const unlisted = waiting.flatMap(({ change }) => (listed.has(change.id) ? [] : [change]));
+    const lost = unlisted.filter(
+      (change) => !isYoung(unread.has(change.id) ? longestUnread : longestMoving, change),
     );
-    const lost = unlisted.filter((change) => !isYoung(longestUnlisted, change));
-    const isStillChecking = ({ change }: FoundChange) =>
-      change.state === "checking" && isYoung(longestMoving, change);
     const isMoving =
-      lost.length < unlisted.length ||
-      found.changes.some(isStillChecking) ||
-      waiting.some((one) => unread.has(one.change.id) && isStillChecking(one));
+      unlisted.some((change) => isYoung(longestMoving, change)) ||
+      found.changes.some(
+        ({ change }) => change.state === "checking" && isYoung(longestMoving, change),
+      );
     const gone = new Set([...found.gone, ...lost.map(({ id }) => id)]);
     await kept.keep({
       askedAt,
@@ -138,7 +148,7 @@ export function createIndexed({
   }
 
   async function catchUp(): Promise<void> {
-    if (await kept.claim(now(), shortest)) await refresh();
+    if (await kept.claim(now(), shortest)) await refresh({ only: "moving" });
   }
 
   async function firstRead(): Promise<Snapshot> {
@@ -152,7 +162,7 @@ export function createIndexed({
   }
 
   async function freshRead(): Promise<Snapshot> {
-    await refresh({ isPress: true });
+    await refresh({ only: "files" });
     const { snapshot } = await kept.read();
     if (!snapshot) throw new Error("The index holds nothing after a refresh");
     return snapshot;
@@ -199,8 +209,7 @@ export function createIndexed({
     changes: kept.changes,
     save,
     async toPress(person) {
-      const hour = Math.floor(now() / (60 * minute));
-      if (!(await kept.mayPress(person, hour, pressesAnHour))) return "too-many";
+      if (!(await kept.mayPress(person, Math.floor(now() / minute), presses))) return "too-many";
       return { ...code, read: freshRead };
     },
   };

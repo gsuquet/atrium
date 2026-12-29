@@ -39,6 +39,7 @@ interface Pull {
   isDraft: boolean;
   conflicts: boolean;
   tried: string | undefined;
+  holds?: string;
   into: string;
   author: string;
   mergedBy?: string;
@@ -69,6 +70,7 @@ type Mutate = (input: never) => object;
 export interface Neighbour {
   address: string;
   seen(person: Person): object;
+  stumbles(): boolean;
   mutations: Record<string, Mutate>;
   owns(input: object): boolean;
   post(path: string, body: never): object | undefined;
@@ -144,6 +146,7 @@ export function exampleGitHub({
   const renamed = new Map<string, string>();
   const losesAnswerTo = new Set<string>();
   let isAway = false;
+  let stumblesFor = 0;
   let marksMerged = true;
   let clock = Date.parse("2026-12-29T12:00:00Z");
 
@@ -205,7 +208,8 @@ export function exampleGitHub({
     return pull;
   };
 
-  const behind = (pull: Pull) => commits.get(pull.first)?.parent !== mainHead();
+  const behind = (pull: Pull) =>
+    commits.get(pull.first)?.parent !== mainHead() && pull.holds !== mainHead();
   const latest = (pull: Pull, name: string) =>
     pull.checks.findLast((check) => check.name === name)?.conclusion;
   const passed = (pull: Pull) => checks.every((name) => latest(pull, name) === "SUCCESS");
@@ -357,6 +361,7 @@ export function exampleGitHub({
     baseRefName: pull.into,
     mergedBy: pull.mergedBy ? actor(pull.mergedBy) : null,
     mergeable: mergeableOf(pull),
+    mergeStateStatus: upToDate && behind(pull) ? "BEHIND" : "CLEAN",
     potentialMergeCommit: () =>
       pull.tried && !pull.conflicts
         ? {
@@ -574,6 +579,7 @@ export function exampleGitHub({
       if (!place || (scope && !scope.includes(place.address.split("/")[1] ?? ""))) {
         throw new Fault("NOT_FOUND", "Could not resolve to a Repository");
       }
+      if (place.stumbles()) throw new Error("Something went wrong");
       return place.seen(person);
     };
     return { viewer: { login }, repository: find, ...Object.fromEntries(guarded) };
@@ -585,6 +591,10 @@ export function exampleGitHub({
     owns: (input) =>
       JSON.stringify(input).includes(`:${address}:`) ||
       JSON.stringify(input).includes(`"${address}"`),
+    stumbles() {
+      stumblesFor -= 1;
+      return stumblesFor >= 0;
+    },
     seen(person) {
       viewer = person.login;
       const { permission = "WRITE" } = person;
@@ -755,6 +765,7 @@ export function exampleGitHub({
       made.files = merged;
       pull.head = made.oid;
       pull.tried = mainHead();
+      pull.holds = mainHead();
     },
     push(added: Files, message = "By hand", branch = "main") {
       const made = commit(branch, added, message);
@@ -771,6 +782,9 @@ export function exampleGitHub({
     file: (path: string) => commits.get(mainHead())?.files[path],
     beforeNext: (mutation: keyof Inputs, interrupt: () => void) => before.set(mutation, interrupt),
     loseNextAnswer: (mutation: keyof Inputs | "r0: repository") => losesAnswerTo.add(mutation),
+    stumble(times = 1) {
+      stumblesFor = times;
+    },
     goAway: () => {
       isAway = true;
     },

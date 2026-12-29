@@ -21,7 +21,8 @@ While only some of the settings below are there, Atrium opens to nobody and says
 
 1. [Create a GitHub App](https://github.com/settings/apps/new). Name it, for example, `atrium-<your login>`, write the address of
    Atrium as its homepage, and switch off **Active** under **Webhook**.
-2. Under **Repository permissions**, choose these and nothing else:
+2. Under **Repository permissions**, choose these and nothing else. To put versions live, you
+   add one more later, to read only:
 
     | Permission | Access |
     |---|---|
@@ -138,8 +139,10 @@ To put the versions of a component live as well, go on with
   that does not answer, and the `fault` says why. On the free plan, all databases of the account together may read 5 million
   rows a day. After that, nothing works until midnight UTC.
 * **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_1; DROP TABLE changes_1; DROP
-  TABLE lists_1; DROP TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 300 pull
+  TABLE lists_1; DROP TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 200 pull
   requests.
+* **You delete the repository and make it again.** Empty the index in the same way: the numbers of its pull requests
+  begin again at 1.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:

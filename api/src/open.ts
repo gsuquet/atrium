@@ -62,7 +62,7 @@ function indexOf(
 ) {
   const fetch = given ? { fetch: given } : {};
   const keyTo = keysOf({ app, kept: memory.keys, tell, ...fetch });
-  const { code, lately } = createGitHub({
+  const { code, lately, readVersions } = createGitHub({
     token: keyTo("read", repository),
     tokenToWrite: keyTo("write", repository),
     components: {
@@ -74,7 +74,13 @@ function indexOf(
     alone: true,
     ...fetch,
   });
-  return createIndexed({ source: code, lately, kept: keptInD1(index, repository, tell), behind });
+  return createIndexed({
+    source: code,
+    lately,
+    readVersions,
+    kept: keptInD1(index, repository, tell),
+    behind,
+  });
 }
 
 export async function refreshIndex(

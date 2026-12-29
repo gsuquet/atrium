@@ -54,6 +54,7 @@ it("starts a project, fills it, opens it and retires it, then brings it back", a
     name: "plants",
     source: "code.example.com/lea/plants",
     stores: "database",
+    speaks: "SQLite",
   });
   await walk(adapters, "lea", "resource", { project: "garden", what: "queue", use: ["plants"] });
   await walk(adapters, "lea", "endpoint", { what: "plants", who: "internet" });

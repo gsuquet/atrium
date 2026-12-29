@@ -1,6 +1,6 @@
 import type { Database } from "@atrium/adapters/indexed";
 import { openPretend } from "@atrium/adapters/pretend";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   audience,
   exampleAccess,
@@ -46,7 +46,7 @@ const another = { ...answers, name: "meadow" };
 const endpoint = { what: "web-0-0", name: "web.example.com", who: "sign-in" };
 const component = { what: "web-0-0" };
 const pullRequestsOfOthers = 300;
-const changes = 100;
+const changesOf = { "a GitHub key": 100, "its own key": 300 };
 
 const access = await exampleAccess(Date.now);
 const pass = await access.sign({ email: "sam@example.com" });
@@ -131,13 +131,14 @@ async function busyGitHub(wayIn: WayIn) {
       github.propose({ branch: "by-hand", body: "A long story. ".repeat(500) });
     }
   };
-  if (isAlone) proposeByHand(pullRequestsOfOthers - changes);
   const [first] = github.pulls;
   const record = github.head()?.message ?? "";
-  for (let made = 1; made < changes; made += 1) {
+  for (let made = 1; made < changesOf[wayIn]; made += 1) {
     github.branch(`atrium/${made}`);
     github.push({}, record, `atrium/${made}`);
-    github.propose({ branch: `atrium/${made}`, author }).state = first?.state ?? "OPEN";
+    const { state = "OPEN", mergedAt, mergeCommit } = first ?? {};
+    const ended = mergedAt && mergeCommit ? { mergedAt, mergeCommit } : {};
+    Object.assign(github.propose({ branch: `atrium/${made}`, author }), { state, ...ended });
   }
   proposeByHand(isAlone ? 1 : pullRequestsOfOthers);
   if (isAlone) await createRefresh(aloneWith(github.fetch, index), () => {})("timer");
@@ -180,12 +181,14 @@ function recordedBy({ github, index }: Awaited<ReturnType<typeof busyGitHub>>) {
     answersOfIndex.length = 0;
   };
   const replayed = (): [Fetch, Database] => {
-    const gitHub = new Map(
-      questionsToGitHub.map((question, index) => [question, answersOfGitHub[index]]),
-    );
+    const gitHub = new Map<string, () => string>();
+    for (const question of new Set(questionsToGitHub)) {
+      const isIt = (_: string, index: number) => questionsToGitHub[index] === question;
+      gitHub.set(question, replaying(answersOfGitHub.filter(isIt)));
+    }
     const kept = replaying(answersOfIndex);
     return [
-      async (url, init) => new Response(gitHub.get(askedIn(url, init))),
+      async (url, init) => new Response(gitHub.get(askedIn(url, init))?.()),
       { ...index, batch: async () => JSON.parse(kept()) },
     ];
   };
@@ -254,6 +257,8 @@ const withItsKey: typeof everyWay = [
   ["paths/back/press", component],
 ];
 
+afterEach(() => vi.restoreAllMocks());
+
 describe.each([
   ["a GitHub key", everyWay],
   ["its own key", [...everyWay, ...withItsKey]],
@@ -263,6 +268,28 @@ describe.each([
     console.log(`${wayIn}, ${route[0]}: ${calls} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
     const isPage = wayIn === "its own key" && !route[0].endsWith("press");
     expect(calls).toBeLessThanOrEqual(isPage ? 0 : limits.routeCallsToGitHub);
+    expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
+  });
+});
+
+describe("A page with the refresh behind it", () => {
+  it.each(["projects", "paths", "changes"])("%s stays under the limits", async (address) => {
+    const { fetch, database, forget, replayed } = recordedBy(await busyGitHub("its own key"));
+    const now = Date.now() + 11_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const open = async (...tools: [Fetch, Database]) => {
+      const setting = aloneWith(...tools);
+      const { status } = await createAtrium(setting, () => {})(sendBy("its own key", address));
+      expect(status).toBe(200);
+      await createRefresh(setting, () => {})("page");
+    };
+    forget();
+    await open(fetch, database);
+    const milliseconds = await middleTimeOf(async () => {
+      const tools = replayed();
+      return () => open(...tools);
+    });
+    console.log(`${address}, with the refresh behind it: ${milliseconds.toFixed(1)} ms`);
     expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
   });
 });
@@ -285,6 +312,26 @@ describe("The timer", () => {
     console.log(`The timer, ${when}: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
     expect(lines.join()).not.toContain("fault");
     expect(calls()).toBeLessThanOrEqual(limits.timerCallsToGitHub);
+    expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
+  });
+
+  it("closes what stopped under the limits", async () => {
+    const { github } = await busyGitHub("its own key");
+    const busy = { github, index: exampleDatabase().kept };
+    for (const pull of github.pulls.slice(-21, -1)) pull.state = "OPEN";
+    await createRefresh(aloneWith(github.fetch, busy.index), () => {})("timer");
+    const now = Date.now() + 300_000;
+    github.wait(300_000);
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { fetch, database, replayed, calls } = recordedBy(busy);
+    await createRefresh(aloneWith(fetch, database), () => {})("timer");
+    const milliseconds = await middleTimeOf(async () => {
+      const refresh = createRefresh(aloneWith(...replayed()), () => {});
+      return () => refresh("timer");
+    });
+    console.log(`The timer that closes: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    expect(github.pulls.filter(({ state }) => state === "OPEN")).toHaveLength(1 + 15);
+    expect(calls()).toBeLessThanOrEqual(limits.closingTimerCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
   });
 

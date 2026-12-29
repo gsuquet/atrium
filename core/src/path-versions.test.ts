@@ -172,7 +172,7 @@ describe("Put it live", () => {
 
   it("moves nothing in a repository that Atrium cannot open", () => {
     const { obstacle } = prepareAs("lea", "live", {}, {}, { held: new Map() });
-    expect(obstacle?.text).toContain("Atrium cannot open the repository of storefront.");
+    expect(obstacle?.text).toContain("Atrium has no access to the repository of storefront.");
   });
 
   it("says what each preview waits for when nothing is ready", () => {

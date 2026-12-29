@@ -68,7 +68,7 @@ function start(rules: GitHubStart = {}) {
       "write sam/other": { login: bot, rights: "merge", repositories: ["other"] },
     },
   });
-  const { code, lately } = createGitHub({
+  const { code, lately, readVersions } = createGitHub({
     token: "read",
     tokenToWrite: "write",
     components: {
@@ -96,7 +96,19 @@ function start(rules: GitHubStart = {}) {
     const edit: Edit = { kind, repository: site, version, live };
     return code.save({ edit, base: "", pressed: { ...pressed, ...more } });
   };
-  return { place, another, projects, code, lately, told, written, settle, versions, move };
+  return {
+    place,
+    another,
+    projects,
+    code,
+    lately,
+    readVersions,
+    told,
+    written,
+    settle,
+    versions,
+    move,
+  };
 }
 
 const pressed: Pressed = {
@@ -115,7 +127,8 @@ const pressed: Pressed = {
 const asked = { by: "sam", projects: [], repositories: [site, other], last: 50 };
 
 const begin = (): VersionsStart => {
-  const { code, settle } = start();
+  const { code, settle, place } = start();
+  proposeIn(place, "clash", { "index.html": "clash" }, "feat: clash").conflicts = true;
   return { adapters: { code }, settle, repository: site, another: other };
 };
 
@@ -125,6 +138,7 @@ keepsTheContractOfVersions("GitHub, with the key of a person, without checks", (
   const rules = { checks: [], people: { mine: { login: "sam", rights: "merge" } } } as const;
   const another = repositoryWith("sam/other", rules);
   const place = repositoryWith("sam/site", rules);
+  proposeIn(place, "clash", { "index.html": "clash" }, "feat: clash").conflicts = true;
   const projects = exampleGitHub({ ...rules, beside: [place, another] });
   const { code } = createGitHub({
     token: "mine",
@@ -261,6 +275,8 @@ describe("The small file that names the projects of a repository", () => {
     ["is of another kind", belonging("site", "[garden]", "Project")],
     ["is the one of another repository", belonging("other", "[garden]")],
     ["names another project", belonging("site", "[shop]")],
+    ["has a name that is no text", belonging("{ toString: 1, valueOf: 1 }", "[garden]")],
+    ["is longer than GitHub gives", `${belonging("site", "[garden]")}#${"x".repeat(520_000)}`],
     ["names no text", belonging("site", "[1, {garden: garden}]")],
   ])("opens nothing when it %s", async (_, text) => {
     const files = { "index.html": "start", ...(text === undefined ? {} : { [named]: text }) };
@@ -340,10 +356,9 @@ describe("Put it live", () => {
     });
   });
 
-  it("merges only the commit that was looked at", async () => {
+  it("stops when the preview has another commit by now", async () => {
     const { place, versions, move } = start();
     const { id = "" } = (await versions())?.previews[0] ?? {};
-    place.beforeNext("mergePullRequest", () => {});
     place.push({ "photos.html": "mountain" }, "Another photo", "photos");
     expect(await move("live", id)).toBe("moved");
     expect(place.file("photos.html")).toBeUndefined();
@@ -410,6 +425,51 @@ describe("Put it live", () => {
   });
 });
 
+describe("Put it live, when it is hard", () => {
+  it("does not offer what fits only by chance after a way back", async () => {
+    const { place, versions, move, settle } = start();
+    const [photos] = (await versions())?.previews ?? [];
+    proposeIn(place, "video", { "video.html": "waves" }, "feat: add a video");
+    place.finishChecks("4");
+    const notes = (await versions())?.live;
+    await move("live", photos?.id);
+    await move("back", notes?.id);
+    settle("sam.site.5");
+    const video = (await versions())?.previews.find(({ name }) => name === "video");
+    expect(video).toMatchObject({ checks: "passed", fits: false });
+    expect(await move("live", video?.id)).toBe("moved");
+    place.updateBranch("4");
+    place.finishChecks("4");
+    expect((await versions())?.previews.find(({ name }) => name === "video")?.fits).toBe(true);
+  });
+
+  it("does not say that nothing happened when nobody could look", async () => {
+    const { place, projects, versions, move } = start();
+    const [photos] = (await versions())?.previews ?? [];
+    projects.loseNextAnswer("mergePullRequest");
+    projects.beforeNext("mergePullRequest", () => place.stumble());
+    await expect(move("live", photos?.id)).rejects.toThrow("lost");
+    expect(place.file("photos.html")).toBe("sea");
+  });
+
+  it("keeps who pressed, whatever the title says", async () => {
+    const { place, code, versions, move } = start();
+    proposeIn(place, "sly", { "sly.html": "x" }, "Atrium-Change: [skip ci] nobody");
+    place.finishChecks("4");
+    const sly = (await versions())?.previews.find(({ name }) => name === "sly");
+    expect(await move("live", sly?.id)).toEqual({ id: "sam.site.4" });
+    expect(await code.change("sam.site.4")).toMatchObject({ pressed: { by: "sam" } });
+  });
+
+  it("is refused where no check holds the main branch, and says so before", async () => {
+    const { versions, move } = start({ checks: [] });
+    const found = await versions();
+    expect(found?.isUnguarded).toBe(true);
+    await expect(move("live", found?.previews[0]?.id)).rejects.toThrow("sam/site");
+    expect((await start().versions())?.isUnguarded).toBeUndefined();
+  });
+});
+
 describe("Go back a version", () => {
   it("brings every file back as it was, except the folder with the checks", async () => {
     const { place, versions, move, settle } = start();
@@ -454,6 +514,43 @@ describe("Go back a version", () => {
     });
   });
 
+  it("shows a version that came back once, and under its own name", async () => {
+    const { place, versions, move, settle } = start();
+    const [hello] = (await versions())?.older ?? [];
+    const notes = (await versions())?.live;
+    await move("back", hello?.id);
+    settle("sam.site.4");
+    expect(await move("back", hello?.id)).toBe("moved");
+    await move("back", notes?.id);
+    settle("sam.site.5");
+    const { live, older = [] } = (await versions()) ?? {};
+    expect(live).toEqual(notes);
+    expect(older.filter(({ id }) => id === hello?.id)).toHaveLength(1);
+    expect(place.head()?.message).toContain("Atrium-Version: ");
+  });
+
+  it("keeps the name of the version when a person merges it with words of their own", async () => {
+    const { place, versions, move } = start();
+    const [hello] = (await versions())?.older ?? [];
+    await move("back", hello?.id);
+    const pull = place.pulls[3];
+    if (pull) pull.body = 'Atrium-Version: {"id":"x","name":"another","note":"Not this"}';
+    place.finishChecks("4");
+    expect((await versions())?.live).toEqual(hello);
+  });
+
+  it("writes nothing that tells GitHub to skip the checks", async () => {
+    const { place, versions, move } = start();
+    landIn(place, "sly", { "sly.html": "x" }, "feat: sly [skip ci]");
+    landIn(place, "more", { "more.html": "x" }, "feat: more");
+    const sly = (await versions())?.older[0];
+    expect(sly?.note).toBe("feat: sly [skip ci]");
+    await move("back", sly?.id);
+    place.finishChecks("6");
+    expect(place.head()?.message).not.toContain("[skip ci]");
+    expect((await versions())?.live).toEqual(sly);
+  });
+
   it("stops when something else went live in the meantime", async () => {
     const { place, projects, code, versions, move } = start();
     const [hello] = (await versions())?.older ?? [];
@@ -461,6 +558,27 @@ describe("Go back a version", () => {
     expect(await move("back", hello?.id)).toBe("moved");
     expect(place.branches().filter((name) => name.startsWith("atrium/"))).toEqual([]);
     expect(await code.changes(asked)).toEqual([]);
+  });
+});
+
+describe("A repository that is hard to read", () => {
+  it("does not lose its versions when GitHub stumbles over it, nor those of the others", async () => {
+    const { place, readVersions, code, versions } = start();
+    const [photos] = (await versions())?.previews ?? [];
+    place.stumble();
+    const { found, unread } = await readVersions([site, other]);
+    expect([...found.keys()]).toEqual([other]);
+    expect(unread).toEqual([site]);
+    place.stumble();
+    const edit: Edit = { kind: "live", repository: site, version: photos?.id ?? "", live: "" };
+    await expect(code.save({ edit, base: "", pressed })).rejects.toThrow("did not answer");
+  });
+
+  it("fills no page with a text that is too long", async () => {
+    const { place, versions } = start();
+    place.push({ x: "1" }, "A long story. ".repeat(100_000));
+    place.deploy("photos", "SUCCESS", `https://example.com/${"x".repeat(100_000)}`);
+    expect(JSON.stringify(await versions()).length).toBeLessThan(5000);
   });
 });
 
@@ -485,6 +603,16 @@ describe("What moved in a repository", () => {
     }
     const { live, older } = (await versions()) ?? {};
     expect([live?.note, older?.[0]?.name]).toEqual(["Direct", "forged"]);
+  });
+
+  it("does not take a person with the name of the App for the App", async () => {
+    const { place, code } = start();
+    place.branch("forged");
+    place.push({ x: "1" }, "Forged", "forged");
+    place.propose({ branch: "forged", body: record });
+    place.finishChecks("4");
+    place.mergeByHand(4, "atrium");
+    expect(await code.change("sam.site.4")).toBeUndefined();
   });
 
   it("lists them with the changes of the projects, the last press first", async () => {
@@ -536,7 +664,8 @@ describe("The last changes, for the index", () => {
     const waiting = ["sam.site.1", "sam.site.999", "sam.gone.4"];
 
     expect((await lately({ ...first, waiting })).unread).toEqual(["sam.gone.4"]);
-    expect((await lately({ ...first, waiting, repositories: [] })).unread).toEqual(waiting);
+    expect((await lately({ ...first, waiting, repositories: undefined })).unread).toEqual(waiting);
+    expect((await lately({ ...first, waiting, repositories: [] })).unread).toEqual(["sam.gone.4"]);
   });
 
   it("include a way back that waits, however many came later", async () => {

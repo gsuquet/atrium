@@ -40,11 +40,7 @@ function Addresses(props: { project: ProjectSeen }) {
 
 const places = (project: ProjectSeen) => {
   if (isGone(project)) return "Nothing of it runs";
-  const found = new Set(
-    partsOf(project)
-      .filter(isThere)
-      .map(({ runs }) => onPlace(runs)),
-  );
+  const found = new Set(project.components.filter(isThere).map(({ runs }) => onPlace(runs)));
   return found.size > 0 ? `Runs ${list([...found])}` : `It would run ${onPlace(project.runs)}`;
 };
 

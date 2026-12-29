@@ -308,6 +308,18 @@ export function keepsTheContractOfVersions(tool: string, begin: Begin<VersionsSt
       expect(await versionsOf(start)).toEqual(versions);
     });
 
+    it("puts nothing live that is not ready", async () => {
+      const start = await begin();
+      const { live, previews } = await versionsOf(start);
+      const { repository } = start;
+      const waiting = previews.filter((one) => one.checks !== "passed" || !one.fits);
+      expect(waiting).not.toEqual([]);
+      for (const { id } of waiting) {
+        const edit = { kind: "live", repository, version: id, live: live?.id ?? "" } as const;
+        expect(await proposed(start, edit)).toBe("moved");
+      }
+    });
+
     it("says to which projects a repository belongs, and moves it for no other", async () => {
       const start = await begin();
       const { repository } = start;

@@ -38,8 +38,9 @@ What these ports promise, beyond what the contract tests can check:
 
 * The API tells the core who is signed in. The core alone decides what they may do, before `code` saves anything.
 * `sign-in` only knows who may come in now. Who left is unknown at once, or within minutes when the tool keeps a copy.
-* A copy is good enough for a page, never for a press. A `code` adapter that shows a copy gives the tool itself
-  for a press, and says when a person pressed too often.
+* A copy is good enough for a page, never for a press. Versions are checked on the copy first, so `save` checks them again
+  in the tool itself: the project, what is live, and whether the preview is ready.
+  A `code` adapter that shows a copy gives the tool itself for a press, and says when a person pressed too often.
 * An adapter answers or gives up in time. The core has no clock, so it would wait forever.
 * The changes are found in the tool, not in memory, so that a restart loses nothing.
 * When Git refuses a change, the adapter says so. Git refuses Atrium then, not the person: it cannot tell people apart.
@@ -48,7 +49,8 @@ What these ports promise, beyond what the contract tests can check:
 * The older versions come newest first, as many as the tool gives without delay.
 
 GitHub is the first real `code` adapter. It reads the files, saves a change and follows it.
-[Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how, and [decision 10](../decisions/0010-versions-live-in-their-repository.md) says how it moves versions. The first `sign-in` adapter is GitHub without teams:
+[Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how, and
+[decision 11](../decisions/0011-versions-live-in-their-repository.md) says how it moves versions. The first `sign-in` adapter is GitHub without teams:
 whoever may write to the repository of the projects comes in, and has no group. The second is Cloudflare Access: Atrium
 checks the pass that it gives to each request, and knows the name of each e-mail address. The names are a setting,
 because the files in Git are public and an address is not. The groups come from the `groups` claim, when the sign-in
@@ -56,6 +58,45 @@ service behind Access gives one.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
+
+## Who keeps the data
+
+A project asks for a database, file storage, a queue or a cache, and never for a provider.
+[Decision 9](../decisions/0009-the-platform-chooses-the-provider.md) says why. Atrium takes the place in this order:
+
+1. At home, when the project stays at home.
+2. The place that `resources` names for this kind of storage. A project then gets only its sizes and its language.
+3. Otherwise the place where the components that use it run, or that of the project when they run in several, then the
+   cheapest one. Home comes last, unless `first` is `home`.
+
+Without a named place, it passes over those that do not speak the language that the code needs, or cannot hold the size.
+When there are several languages, Atrium asks, and never guesses. All this is in `platform.yaml`. An offer is a price a
+month, or a price with what else there is to know:
+
+```yaml
+spec:
+  resources:
+    file-storage: cloudflare
+  places:
+    cloudflare:
+      name: Cloudflare
+      backups: true
+      offers:
+        web-app: 0
+        file-storage: { cost: 0, backups: false }
+        database: { cost: 0, largest: 0.5, speaks: SQLite }
+```
+
+| Field | What it says |
+|---|---|
+| `resources.<type>` | The place that keeps new storage of this type. Without it, Atrium chooses |
+| `cost` | The price of one, each month |
+| `largest` | The most gigabytes that one can hold. Without it, Atrium offers 1, 5 and 20 GB |
+| `speaks` | What the code needs to talk to it, such as `PostgreSQL`. A project sees this word. When one place has it for a type, every place that offers this type needs it |
+| `backups` | Whether this kind is backed up, when it differs from the place |
+
+`resources` counts for new storage only. What exists stays where its file says, in `runs`, because its data is there. To
+stop new storage at a place, name another one and leave the offer: storage whose offer is gone counts as free.
 
 ## The life of a path
 
@@ -123,7 +164,7 @@ nothing, and Atrium opens to nobody while a setting is missing.
 ## How a page stays quick
 
 With its own key, Atrium answers a page from the index and asks GitHub nothing.
-[Decision 9](../decisions/0009-pages-read-an-index.md) says why.
+[Decision 10](../decisions/0010-pages-read-an-index.md) says why.
 
 ```mermaid
 flowchart LR
@@ -147,8 +188,8 @@ flowchart LR
   change goes in only if Git is still the same.
 * **A page still opens when GitHub is away.** After 15 minutes without a refresh, the status says that GitHub does not
   work.
-* **One person cannot use up what GitHub allows.** A page asks GitHub nothing, and a person can press 60 times an hour.
-  They then wait, and nobody else does. Somebody without access to Atrium causes no call at all.
+* **One person cannot use up what GitHub allows.** A page asks GitHub nothing, and a person can press 10 times a
+  minute and 60 times an hour. They then wait, and nobody else does. Somebody who cannot sign in causes no call at all.
 * **A page reads few rows.** Cloudflare allows 5 million rows a day for everybody together. The newest changes are kept
   in one row, so a page reads a few rows, and one more for each repository.
 * **The timer tidies up.** It closes a pull request of Atrium that stopped, so that it cannot go in later, after the person
@@ -164,12 +205,12 @@ through Atrium once, to the secret store, and are never written to a commit or a
 
 | File in Git | What it holds |
 |---|---|
-| `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
+| `platform.yaml` | The places with what they offer and cost, and whether they make backups, who keeps new storage (`resources`), the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
 | `groups/<group>.yaml` | The limits of what the group owns together, and whether its people run the platform |
 | `people/<person>.yaml` | An exception: limits of their own, or that they run the platform |
 | `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs, when it started |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
-| `projects/<project>/resources/<resource>.yaml` | The type and the size |
+| `projects/<project>/resources/<resource>.yaml` | The type, the size, and who keeps it (`runs`), written by Atrium |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
 
 Each file has the shape of a Kubernetes resource, for example:

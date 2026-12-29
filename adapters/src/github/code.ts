@@ -1,4 +1,4 @@
-import type { Change, Code, Proposal, Saved } from "@atrium/core";
+import type { Change, Code, Proposal, Saved, Versions } from "@atrium/core";
 import { type Ask, isMissing, pullName, type Told } from "./client.ts";
 import type { Components } from "./components.ts";
 import { documentsIn, type Entry, fileOf, isWritten } from "./files.ts";
@@ -16,7 +16,7 @@ import {
   withItsCommit,
 } from "./pulls.ts";
 import { recordOf } from "./record.ts";
-import { type Last, tidy } from "./tidy.ts";
+import { inParts, type Last, type Settled, settledIn, tidy } from "./tidy.ts";
 
 interface Page {
   nodes: Pull[];
@@ -40,23 +40,27 @@ const listPulls = `pullRequests(
 }
 ${newest}`;
 const mostPages = 3;
+const pagesTheFirstTime = 2;
 const listNumbers = `pullRequests(
   first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }
 ) {
   pageInfo { hasNextPage endCursor }
-  nodes { number state headRefName isCrossRepository viewerDidAuthor }
+  nodes { number state title headRefName isCrossRepository viewerDidAuthor }
 }`;
 const mostAtOnce = 100;
 
 interface Numbered extends Pick<Page, "pageInfo"> {
-  nodes: Pick<Pull, "number" | "state" | "headRefName" | "isCrossRepository" | "viewerDidAuthor">[];
+  nodes: Pick<
+    Pull,
+    "number" | "state" | "title" | "headRefName" | "isCrossRepository" | "viewerDidAuthor"
+  >[];
 }
 
 export interface Asked {
   isFirst: boolean;
   waiting: readonly string[];
-  settled: readonly string[];
-  repositories: readonly string[];
+  settled: Settled;
+  repositories?: readonly string[] | undefined;
 }
 
 const isNumber = (id: string) => /^[1-9]\d{0,8}$/.test(id);
@@ -156,7 +160,8 @@ export function createCode({
     return found;
   }
 
-  async function lastNumbers(most: number, settled: ReadonlySet<string>): Promise<number[]> {
+  async function lastNumbers(most: number, settled: Settled): Promise<number[]> {
+    const isSettled = settledIn(settled);
     const numbers: number[] = [];
     let after: string | null = null;
     for (let read = 0; read < most; read += 1) {
@@ -168,8 +173,13 @@ export function createCode({
       });
       const { nodes, pageInfo } = found.pullRequests;
       for (const one of nodes) {
-        const isSettled = one.state !== "OPEN" && settled.has(String(one.number));
-        if (isOurs(one) && isOfAtrium(one) && !isSettled) numbers.push(one.number);
+        if (
+          isOurs(one) &&
+          isOfAtrium(one) &&
+          !isSettled(String(one.number), one.state) &&
+          !isCameLate(one)
+        )
+          numbers.push(one.number);
       }
       if (!pageInfo.hasNextPage) break;
       after = pageInfo.endCursor;
@@ -190,12 +200,9 @@ export function createCode({
   }
 
   async function ownLately({ isFirst, waiting, settled }: Asked): Promise<Last[]> {
-    const last = await lastNumbers(isFirst ? mostPages : 1, new Set(settled));
+    const last = await lastNumbers(isFirst ? pagesTheFirstTime : 1, settled);
     const numbers = [...new Set([...last, ...waiting.filter(isNumber).map(Number)])];
-    const parts = Array.from({ length: Math.ceil(numbers.length / mostAtOnce) }, (_, part) =>
-      numbers.slice(part * mostAtOnce, (part + 1) * mostAtOnce),
-    );
-    return (await Promise.all(parts.map(lookAtAll))).flat();
+    return (await Promise.all(inParts(numbers, mostAtOnce).map(lookAtAll))).flat();
   }
 
   async function lately(asked: Asked): Promise<Lately> {
@@ -203,7 +210,7 @@ export function createCode({
     const { repositories } = asked;
     const [own, moved] = await Promise.all([
       ownLately(asked),
-      repositories.length > 0
+      repositories
         ? components?.last({ repositories, waiting, settled: asked.settled }).catch(() => undefined)
         : undefined,
     ]);
@@ -223,6 +230,12 @@ export function createCode({
     };
   }
 
+  const readVersions = async (repositories: readonly string[]) =>
+    (await components?.versions(repositories)) ?? {
+      found: new Map<string, Versions>(),
+      unread: [],
+    };
+
   const code: Code = {
     tool: "GitHub",
     works: async () => (await main.look()).oneByOne,
@@ -233,7 +246,7 @@ export function createCode({
       const { entries } = found.files.target.tree;
       return { revision: place.head, documents: new Map(documentsIn(entries)) };
     },
-    versions: async (repositories) => (await components?.versions(repositories)) ?? new Map(),
+    versions: async (repositories) => (await readVersions(repositories)).found,
     save,
     async change(id) {
       if (!isNumber(id)) return components?.change(id);
@@ -261,5 +274,5 @@ export function createCode({
         .slice(0, last);
     },
   };
-  return { code, lately };
+  return { code, lately, readVersions };
 }

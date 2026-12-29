@@ -1,22 +1,33 @@
 import type { Ask } from "./ask.ts";
-import { type Component, type Project, type ResourceType, resourceTypes } from "./description.ts";
+import {
+  type Component,
+  type Project,
+  type Resource,
+  type ResourceType,
+  resourceTypes,
+} from "./description.ts";
 import type { Document } from "./documents.ts";
 import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
 import { isObstacle, ok, type Path, type Plan, row, specAt, write } from "./path.ts";
 import {
-  askPlace,
   askProject,
-  backupOf,
   connection,
   costRow,
   namesOf,
   noProject,
   retireWay,
-  runsRow,
   suffixes,
 } from "./path-common.ts";
-import { keepsData, whereItRuns } from "./places.ts";
+import {
+  askKeepers,
+  askSize,
+  backupOf,
+  besideOf,
+  speaksRows,
+  storageSpec,
+} from "./path-storage.ts";
+import { keepsData, offerAt } from "./places.ts";
 import { agree, list, lower, typeHints, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -55,7 +66,7 @@ function connect(
   world: World,
   ask: Ask,
   project: Project,
-  resource: string,
+  { name: resource, type, runs }: Resource,
   all: Component[],
 ): Plan {
   const users = askUsers(
@@ -67,7 +78,12 @@ function connect(
     project: project.name,
     things: users.map((user) => connection(user.name, resource)),
     summary: `Connect ${names} to ${resource}`,
-    changes: [row("Connects to", resource), ...restartRows(users), costRow(0)],
+    changes: [
+      row("Connects to", resource),
+      ...speaksRows(offerAt(world.place(runs), type)),
+      ...restartRows(users),
+      costRow(0),
+    ],
     checks: [ok(`${resource} exists`)],
     warnings: [],
     edit: write(connected(world, users, resource)),
@@ -116,59 +132,43 @@ export const resource: Path = {
             ],
           })
         : "new";
-    if (how !== "new") return connect(world, ask, project, how, components);
+    const chosen = existing.find(({ name }) => name === how);
+    if (chosen) return connect(world, ask, project, chosen, components);
 
-    const gigabytes = keepsData(type)
-      ? ask.choice({
-          key: "size",
-          label: "Size",
-          hint: "The cost shown here does not count it yet.",
-          choices: ["1", "5", "20"].map((value) => ({ value, text: `${value} GB` })),
-        })
-      : undefined;
     const users = components.length > 0 ? askUsers(ask, components) : [];
-    const chosen = askPlace(
-      whereItRuns(world.description.platform, {
-        types: [type],
-        stayHome: project.privacy === "home",
-        beside: { place: project.runs, project: project.name },
-      }),
-      ask,
-    );
-    if (isObstacle(chosen)) return chosen;
+    const keepers = askKeepers(world, ask, project, type);
+    if (isObstacle(keepers)) return keepers;
+    const beside = besideOf(project, users);
+    const storage = askSize(ask, keepers.beside(beside));
 
     const name = freeName(world, project.name, type);
     const names = list(users.map((one) => one.name)) || "Nothing yet";
-    const { place, cost } = chosen;
-    const { check, obstacle } = costsOf(world, project.owner, cost);
+    const { offer, gigabytes } = storage;
+    const { check, obstacle } = costsOf(world, project.owner, offer.cost);
     return {
       project: project.name,
       things: [name],
       summary: `Add ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, gigabytes ? `${name}, ${gigabytes} GB` : name),
-        runsRow(chosen),
+        ...speaksRows(offer),
         ...(users.length > 0 ? restartRows(users) : [row("Used by", names)]),
-        row(place.previews ? "Previews and Live" : "Test and Live", "Separate data"),
+        row(world.place(beside).previews ? "Previews and Live" : "Test and Live", "Separate data"),
         row(
           "Backup",
           keepsData(type)
-            ? backupOf(place)
+            ? backupOf(offer)
             : type === "queue"
               ? "None. What waits in it can be lost"
               : "None. It can be lost",
         ),
-        costRow(cost),
+        costRow(offer.cost),
       ],
       checks: [check],
       warnings: [],
       obstacle,
       edit: write({
-        [partPath(project.name, "resources", name)]: {
-          type,
-          ...(gigabytes ? { gigabytes: Number(gigabytes) } : {}),
-          runs: place.id,
-        },
+        [partPath(project.name, "resources", name)]: storageSpec(storage),
         ...connected(world, users, name),
       }),
       steps: [`The ${lower(typeNames[type])} starts`, `${name} is ready`],

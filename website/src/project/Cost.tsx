@@ -56,19 +56,13 @@ const goesTo = (project: ProjectSeen) =>
       value: `${euros(part.cost)}${isGone(project) || isGone(part) ? ", until its data is deleted" : ""}`,
     }));
 
-const keepsPaid = ({ resources }: ProjectSeen) =>
-  resources.some(
-    ({ type, counts, cost }) =>
-      counts && cost > 0 && (type === "database" || type === "file-storage"),
-  );
-
-const only = "only the storage it keeps still counts in";
-
-function countsIn(project: ProjectSeen) {
-  if (!project.retired) return "It counts in the costs of";
-  return keepsPaid(project)
-    ? `It is retired in Git, so ${only} the costs of`
-    : "It is retired in Git, so it does not count in the costs of";
+function retiredWords({ resources, partlyRead }: ProjectSeen) {
+  if (resources.some(({ countsInLimit, cost }) => countsInLimit && cost > 0)) {
+    return "is retired in Git, so only the storage it keeps still counts in";
+  }
+  return partlyRead
+    ? "is retired in Git, and Atrium cannot tell if what it could not read still counts in"
+    : "is retired in Git, so it does not count in";
 }
 
 export function Cost(props: { project: ProjectSeen }) {
@@ -85,7 +79,7 @@ export function Cost(props: { project: ProjectSeen }) {
               <small>Not everything of this project could be read, so it can cost more.</small>
             </Show>
             <small>
-              Counted from the prices of the places where it runs, without the size of what it
+              Counted from the price of each component and resource, without the size of what it
               keeps.
             </small>
           </div>
@@ -94,17 +88,17 @@ export function Cost(props: { project: ProjectSeen }) {
           when={props.project.owner === me().name}
           fallback={
             <p>
-              {countsIn(props.project)} {called(props.project.owner)}.
+              It {props.project.retired ? retiredWords(props.project) : "counts in"} the costs of{" "}
+              {called(props.project.owner)}.
             </p>
           }
         >
           <MyLimit />
-          <Show when={props.project.retired && props.project.cost > 0}>
+          <Show
+            when={props.project.retired && (props.project.cost > 0 || props.project.partlyRead)}
+          >
             <p>
-              {props.project.name} is retired in Git, so{" "}
-              {keepsPaid(props.project)
-                ? `${only} your limit.`
-                : "it does not count in your limit any more."}
+              {props.project.name} {retiredWords(props.project)} your limit.
             </p>
           </Show>
         </Show>

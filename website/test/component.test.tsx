@@ -91,14 +91,11 @@ it("says what to do when the repository does not name the project", async () => 
   const { versions } = adapters.code;
   adapters.code.versions = async (repositories) => {
     const found = [...(await versions(repositories))];
-    const belongsTo = { projects: [], file: ".github/atrium.yaml" };
+    const belongsTo = { projects: [], file: "names.yaml" };
     return new Map(found.map(([name, one]) => [name, { ...one, belongsTo }]));
   };
   const root = visit(`${storefront}/versions`);
-  await see(
-    root,
-    "does not name shop as its project. Add shop to .github/atrium.yaml there first.",
-  );
+  await see(root, "does not name shop as its project. Add shop to names.yaml there first.");
   noPress(root, "Put it live");
 });
 

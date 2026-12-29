@@ -1,4 +1,4 @@
-import type { Place, Platform, Type } from "./description.ts";
+import type { Offer, Place, Platform, Type } from "./description.ts";
 import { typeNames } from "./words.ts";
 
 export interface Needs {
@@ -8,6 +8,7 @@ export interface Needs {
   devices?: boolean;
   image?: boolean;
   onlyMe?: boolean;
+  extra?: (place: Place) => number;
   beside?: { place: string; project: string };
 }
 
@@ -22,8 +23,11 @@ export interface Where {
   impossible: { place: Place; why: string }[];
 }
 
+export const offerAt = (place: Place, type: Type): Offer =>
+  place.offers.get(type) ?? { cost: 0, backups: place.backups };
+
 export const costAt = (place: Place, types: readonly Type[]) =>
-  types.reduce((sum, type) => sum + (place.offers.get(type) ?? 0), 0);
+  types.reduce((sum, type) => sum + offerAt(place, type).cost, 0);
 
 export const keepsData = (type: Type) => type === "database" || type === "file-storage";
 
@@ -65,7 +69,10 @@ export function whereItRuns(platform: Platform, needs: Needs): Where {
 
   const possible = places
     .filter((place) => !obstacle(place, needs))
-    .map((place) => ({ place, cost: costAt(place, needs.likely ?? needs.types) }))
+    .map((place) => ({
+      place,
+      cost: costAt(place, needs.likely ?? needs.types) + (needs.extra?.(place) ?? 0),
+    }))
     .sort((a, b) => rank(a.place) - rank(b.place) || a.cost - b.cost)
     .map(({ place, cost }, index) => ({ place, cost, why: why(place, cost, index === 0) }));
   const impossible = places.flatMap((place) => {

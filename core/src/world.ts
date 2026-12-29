@@ -191,12 +191,15 @@ export function whyClosed(read: Read, component: Component): string | undefined 
   const { name, project } = component;
   const found = read.get(repositoryOf(component) ?? "");
   if (!found) {
-    return `Atrium cannot open the repository of ${name}. Ask the people who run the platform to give it access.`;
+    return `Atrium has no access to the repository of ${name}. Ask the people who run the platform if it can have it.`;
   }
   const { projects, file } = found.belongsTo;
-  return projects.includes(project)
-    ? undefined
-    : `The repository of ${name} does not name ${project} as its project. Add ${project} to ${file} there first.`;
+  if (!projects.includes(project)) {
+    return `The repository of ${name} does not name ${project} as its project. Add ${project} to ${file} there first.`;
+  }
+  return found.isUnguarded
+    ? `The repository of ${name} has no check that every change must pass. Ask the people who run the platform to add one.`
+    : undefined;
 }
 
 export function heldIn(read: Read, component: Component): Held {
