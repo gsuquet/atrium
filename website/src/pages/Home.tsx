@@ -61,7 +61,7 @@ export function Home(_props: PageProps) {
         fallback={
           <Columns>
             <Column>
-              <FirstProject title="Start with a project" limits={me().limits} />
+              <FirstProject title="Start with a project" me={me()} />
             </Column>
           </Columns>
         }

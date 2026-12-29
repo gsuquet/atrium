@@ -162,11 +162,12 @@ one of its own, and nobody can open one that `platform.yaml` lists under `reserv
 itself. When a name is written twice by hand, the project that comes second in the alphabet stops.
 
 A component uses only the resources of its own project, also those that are retired. When its file names another one,
-that is a fault. So a resource never has a user that the people of its project cannot see.
+that is a fault. So a resource never has a user that the people of its project cannot see. Before you delete the file of
+a retired resource in Git, take its name out of `uses`, or its project stops.
 
 A project started with Atrium has the moment it began in `started`. When the files of an older project were deleted in
 Git, somebody else can take its name, and the changes from before `started` are not shown any more, not even to who
-made them. The project of a file written by hand without `started` has every change that was ever made under its name.
+made them. Only a start that did not happen stays visible to who tried it. The project of a file written by hand without `started` has every change that was ever made under its name.
 
 A repository serves the projects of one owner. When a file written by hand uses it in the project of somebody else too,
 Atrium leaves its versions to Git.

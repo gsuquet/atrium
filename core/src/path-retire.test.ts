@@ -372,6 +372,26 @@ describe("Storage that is retired", () => {
     expect(row("Cost")).toBe("Nothing more");
   });
 
+  it("comes back with its project for only what stopped", () => {
+    const changes = (most: number) => ({
+      [`${shop}/project.yaml`]: { ...paidShop, retired },
+      [shopDb]: paidDb,
+      [file]: { ...documentOf(file), runs: "paid" },
+      "people/lea.yaml": limited(5, most),
+    });
+    const back = (most: number) =>
+      prepareAs("lea", "bring", { what: "project:shop" }, changes(most));
+    expect(back(12).obstacle).toBeUndefined();
+    expect(back(12).row("Cost")).toBe("About €3 a month more");
+    expect(back(11).obstacle?.title).toBe("This is above your limit");
+  });
+
+  it("does not warn that its project cannot come back when only it costs", () => {
+    const changes = { [shopDb]: paidDb, "people/lea.yaml": limited(5, 5) };
+    const { warnings } = prepareAs("lea", "retire", { what: "project:shop" }, changes);
+    expect(warnings?.filter((one) => one.includes("bring it back"))).toEqual([]);
+  });
+
   it("does not warn that it cannot come back when only it costs", () => {
     const changes = { [shopDb]: paidDb, "people/lea.yaml": limited(5, 5) };
     expect(prepareAs("lea", "retire", { what: "shop-db" }, changes).warnings).toEqual([

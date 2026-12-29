@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Facts } from "../components/Facts.tsx";
 import { Column, Columns, Section } from "../shell/Page.tsx";
-import { costs, isCounted, partsOf } from "../things.ts";
+import { costs, isCounted, isGone, partsOf } from "../things.ts";
 import { aMonth, euros } from "../words.ts";
 import "./Cost.css";
 
@@ -51,7 +51,17 @@ const goesTo = (project: ProjectSeen) =>
   partsOf(project)
     .filter(isCounted)
     .toSorted((one, other) => other.cost - one.cost)
-    .map(({ name, cost }) => ({ name, value: euros(cost) }));
+    .map((part) => ({
+      name: part.name,
+      value: `${euros(part.cost)}${isGone(project) || isGone(part) ? ", until its data is deleted" : ""}`,
+    }));
+
+function countsIn({ retired, cost }: ProjectSeen) {
+  if (!retired) return "It counts in the costs of";
+  return cost > 0
+    ? "It is retired in Git. Only the storage it keeps still counts in the costs of"
+    : "It is retired, so it does not count in the costs of";
+}
 
 export function Cost(props: { project: ProjectSeen }) {
   const { me } = useAtrium();
@@ -76,10 +86,7 @@ export function Cost(props: { project: ProjectSeen }) {
           when={props.project.owner === me().name}
           fallback={
             <p>
-              {props.project.retired
-                ? "It is retired. Only the storage it keeps still counts in the costs of"
-                : "It counts in the costs of"}{" "}
-              {called(props.project.owner)}.
+              {countsIn(props.project)} {called(props.project.owner)}.
             </p>
           }
         >

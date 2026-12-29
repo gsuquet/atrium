@@ -418,6 +418,42 @@ it("shows what the storage of a retired project still costs", async () => {
   expect(texts(sectionOf(root, "What it goes to"), "dt")).toEqual(["shop-db"]);
 });
 
+it("says how much of the limit is used already to who has no project now", async () => {
+  const path = "projects/shop/resources/shop-db.yaml";
+  const alone = Object.fromEntries(
+    Object.entries(documents).filter(([one]) => !/^projects\/(?!shop\/)/.test(one)),
+  );
+  const paid = filesOf({ [path]: { type: "database", runs: "google-cloud" } });
+  const started = atrium({ documents: { ...alone, ...paid } });
+  await started.walk("retire", { what: "project:shop" });
+  await see(started.visit("/projects"), "for up to €25 a month in all. You use €9 of it already.");
+});
+
+it("says that a project keeps retired storage, and what it goes on costing", async () => {
+  const garden = filesOf({
+    "projects/garden/project.yaml": {
+      owner: "lea",
+      members: {},
+      privacy: "private",
+      runs: "google-cloud",
+    },
+    "projects/garden/resources/garden-db.yaml": { type: "database", runs: "google-cloud" },
+  });
+  const started = atrium({ documents: { ...documents, ...garden } });
+  await started.walk("retire", { what: "garden-db" });
+  await see(started.visit("/"), "1 retired resource, about €9 a month");
+  const root = started.visit("/projects/garden");
+  await see(root, "1 retired resource", "About €9 a month", "Most goes to garden-db");
+});
+
+it("does not speak of a limit for a retired project that keeps nothing paid", async () => {
+  const started = atrium();
+  await started.walk("retire", { what: "project:shop" });
+  const root = started.visit("/projects/shop/cost");
+  await see(root, "What it goes to", "€0 of €25");
+  expect(root.textContent).not.toContain("still counts in your limit");
+});
+
 it("keeps what is not retired yet among the components", async () => {
   const started = atrium();
   started.deliver(await started.walk("retire", { what: "mailer" }), { state: "building" });

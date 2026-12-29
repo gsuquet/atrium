@@ -119,7 +119,7 @@ export function fieldsOf(value: Json | undefined, place = "", around: Document =
       if (!momentShape.test(found)) {
         throw new Unreadable(`${place}${key} must be a moment, such as 2026-12-29T10:00:00Z`);
       }
-      return found;
+      return found.includes(".") ? found : found.replace("Z", ".000Z");
     },
     section: (key) => fieldsOf(has(key) ? value[key] : {}, `${place}${key}.`),
     keys: () => Object.keys(value),

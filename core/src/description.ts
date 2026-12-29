@@ -317,12 +317,6 @@ export function readDocuments(documents: Documents): Description {
     throw new Unreadable(`spec.to is “${name}”, and ${project} has no such component`);
   };
 
-  const usedIn = (project: string, names: readonly string[]) => {
-    const missing = names.find((name) => !documents.has(partPath(project, "resources", name)));
-    if (missing === undefined) return [...names];
-    throw new Unreadable(`spec.uses names “${missing}”, and ${project} has no such resource`);
-  };
-
   const platform = read(platformPath, { kind: "Platform", name: "platform" }, platformOf);
   const people = new Map<string, Holder>();
   const groups = new Map<string, Holder>();
@@ -333,6 +327,16 @@ export function readDocuments(documents: Documents): Description {
   const taken = new Set<string>();
   const claims: Claim[] = [];
   const mentioned = new Set<string>();
+
+  const usedIn = (project: string, names: readonly string[]) => {
+    const missing = names.find(
+      (name) =>
+        !documents.has(partPath(project, "resources", name)) ||
+        (resources.get(name)?.project ?? project) !== project,
+    );
+    if (missing === undefined) return [...names];
+    throw new Unreadable(`spec.uses names “${missing}”, and ${project} has no such resource`);
+  };
 
   for (const path of [...documents.keys()].sort(byProject)) {
     const described = describedAt(path);

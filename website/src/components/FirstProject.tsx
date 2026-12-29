@@ -5,7 +5,7 @@ import { count, euros } from "../words.ts";
 import { Button } from "./Button.tsx";
 import "./Card.css";
 
-export function FirstProject(props: { title: string; limits?: Me["limits"] }) {
+export function FirstProject(props: { title: string; me: Me }) {
   return (
     <>
       <section class="card">
@@ -18,11 +18,12 @@ export function FirstProject(props: { title: string; limits?: Me["limits"] }) {
           <Button href={hrefs.path({ path: "project" })}>Start a project</Button>
         </div>
       </section>
-      <Show when={props.limits}>
+      <Show when={props.me.limits}>
         {(limits) => (
           <p>
             You can start {count(limits().projects, "project")}, for up to {euros(limits().cost)} a
             month in all.
+            {props.me.cost ? ` You use ${euros(props.me.cost)} of it already.` : ""}
           </p>
         )}
       </Show>
