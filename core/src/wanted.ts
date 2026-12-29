@@ -49,6 +49,7 @@ export interface Wanted {
   resources: WantedResource[];
   endpoints: WantedEndpoint[];
   shut: { name: string; project: string }[];
+  retired: string[];
   faults: Pick<Fault, "path" | "project" | "text">[];
 }
 
@@ -61,7 +62,7 @@ function endpointFault(platform: Platform, component: Component, address: string
     : `${address} is not under ${platform.domains.join(" or ")}`;
 }
 
-const nothing = { components: [], resources: [], endpoints: [], shut: [] };
+const nothing = { components: [], resources: [], endpoints: [], shut: [], retired: [] };
 
 export function wantedOn(documents: Documents, place: string, today: string): Wanted {
   const description = readDocuments(documents);
@@ -81,7 +82,7 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
   }
 
   const isHere = ({ runs }: Component | Resource) => runs === place;
-  const isRetired = (path: string) => specIn(documents.get(path)).retired !== undefined;
+  const isRetired = (path: string) => (specIn(documents.get(path)).retired ?? null) !== null;
   const ended = ({ project, retired }: Component | Resource) => {
     const end = retired ?? projects.get(project)?.retired;
     if (end) return { retired: { until: end.until, over: end.until < today } };
@@ -123,6 +124,10 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     }
   }
 
+  const retired = [...documents.keys()].flatMap((path) => {
+    const described = describedAt(path);
+    return described?.kind === "Project" && isRetired(path) ? [described.name] : [];
+  });
   const shut = [...documents.keys()].flatMap((path) => {
     const described = describedAt(path);
     if (described?.kind !== "Component") return [];
@@ -159,6 +164,7 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     }),
     endpoints,
     shut,
+    retired,
     faults,
   };
 }

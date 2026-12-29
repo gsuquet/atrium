@@ -1346,6 +1346,25 @@ describe("a file with a mistake still closes", () => {
   });
 });
 
+describe("a retired project", () => {
+  it.each<[string, Record<string, Document | undefined>]>([
+    ["is all that is left", { [storefront]: undefined, [address]: undefined }],
+    ["still has its address", { [storefront]: undefined }],
+  ])("closes its Worker and addresses when its file %s", async (_, changes) => {
+    const cloudflare = new ExampleCloudflare(running);
+    await applied(cloudflare, { ...changes, ...withFile(project, { retired }) });
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+    expect(cloudflare.whoReaches("storefront")).toEqual(["nobody"]);
+  });
+
+  it.each([project, storefront])("is not meant by an empty mark in %s", async (path) => {
+    const cloudflare = new ExampleCloudflare(running);
+    const files = withFile(path, { retired: null });
+    expect(await applied(cloudflare, files)).toMatchObject({ isFine: true });
+    expect(cloudflare.changes).toEqual([]);
+  });
+});
+
 describe("the log of GitHub Actions", () => {
   it("takes no order from a file", async () => {
     const files = withFile(storefront, { runs: "##[add-mask]Stopped\n::error::x" });

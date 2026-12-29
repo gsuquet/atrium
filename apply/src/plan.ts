@@ -432,17 +432,29 @@ class Planner {
   }
 }
 
-function leftOver({ components, resources, endpoints, faults }: Wanted, found: Found): string[] {
+function leftOver(
+  { components, resources, endpoints, retired, faults }: Wanted,
+  found: Found,
+): string[] {
   const broken = new Set(faults.map(({ project }) => project));
   if (broken.has(undefined)) return [];
   const isLeft = ({ project }: Thing) => project !== undefined && !broken.has(project);
   const stores = Object.entries(found.stores).flatMap(([type, some]) =>
     some.filter(({ name }) => !resources.some((one) => one.name === name && one.type === type)),
   );
-  const workers = found.workers.filter(({ name }) => !components.some((one) => one.name === name));
+  const isOver = ({ project }: Thing) => project !== undefined && retired.includes(project);
+  const workers = found.workers.filter(
+    (worker) => !isOver(worker) && !components.some(({ name }) => name === worker.name),
+  );
   const leads = found.leads.filter(({ address, worker, domain }) => {
     const owner = found.workers.find(({ name }) => name === worker);
-    return domain && owner && isLeft(owner) && !endpoints.some((one) => one.address === address);
+    return (
+      domain &&
+      owner &&
+      isLeft(owner) &&
+      !isOver(owner) &&
+      !endpoints.some((one) => one.address === address)
+    );
   });
   return [
     ...[...workers, ...stores]
@@ -459,9 +471,19 @@ function leftOver({ components, resources, endpoints, faults }: Wanted, found: F
 }
 
 export function planOf(wanted: Wanted, found: Found): Plan {
-  const { components, resources, endpoints, shut, faults } = wanted;
+  const { components, resources, endpoints, retired, faults } = wanted;
+  const orphans = found.workers.flatMap(({ name, project }) =>
+    project !== undefined &&
+    retired.includes(project) &&
+    !components.some((one) => one.name === name && one.project === project)
+      ? [{ name, project }]
+      : [],
+  );
+  const shut = [...wanted.shut.filter(({ project }) => !retired.includes(project)), ...orphans];
   const names = new Set(
-    [...components, ...resources, ...endpoints, ...faults].flatMap(({ project }) => project ?? []),
+    [...components, ...resources, ...endpoints, ...shut, ...faults].flatMap(
+      ({ project }) => project ?? [],
+    ),
   );
   const projects = [...names].sort().map((project) => {
     const isIts = (one: { project?: string }) => one.project === project;
