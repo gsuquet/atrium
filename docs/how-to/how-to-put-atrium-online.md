@@ -4,8 +4,8 @@ Cloudflare builds Atrium from Git: each branch gets a preview, and `main` is liv
 minutes. After that, a merge is a deployment.
 
 Until people can sign in, everybody who opens this Atrium sees the made-up projects of the pretend tools, and shares
-them: what one visitor starts, another may see, until Cloudflare restarts the Worker. Only a request that brings its
-own GitHub key reaches GitHub, with the rights of that key. Atrium does not keep the key.
+them: what one visitor starts, another may see, until Cloudflare restarts the Worker or 200 changes are made. Only a
+request that brings its own GitHub key reaches GitHub, with the rights of that key. Atrium does not keep the key.
 
 ## Connect Cloudflare
 
@@ -73,7 +73,8 @@ This starts a project in a repository of yours, and tells how long each part too
    [`api/wrangler.jsonc`](../../api/wrangler.jsonc), change it there and merge the change.
 
 4. Create a [fine-grained key](https://github.com/settings/personal-access-tokens/new) for this repository only, for one
-   day, with **Contents** and **Pull requests** set to **Read and write**.
+   day, with **Contents** and **Pull requests** set to **Read and write**. If `main` has checks that must pass, add
+   **Commit statuses**, **Read-only**: without it, Atrium cannot tell that a check failed.
 5. Start a project with it. If Atrium answers 401, the key is wrong, or not for this repository.
 
     ```sh
