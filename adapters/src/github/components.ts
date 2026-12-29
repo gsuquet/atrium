@@ -204,7 +204,8 @@ export function createComponents({
         return await ofSome<Found>(doing, fieldsOf, some);
       } catch (error) {
         if (isForbidden(error)) throw error;
-        if (some.length === 1 || more < 2) return { read: [], unread: [...some] };
+        const isAnswer = error instanceof GitHubFault;
+        if (!isAnswer || some.length === 1 || more < 2) return { read: [], unread: [...some] };
         more -= 2;
         return together(inParts(turned(some), Math.ceil(some.length / 2)));
       }

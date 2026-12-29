@@ -109,7 +109,7 @@ function OnLive(props: { name: string; versions: VersionsSeen; may: boolean }) {
         )}
       </Show>
       <Section title="On Live">
-        <Show when={!props.versions.live}>
+        <Show when={!props.versions.live && !props.versions.next?.noReport}>
           <p>{props.versions.next ? "Nothing runs on Live now." : "Nothing is live yet."}</p>
         </Show>
         <Show when={layers().length > 0}>
@@ -148,6 +148,7 @@ export function Versions(props: { project: ProjectSeen; thing: ComponentSeen }) 
           <Section title="On Live">
             <p>
               Atrium could not read the versions of {props.thing.name} now. What runs is the same.
+              It tries again within 5 minutes.
             </p>
             <div>
               <Button kind="quiet" onPress={again}>

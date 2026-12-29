@@ -249,6 +249,21 @@ it("does not call a version live while nothing reports about it", async () => {
   expect(root.textContent).not.toContain("Going live");
 });
 
+it("does not say that nothing runs when nobody can know", async () => {
+  const { visit, walk, adapters } = atrium();
+  adapters.delivery.progress = async () => new Map();
+  await walk("live", { what: "storefront", version: "c4" });
+  const { changes } = adapters.code;
+  adapters.code.changes = async (asked) =>
+    (await changes(asked)).map((change) => ({
+      ...change,
+      pressed: { ...change.pressed, path: "component" },
+    }));
+  const root = visit(`${storefront}/versions`);
+  await see(root, "Nothing says yet whether it runs");
+  expect(root.textContent).not.toContain("Nothing runs on Live");
+});
+
 it("says nothing is here for what does not exist or may not be seen", async () => {
   await see(atrium().visit("/projects/shop/components/nothing"), "Nothing here", "nothing");
   const root = atrium({ person: "ana" }).visit(storefront);

@@ -25,8 +25,9 @@ With Atrium's own key, a page may not wait for GitHub at all once the index is f
 Most ask five: the two keys of the App, to read and to write, the last pull requests, the proposal and its merge. Put
 it live asks six, and Go back a version nine, because GitHub also makes the commit with the older files. A press asks
 once more when a change still waits, and once more when Git changed. A change that GitHub does not take at once asks
-more, and is not in this check. The timer asks six times for up to 20 repositories of components, and ten when it fills the index. A round that also closes five pull requests that stopped, the most at once, asks 13 times. The free
-plan of Cloudflare stops a request after 50 calls.
+more, and is not in this check. The timer asks six times for up to 20 repositories of components, and ten when it
+fills the index. A round that also closes five pull requests that stopped, the most at once, asks 13 times, and one
+more for each other repository that they are in. The free plan of Cloudflare stops a request after 50 calls.
 
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has
 to start the code, and only the real Cloudflare can tell how long that takes.

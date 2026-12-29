@@ -266,6 +266,14 @@ describe("a version that nothing reports about", () => {
     });
   });
 
+  it("follows what somebody merged by hand in between", async () => {
+    const byHand: Told[] = [
+      ["no report", goes("live", "c4", "c3")],
+      ["no report", goes("live", "c2", "c1")],
+    ];
+    expect((await onLive(byHand, held("c4", "c3", "c2"))).live).toBe("c3");
+  });
+
   it("is the one that a path goes back from", async () => {
     const answers = { what: "storefront", version: "c3" };
     const found = await prepare(after(...nobodySays), { ...as, path: "back", answers });
