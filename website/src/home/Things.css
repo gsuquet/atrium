@@ -1,0 +1,19 @@
+.thing {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  min-height: 64px;
+  padding: 10px 0;
+
+  .icon {
+    width: 24px;
+    color: var(--link);
+  }
+
+  span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

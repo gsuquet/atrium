@@ -1,0 +1,10 @@
+.notifications {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-top: 8px;
+
+  &:focus {
+    outline: none;
+  }
+}

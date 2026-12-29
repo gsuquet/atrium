@@ -44,3 +44,13 @@ it("keeps the focus on the same change when another one arrives", () => {
   expect(texts(root, "li")[0]).toContain("new");
   expect(document.activeElement?.textContent).toBe(words);
 });
+
+it("keeps apart two changes that lead to the same page", () => {
+  const same = changes(2).map((change) => ({ ...change, href: "/versions" }));
+  const [all, setAll] = createSignal(same);
+  const root = open(() => <WaitingChanges changes={all()} total={2} allHref="/activity" />);
+  const second = find(root, "li:nth-child(2) a");
+  setAll((now) => now.slice(1));
+  flush();
+  expect(find(root, "li a") === second).toBe(true);
+});

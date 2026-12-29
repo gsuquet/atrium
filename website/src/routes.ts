@@ -10,14 +10,16 @@ export interface PageProps {
 
 interface Route {
   pattern: string;
-  page: Component<PageProps>;
+  page: Component<PageProps> & { preload?: () => Promise<unknown> };
   section?: Section;
   tab?: string;
   onAPath?: true;
 }
 
 const Paths = lazy(async () => ({ default: (await import("./pages/Paths.tsx")).Paths }));
-const Path = lazy(async () => ({ default: (await import("./pages/Path.tsx")).Path }));
+
+import { Path } from "./pages/Path.tsx";
+
 const Change = lazy(async () => ({ default: (await import("./pages/Change.tsx")).Change }));
 const Projects = lazy(async () => ({ default: (await import("./pages/Projects.tsx")).Projects }));
 const Project = lazy(async () => ({ default: (await import("./pages/Project.tsx")).Project }));

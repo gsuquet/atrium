@@ -1,0 +1,27 @@
+.addresses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  .only-wide {
+    display: none;
+  }
+}
+
+@media (min-width: 1000px) {
+  .overview {
+    .only-wide {
+      display: block;
+    }
+
+    .column > .rows > li:nth-child(3) {
+      display: none;
+    }
+  }
+}

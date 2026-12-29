@@ -14,9 +14,10 @@ export function onArrival(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-function arrive() {
+function arrive(stay = false) {
   setAddress(read());
   flush();
+  if (stay) return;
   for (const listener of listeners) listener();
 }
 
@@ -28,7 +29,7 @@ export function go(href: string, { replace = false, stay = false } = {}) {
   if (replace) history.replaceState(null, "", href);
   else history.pushState(null, "", href);
   visits += 1;
-  arrive();
+  arrive(stay);
   if (!stay) scrollTo(0, 0);
 }
 
@@ -125,9 +126,12 @@ export const hrefs = {
   resource: (project: string, name: string) => at("projects", project, "resources", name),
   endpoint: (project: string, address: string) => at("projects", project, "endpoints", address),
   settings: (project: string) => at("projects", project, "settings"),
+  activity: (project?: string) => `${at("activity")}${searchFor(project ? { project } : {})}`,
+  platform: (tab?: PlatformTab) => at("platform", ...(tab ? [tab] : [])),
   place: (id: string) => at("platform", "places", id),
   person: (name: string) => at("platform", "people", name),
 };
 
 export type ProjectTab = "components" | "cost" | "changes";
+export type PlatformTab = "types" | "rules" | "access";
 export type ComponentTab = "versions" | "connections" | "changes";

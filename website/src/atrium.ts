@@ -5,7 +5,6 @@ import {
   createMemo,
   createSignal,
   onSettled,
-  refresh,
   useContext,
 } from "solid-js";
 import { api, Blocked, NotThere } from "./api.ts";
@@ -20,41 +19,71 @@ export function createAtrium() {
   const [lostAt, setLostAt] = createSignal<string>();
   let readAt = "";
 
-  const kindly =
-    <T>(ask: () => Promise<T>) =>
-    async (before: T | undefined): Promise<T> => {
+  function known<T>(ask: () => Promise<T>) {
+    const [newer, setNewer] = createSignal<{ found: T } | { error: unknown }>();
+    let asked = 0;
+    let last = "";
+    const first = createMemo(async () => {
+      const found = await ask();
+      readAt = new Date().toISOString();
+      last = JSON.stringify(found);
+      return found;
+    });
+    const read = createMemo(() => {
+      const now = newer();
+      if (!now) return first();
+      if ("error" in now) throw now.error;
+      return now.found;
+    });
+    const again = async () => {
+      asked += 1;
+      const number = asked;
       try {
         const found = await ask();
+        if (number !== asked) return;
         readAt = new Date().toISOString();
         setLostAt(undefined);
-        return found;
+        const text = JSON.stringify(found);
+        if (text !== last) setNewer({ found });
+        last = text;
       } catch (error) {
-        if (before === undefined || error instanceof Blocked || error instanceof NotThere) {
-          throw error;
-        }
-        setLostAt(readAt);
-        return before;
+        if (number !== asked) return;
+        if (error instanceof Blocked || error instanceof NotThere) {
+          last = "";
+          setNewer({ error });
+        } else setLostAt(readAt);
       }
     };
+    return [read, again] as const;
+  }
 
-  const me = createMemo(kindly(api.me));
-  const projects = createMemo(kindly(api.projects));
-  const paths = createMemo(kindly(api.paths));
-  const changes = createMemo(kindly(api.changes));
-  const notices = createMemo<Awaited<ReturnType<typeof api.notices>>>((before) => {
-    const muted = kept.muted();
-    return kindly(() => api.notices(muted))(before);
-  });
+  const [me, meAgain] = known(api.me);
+  const [projects, projectsAgain] = known(api.projects);
+  const [paths, pathsAgain] = known(api.paths);
+  const [changes, changesAgain] = known(api.changes);
+  const [notices, noticesAgain] = known(() => api.notices(kept.muted()));
 
-  const again = () => {
-    for (const memo of [me, projects, paths, changes, notices]) refresh(memo);
-  };
+  createEffect(kept.muted, () => void noticesAgain(), { defer: true });
+
+  const again = () =>
+    Promise.all([meAgain(), projectsAgain(), pathsAgain(), changesAgain(), noticesAgain()]);
 
   createEffect(() => changes().some(isMoving), {
     effect(moving) {
       if (!moving) return undefined;
-      const timer = setInterval(again, followEvery);
-      return () => clearInterval(timer);
+      let timer: ReturnType<typeof setTimeout>;
+      let isOver = false;
+      const later = () => {
+        timer = setTimeout(async () => {
+          await again();
+          if (!isOver) later();
+        }, followEvery);
+      };
+      later();
+      return () => {
+        isOver = true;
+        clearTimeout(timer);
+      };
     },
     error: () => undefined,
   });

@@ -1,0 +1,31 @@
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 620px;
+  margin-top: -14px;
+
+  > div {
+    position: relative;
+  }
+
+  .icon {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 18px;
+    margin: auto;
+    color: var(--soft);
+    pointer-events: none;
+  }
+
+  input {
+    width: 100%;
+    min-height: 52px;
+    padding: 10px 16px 10px 50px;
+    border: 2px solid var(--control);
+    border-radius: 8px;
+    background: var(--ground);
+    appearance: none;
+  }
+}

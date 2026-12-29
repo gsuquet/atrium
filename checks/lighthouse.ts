@@ -6,7 +6,7 @@ import limits from "../limits.json" with { type: "json" };
 
 const runs = 5;
 const port = "8788";
-const pages = ["/"];
+const pages = ["/", "/projects/shop", "/paths/project"];
 const categories = Object.keys(limits.lighthouse) as (keyof typeof limits.lighthouse)[];
 
 const middle = (numbers: number[]) =>
