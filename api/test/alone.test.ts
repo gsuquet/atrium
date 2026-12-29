@@ -32,7 +32,7 @@ interface Found {
 
 beforeEach(async () => {
   await database.batch([database.prepare("DROP TABLE IF EXISTS passkeys")]);
-  const tables = ["files_1", "changes_1", "lists_1", "versions_1", "state_1", "presses_1"];
+  const tables = ["files_1", "changes_1", "lists_1", "versions_2", "state_2", "presses_1"];
   await env.INDEX.batch(tables.map((name) => env.INDEX.prepare(`DROP TABLE IF EXISTS ${name}`)));
 });
 afterEach(() => vi.unstubAllGlobals());

@@ -76,7 +76,9 @@ branch.
   its pull request, and wait for the checks.
 * **Its repository asks for more than checks.** A rule asks for an approval or for something else that Atrium cannot give.
   Do it in the pull request, or take the rule away.
-* **Git refused the change.** The pull request changes a workflow, and Atrium has no permission for these. Merge it on
-  GitHub.
+* **Git refused the change.** There are two causes. The pull request changes a workflow, and Atrium has no permission for
+  these: merge it on GitHub. Or the App is not installed on this public repository, which it can read all the same, and the
+  log says `gave the App no key: 422`.
+* **A way back does not end.** Its pull request waits for a check or for an approval. Look at it in the repository.
 * **A preview is missing.** A draft, a pull request from a fork and one into another branch are not previews. Atrium looks at
   the 30 open pull requests that changed last.

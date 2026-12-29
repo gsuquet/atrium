@@ -519,6 +519,20 @@ describe("What the index keeps", () => {
     expect(await kept.versions(["a"])).toEqual(new Map([["a", live]]));
   });
 
+  it("fills the tables of an Atrium from before again", async () => {
+    const { kept: database } = exampleDatabase();
+    await keptInD1(database, place).keep(refreshed(5, merged));
+    const old = ["state", "versions"].flatMap((name) => [
+      `DROP TABLE ${name}_2`,
+      `CREATE TABLE ${name}_1 (place TEXT PRIMARY KEY, another TEXT)`,
+    ]);
+    await database.batch(old.map((query) => database.prepare(query)));
+    const kept = keptInD1(database, place);
+    expect(await kept.change("7")).toEqual(merged);
+    await kept.keep(refreshed(6));
+    expect((await kept.read()).state?.readAt).toBe(6);
+  });
+
   it("is closed once Git says so, also after the change was merged", async () => {
     const kept = begin();
     await kept.keep({ ...refreshed(5), changes: [{ change: merged, isOpen: true }] });

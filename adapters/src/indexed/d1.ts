@@ -81,11 +81,11 @@ const tables = [
   "CREATE UNIQUE INDEX IF NOT EXISTS changes_1_by_id ON changes_1 (place, id)",
   "CREATE INDEX IF NOT EXISTS changes_1_open ON changes_1 (place) WHERE isOpen = 1",
   "CREATE TABLE IF NOT EXISTS lists_1 (place TEXT PRIMARY KEY, changes TEXT NOT NULL) WITHOUT ROWID",
-  `CREATE TABLE IF NOT EXISTS versions_1 (
+  `CREATE TABLE IF NOT EXISTS versions_2 (
     place TEXT NOT NULL, repository TEXT NOT NULL, versions TEXT,
     PRIMARY KEY (place, repository)
   ) WITHOUT ROWID`,
-  `CREATE TABLE IF NOT EXISTS state_1 (
+  `CREATE TABLE IF NOT EXISTS state_2 (
     place TEXT PRIMARY KEY, triedAt INTEGER NOT NULL, readAt INTEGER NOT NULL DEFAULT 0,
     movedAt INTEGER NOT NULL DEFAULT 0, works INTEGER NOT NULL DEFAULT 0,
     askedAt TEXT NOT NULL DEFAULT '{}'
@@ -162,11 +162,11 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
   }
 
   const isLast = (askedAt: string) =>
-    `NOT EXISTS (SELECT 1 FROM state_1 WHERE place = ?1 AND readAt > ${askedAt})`;
+    `NOT EXISTS (SELECT 1 FROM state_2 WHERE place = ?1 AND readAt > ${askedAt})`;
 
   const isLastOf = (about: string, askedAt: string) =>
-    `NOT EXISTS (SELECT 1 FROM state_1, json_each(state_1.askedAt) AS asked
-      WHERE state_1.place = ?1 AND asked.key = ${about} AND asked.value > ${askedAt})`;
+    `NOT EXISTS (SELECT 1 FROM state_2, json_each(state_2.askedAt) AS asked
+      WHERE state_2.place = ?1 AND asked.key = ${about} AND asked.value > ${askedAt})`;
 
   const isLastFor = (repository: string, askedAt: string) =>
     `CASE WHEN ${repository} IS NULL THEN ${isLast(askedAt)}
@@ -245,7 +245,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       ),
     );
 
-  const addVersions = `INSERT INTO versions_1 (place, repository, versions)
+  const addVersions = `INSERT INTO versions_2 (place, repository, versions)
     SELECT ?1, value ->> '$.repository', NULLIF(value -> '$.versions', 'null')
     FROM json_each(?2) AS one`;
 
@@ -254,7 +254,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       ask(
         `${addVersions} WHERE ${isLastOf("one.value ->> '$.repository'", "?3")}
         ON CONFLICT (place, repository) DO UPDATE SET versions = excluded.versions
-        WHERE excluded.versions IS NOT versions_1.versions`,
+        WHERE excluded.versions IS NOT versions_2.versions`,
         part,
         askedAt,
       ),
@@ -263,7 +263,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
   const latest = (asked: string) => `(
     SELECT json_group_object(key, latest) FROM (
       SELECT key, MAX(value) AS latest FROM (
-        SELECT key, value FROM json_each(state_1.askedAt)
+        SELECT key, value FROM json_each(state_2.askedAt)
         UNION ALL SELECT key, value FROM json_each(${asked})
       ) GROUP BY key
     )
@@ -273,7 +273,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
     JSON.stringify(Object.fromEntries(all.map((one) => [one, askedAt])));
 
   const nowMoving = (now: number) =>
-    ask("UPDATE state_1 SET movedAt = MAX(movedAt, ?2) WHERE place = ?1", now);
+    ask("UPDATE state_2 SET movedAt = MAX(movedAt, ?2) WHERE place = ?1", now);
 
   const askForList = () => ask("SELECT changes FROM lists_1 WHERE place = ?1");
 
@@ -286,7 +286,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
     async read() {
       const [files, states] = await run([
         ask("SELECT revision, documents FROM files_1 WHERE place = ?1"),
-        ask("SELECT triedAt, readAt, movedAt, works FROM state_1 WHERE place = ?1"),
+        ask("SELECT triedAt, readAt, movedAt, works FROM state_2 WHERE place = ?1"),
       ]);
       const [file] = (files?.results ?? []) as { revision: string; documents: string }[];
       const [state] = (states?.results ?? []) as (Omit<State, "works"> & { works: number })[];
@@ -319,7 +319,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
     },
     async versions(repositories) {
       const found = await rows<{ repository: string; versions: string | null }>(
-        ask("SELECT repository, versions FROM versions_1 WHERE place = ?1"),
+        ask("SELECT repository, versions FROM versions_2 WHERE place = ?1"),
       );
       const asked = found.filter(({ repository }) => repositories.includes(repository));
       return new Map(
@@ -369,9 +369,9 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
     claim: (now, pause) =>
       changed(
         ask(
-          `INSERT INTO state_1 (place, triedAt) VALUES (?1, ?2)
+          `INSERT INTO state_2 (place, triedAt) VALUES (?1, ?2)
           ON CONFLICT (place) DO UPDATE SET triedAt = excluded.triedAt
-          WHERE state_1.triedAt <= ?3`,
+          WHERE state_2.triedAt <= ?3`,
           now,
           now - pause,
         ),
@@ -415,7 +415,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       await run([
         ...writeVersions(versions, askedAt),
         ask(
-          `UPDATE state_1 SET askedAt = ${latest("?2")} WHERE place = ?1`,
+          `UPDATE state_2 SET askedAt = ${latest("?2")} WHERE place = ?1`,
           askedOf([...versions.keys()], askedAt),
         ),
       ]);
@@ -433,15 +433,15 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
         ...(changes.length + gone.length > 0 ? [listChanges()] : []),
         ...(versions ? writeVersions(versions, askedAt) : []),
         ask(
-          `INSERT INTO state_1 (place, triedAt, readAt, movedAt, works, askedAt)
+          `INSERT INTO state_2 (place, triedAt, readAt, movedAt, works, askedAt)
           VALUES (?1, ?2, ?2, ?3, ?4, ?5)
-          ON CONFLICT (place) DO UPDATE SET triedAt = MAX(state_1.triedAt, excluded.triedAt),
-            readAt = MAX(state_1.readAt, excluded.readAt),
-            works = CASE WHEN excluded.readAt >= state_1.readAt THEN excluded.works
-              ELSE state_1.works END,
-            movedAt = CASE WHEN state_1.movedAt > excluded.readAt
-                OR state_1.readAt > excluded.readAt THEN state_1.movedAt
-              WHEN ?6 = 0 THEN MAX(state_1.movedAt, excluded.movedAt)
+          ON CONFLICT (place) DO UPDATE SET triedAt = MAX(state_2.triedAt, excluded.triedAt),
+            readAt = MAX(state_2.readAt, excluded.readAt),
+            works = CASE WHEN excluded.readAt >= state_2.readAt THEN excluded.works
+              ELSE state_2.works END,
+            movedAt = CASE WHEN state_2.movedAt > excluded.readAt
+                OR state_2.readAt > excluded.readAt THEN state_2.movedAt
+              WHEN ?6 = 0 THEN MAX(state_2.movedAt, excluded.movedAt)
               ELSE excluded.movedAt END,
             askedAt = ${latest("excluded.askedAt")}`,
           askedAt,
