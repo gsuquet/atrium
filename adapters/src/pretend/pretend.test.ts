@@ -1,4 +1,4 @@
-import { ports } from "@atrium/core";
+import { type MergedChange, ports } from "@atrium/core";
 import { expect, it } from "vitest";
 import {
   keepsTheContractOf,
@@ -7,7 +7,7 @@ import {
   keepsTheContractOfDelivery,
   type Start,
 } from "../contract.ts";
-import { createPretend, pretend } from "./index.ts";
+import { createPretend } from "./index.ts";
 
 const begin = (checks: "pass" | "wait") => (): Start => {
   const { adapters, finishChecks, deliver } = createPretend({ checks });
@@ -21,7 +21,7 @@ const begin = (checks: "pass" | "wait") => (): Start => {
 };
 
 for (const port of ports) {
-  keepsTheContractOf(port, pretend[port]);
+  keepsTheContractOf(port, createPretend().adapters[port]);
 }
 keepsTheContractOfCode("pretend", begin("pass"));
 keepsTheContractOfCode("pretend, with checks that take time", begin("wait"));
@@ -31,4 +31,25 @@ keepsTheContractOfDelivery("pretend", begin("pass"));
 it("finishes the checks of a change once", () => {
   const { finishChecks } = createPretend({ checks: "wait" });
   expect(() => finishChecks("1")).toThrow("waits for no check");
+});
+
+it("brings a change to life step by step, at the pace it was given", async () => {
+  let passed = 0;
+  const start = Date.parse("2026-12-29T12:00:00Z");
+  const { adapters } = createPretend({ pace: { step: 1000, clock: () => start + passed } });
+  const change = {
+    id: "1",
+    state: "merged",
+    at: "2026-12-29T12:00:00Z",
+    revision: "2",
+  } as MergedChange;
+  const states = [];
+  for (passed of [0, 1000, 2000]) {
+    states.push((await adapters.delivery.progress([change])).get("1"));
+  }
+  expect(states).toEqual([
+    { state: "building" },
+    { state: "starting" },
+    { state: "works", at: "2026-12-29T12:00:02.000Z" },
+  ]);
 });

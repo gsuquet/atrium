@@ -1,0 +1,337 @@
+import type {
+  Audience,
+  Component,
+  Endpoint,
+  Limits,
+  Place,
+  Privacy,
+  Project,
+  Resource,
+  Retired,
+  Type,
+} from "./description.ts";
+import { answered, type Following, look } from "./look.ts";
+import type { Obstacle } from "./path.ts";
+import { canComeBack } from "./path-common.ts";
+import { notReady } from "./path-versions.ts";
+import { costAt } from "./places.ts";
+import type { Adapters, Preview, Version } from "./ports.ts";
+import { cents, typeNames } from "./words.ts";
+import { claimsOn, goesLive, repositoryOf, runsNow, type World } from "./world.ts";
+
+export interface Runs {
+  id: string;
+  name: string;
+  home: boolean;
+}
+
+export type RetiredSeen = Retired & { comesBack: boolean };
+
+export interface PreviewSeen extends Version {
+  state: "ready" | "checking" | "stopped";
+  why?: string;
+  address?: string;
+}
+
+export interface VersionsSeen {
+  live?: Version;
+  previews: PreviewSeen[];
+  older: Version[];
+}
+
+interface PartSeen {
+  name: string;
+  path: string;
+  typeName: string;
+  runs: Runs;
+  cost: number;
+  retired?: RetiredSeen;
+}
+
+export interface ComponentSeen extends PartSeen {
+  type: Component["type"];
+  source: Component["source"];
+  uses: string[];
+  versions?: VersionsSeen | "unknown";
+}
+
+export interface ResourceSeen extends PartSeen {
+  type: Resource["type"];
+  gigabytes?: number;
+  backups: boolean;
+  usedBy: string[];
+}
+
+export interface EndpointSeen {
+  address: string;
+  path: string;
+  to: string;
+  openTo: Audience;
+}
+
+export interface ProjectSeen {
+  name: string;
+  path: string;
+  owner: string;
+  may: "own" | "change" | "look";
+  members: { name: string; may: "change" | "look" }[];
+  privacy: Privacy;
+  runs: Runs;
+  cost: number;
+  components: ComponentSeen[];
+  resources: ResourceSeen[];
+  endpoints: EndpointSeen[];
+  retired?: RetiredSeen;
+}
+
+export interface FaultSeen {
+  path: string;
+  text: string;
+  project?: string;
+}
+
+export interface ProjectsSeen {
+  projects: ProjectSeen[];
+  faults: FaultSeen[];
+}
+
+export interface PersonSeen {
+  name: string;
+  runsPlatform: boolean;
+  limits?: Limits;
+}
+
+export interface Me extends PersonSeen {
+  projects: number;
+  cost?: number;
+}
+
+export interface PlaceSeen extends Runs {
+  previews: boolean;
+  backups: boolean;
+  offers: { type: Type; name: string; cost: number }[];
+  components: number;
+  resources: number;
+}
+
+export interface PlatformSeen {
+  places: PlaceSeen[];
+  people: PersonSeen[];
+  domains: string[];
+  first: "cheapest" | "home";
+  limits: Limits;
+  retiredDays: number;
+  faults: FaultSeen[];
+}
+
+const byName = (one: { name: string }, other: { name: string }) => (one.name < other.name ? -1 : 1);
+
+const runsOf = ({ id, name, home }: Place): Runs => ({ id, name, home });
+
+const faultSeen = ({ path, text, project }: FaultSeen): FaultSeen => ({
+  path,
+  text,
+  ...(project === undefined ? {} : { project }),
+});
+
+const retiredSeen = (world: World, thing: { retired?: Retired }) =>
+  thing.retired ? { retired: { ...thing.retired, comesBack: canComeBack(world, thing) } } : {};
+
+const costOf = (world: World, { runs, type }: Component | Resource) =>
+  costAt(world.place(runs), [type]);
+
+function partSeen(world: World, part: Component | Resource): PartSeen {
+  return {
+    name: part.name,
+    path: part.path,
+    typeName: typeNames[part.type],
+    runs: runsOf(world.place(part.runs)),
+    cost: cents(costOf(world, part)),
+    ...retiredSeen(world, part),
+  };
+}
+
+function previewSeen(preview: Preview): PreviewSeen {
+  const { id, name, note, address, checks } = preview;
+  const why = notReady(preview);
+  const waits = checks === "running" ? "checking" : "stopped";
+  return {
+    id,
+    name,
+    note,
+    state: why === undefined ? "ready" : waits,
+    ...(why === undefined ? {} : { why }),
+    ...(address === undefined ? {} : { address }),
+  };
+}
+
+const showsVersions = (world: World, component: Component) =>
+  !component.retired &&
+  goesLive(world, component) &&
+  claimsOn(world, repositoryOf(component)).every(
+    (claim) => !runsNow(world, claim) || world.mayLook(claim.project),
+  );
+
+async function versionsSeen(adapters: Adapters, world: World, components: readonly Component[]) {
+  const shown = components.filter((component) => showsVersions(world, component));
+  const repositories = [...new Set(shown.flatMap((one) => repositoryOf(one) ?? []))];
+  const found =
+    repositories.length > 0 ? await answered(adapters.code.versions(repositories)) : undefined;
+  return new Map(
+    shown.map((component): [string, VersionsSeen | "unknown"] => {
+      if (!found) return [component.name, "unknown"];
+      const versions = found.value.get(repositoryOf(component) ?? "");
+      const { live, previews = [], older = [] } = versions ?? {};
+      return [
+        component.name,
+        { ...(live ? { live } : {}), previews: previews.map(previewSeen), older },
+      ];
+    }),
+  );
+}
+
+function gigabytesOf(world: World, { path }: Resource): { gigabytes?: number } {
+  const document = world.documents.get(path);
+  if (typeof document !== "object" || document === null || !("gigabytes" in document)) return {};
+  return typeof document.gigabytes === "number" ? { gigabytes: document.gigabytes } : {};
+}
+
+const mayOf = (world: World, project: string): ProjectSeen["may"] => {
+  if (world.mayRetire(project)) return "own";
+  return world.mayChange(project) ? "change" : "look";
+};
+
+function projectSeen(
+  world: World,
+  project: Project,
+  versions: ReadonlyMap<string, VersionsSeen | "unknown">,
+): ProjectSeen {
+  const { name, path, owner, members, privacy, runs } = project;
+  const inside = <T extends Component | Resource | Endpoint>(all: ReadonlyMap<string, T>) =>
+    [...all.values()].filter((thing) => thing.project === name).sort(byName);
+  const components = inside(world.description.components);
+  const resources = inside(world.description.resources);
+  const running = project.retired
+    ? []
+    : [...components, ...resources].filter(({ retired }) => !retired);
+  return {
+    name,
+    path,
+    owner,
+    may: mayOf(world, name),
+    members: [...members].map(([member, may]) => ({ name: member, may })).sort(byName),
+    privacy,
+    runs: runsOf(world.place(runs)),
+    cost: cents(running.reduce((sum, part) => sum + costOf(world, part), 0)),
+    components: components.map((component) => {
+      const found = versions.get(component.name);
+      return {
+        ...partSeen(world, component),
+        type: component.type,
+        source: component.source,
+        uses: component.uses,
+        ...(found ? { versions: found } : {}),
+      };
+    }),
+    resources: resources.map((resource) => ({
+      ...partSeen(world, resource),
+      type: resource.type,
+      ...gigabytesOf(world, resource),
+      backups: world.place(resource.runs).backups,
+      usedBy: components
+        .filter(({ uses, retired }) => !retired && uses.includes(resource.name))
+        .map((component) => component.name),
+    })),
+    endpoints: inside(world.description.endpoints).map((endpoint) => ({
+      address: endpoint.name,
+      path: endpoint.path,
+      to: endpoint.to,
+      openTo: endpoint.openTo,
+    })),
+    ...retiredSeen(world, project),
+  };
+}
+
+export async function projects(
+  adapters: Adapters,
+  following: Following,
+): Promise<ProjectsSeen | Obstacle> {
+  const looked = await look(adapters, following);
+  if ("obstacle" in looked) return looked.obstacle;
+  const { world } = looked;
+  const seen = [...world.description.projects.values()].filter(({ name }) => world.mayLook(name));
+  const running = new Set(seen.filter(({ retired }) => !retired).map(({ name }) => name));
+  const versions = await versionsSeen(
+    adapters,
+    world,
+    [...world.description.components.values()].filter(({ project }) => running.has(project)),
+  );
+  return {
+    projects: seen.sort(byName).map((project) => projectSeen(world, project, versions)),
+    faults: world.faults.map(faultSeen),
+  };
+}
+
+export async function me(adapters: Adapters, following: Following): Promise<Me | Obstacle> {
+  const looked = await look(adapters, following);
+  if ("obstacle" in looked) return looked.obstacle;
+  const { world } = looked;
+  const { who } = world;
+  const limits = world.limitsOf(who);
+  return {
+    name: who,
+    runsPlatform: world.description.people.get(who)?.runsPlatform === true,
+    ...(limits ? { limits } : {}),
+    projects: world.owned(who),
+    ...(world.uncounted(who) ? {} : { cost: cents(world.spent(who)) }),
+  };
+}
+
+export async function platform(
+  adapters: Adapters,
+  following: Following,
+): Promise<PlatformSeen | Obstacle> {
+  const looked = await look(adapters, following);
+  if ("obstacle" in looked) return looked.obstacle;
+  const {
+    people,
+    projects: all,
+    components,
+    resources,
+    faults,
+    platform: file,
+  } = looked.world.description;
+  if (!people.get(following.who.name)?.runsPlatform) {
+    return {
+      title: "You do not run the platform",
+      text: "Ask the people who run it for what you need.",
+    };
+  }
+  const counted = (parts: ReadonlyMap<string, Component | Resource>, place: string) =>
+    [...parts.values()].filter(
+      ({ runs, retired, project }) => runs === place && !retired && !all.get(project)?.retired,
+    ).length;
+  const { domains, first, limits, retiredDays, places } = file;
+  return {
+    places: [...places.values()].map((place) => ({
+      ...runsOf(place),
+      previews: place.previews,
+      backups: place.backups,
+      offers: [...place.offers].map(([type, cost]) => ({ type, name: typeNames[type], cost })),
+      components: counted(components, place.id),
+      resources: counted(resources, place.id),
+    })),
+    people: [...people.values()]
+      .map(({ name, runsPlatform, limits: own }) => ({
+        name,
+        runsPlatform,
+        ...(own ? { limits: own } : {}),
+      }))
+      .sort(byName),
+    domains,
+    first,
+    limits,
+    retiredDays,
+    faults: faults.filter(({ project }) => project === undefined).map(faultSeen),
+  };
+}

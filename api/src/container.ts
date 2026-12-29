@@ -1,10 +1,10 @@
-import { pretend } from "@atrium/adapters/pretend";
+import { openPretend } from "@atrium/adapters/pretend";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createApp } from "./app.ts";
 
 const root = "website/dist";
-const app = createApp(pretend);
+const app = createApp(openPretend(process.env.ATRIUM_PRETEND_PERSON));
 app.use(serveStatic({ root }));
 app.get("*", serveStatic({ root, path: "index.html" }));
 
