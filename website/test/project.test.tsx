@@ -21,6 +21,13 @@ const partOf = (root: HTMLElement, name: string) => {
   return part.textContent;
 };
 
+const failed = {
+  state: "failed",
+  while: "starting",
+  error: "No answer",
+  stillRuns: true,
+} as const;
+
 const tabs = (root: HTMLElement) => texts(root, "[role=tab]");
 const mistaken = {
   ...documents,
@@ -52,7 +59,7 @@ it("gives short answers that lead to the tabs", async () => {
 it("opens each tab at its own address, and keeps the focus on it", async () => {
   const root = atrium().visit("/projects/shop");
   await see(root, "shop.example.com");
-  expect(tabs(root)).toEqual(["Overview", "Components", "Cost", "Changes"]);
+  expect(tabs(root)).toEqual(["Overview", "Components", "Cost", "Changes, needs a look"]);
   pressable(root, "Overview").focus();
   key("ArrowRight");
   await isAt("/projects/shop/components");
@@ -371,4 +378,35 @@ it("gives each tab its own title", async () => {
   const root = atrium().visit("/projects/shop/cost");
   await see(root, "What it goes to");
   expect(document.title).toBe("Cost, shop, Atrium");
+});
+
+it("keeps showing a project whose retirement did not work", async () => {
+  const started = atrium();
+  const id = await started.walk("retire", { what: "project:shop" });
+  started.deliver(id, { ...failed, error: "Refused" });
+  const root = started.visit("/projects/shop");
+  await see(root, "Change stopped", "shop went on running", "About €12 a month");
+  expect(root.textContent).not.toContain("Nothing of it runs");
+  expect(texts(root, "a").filter((text) => text === "Bring it back")).toHaveLength(1);
+  press(root, "Cost");
+  await see(root, "mailer", "€3", "does not count in your limit");
+  expect(root.textContent).not.toContain("Nothing runs in it");
+});
+
+it("keeps what is not retired yet among the components", async () => {
+  const started = atrium();
+  started.deliver(await started.walk("retire", { what: "mailer" }), { state: "building" });
+  const root = started.visit("/projects/shop/components");
+  await see(root, "storefront");
+  expect(partOf(sectionOf(root, "Components"), "mailer")).toContain("Changing");
+  expect(root.textContent).not.toContain("Kept until");
+});
+
+it("marks the Changes when a waiting change is stopped", async () => {
+  const root = atrium().visit("/projects/shop");
+  await see(root, "3 changes wait");
+  expect(tabs(root)).toContain("Changes, needs a look");
+  const other = atrium().visit("/projects/blog");
+  await see(other, "No change waits");
+  expect(tabs(other)).toContain("Changes");
 });

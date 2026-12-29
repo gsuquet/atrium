@@ -39,15 +39,15 @@ export function createFollowed(id: () => string) {
     error: () => undefined,
   });
 
+  let asked = 0;
   keepFresh(
     async () => {
+      asked += 1;
+      const number = asked;
       const found = await api.change(id()).catch(() => undefined);
-      if (found) setNewer(found);
+      if (found && number === asked) setNewer(found);
     },
-    () => {
-      const now = run();
-      return now !== undefined && isMoving(now);
-    },
+    () => [run()].filter((now) => now !== undefined && isMoving(now)),
   );
 
   return { run, end };

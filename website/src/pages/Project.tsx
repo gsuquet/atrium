@@ -12,6 +12,7 @@ import { stateOf, stoppedIn } from "../project/state.ts";
 import { go, hrefs, type ProjectTab } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Page } from "../shell/Page.tsx";
+import { waitingIn } from "../states.ts";
 import { tabTitle } from "../words.ts";
 
 const tabs = ["Overview", "Components", "Cost", "Changes"] as const;
@@ -27,13 +28,16 @@ const addresses: Record<Tab, ProjectTab | undefined> = {
 const tabAt = (address?: string): Tab =>
   tabs.find((tab) => addresses[tab] === address) ?? "Overview";
 
+const hasStoppedPreview = (project: ProjectSeen) =>
+  waitingIn([project]).some(({ preview }) => preview.state === "stopped");
+
 function Found(props: { project: ProjectSeen; tab?: string }) {
   const atrium = useAtrium();
   const name = () => props.project.name;
   const state = createMemo(() => stateOf(atrium, props.project));
   const looks = createMemo<Partial<Record<Tab, boolean>>>(() => ({
     Components: props.project.partlyRead,
-    Changes: stoppedIn(atrium, props.project).length > 0,
+    Changes: stoppedIn(atrium, props.project).length > 0 || hasStoppedPreview(props.project),
   }));
   return (
     <Page

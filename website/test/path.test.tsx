@@ -1,6 +1,7 @@
 import type { Document } from "@atrium/core";
 import { flush } from "solid-js";
 import { expect, it, vi } from "vitest";
+import { go } from "../src/router.ts";
 import { atrium, find, isAt, key, press, pressable, see, texts } from "./atrium.tsx";
 
 const heading = (root: HTMLElement) => find(root, "h1").textContent;
@@ -524,4 +525,165 @@ it("waits a minute for a press, and then says that it may be saved", async () =>
   await see(root, "It may be saved already.");
   expect(limits).toEqual([60_000]);
   timeout.mockRestore();
+});
+
+type Pretend = ReturnType<typeof atrium>;
+
+const loseTheSave = ({ adapters }: Pretend) => {
+  const save = adapters.code.save.bind(adapters.code);
+  adapters.code.save = async (proposal) => {
+    await save(proposal);
+    adapters.code.save = save;
+    throw new Error("Lost");
+  };
+};
+
+const loseThePress = ({ api }: Pretend, arrives: boolean) => {
+  const back = answering((address, init) => {
+    if (!address.endsWith("/press")) return undefined;
+    back();
+    const pressed = arrives ? Promise.resolve(api.request(address, init)) : Promise.resolve();
+    return pressed.then(() => Promise.reject(new Error("Lost")));
+  });
+};
+
+const changesNow = async ({ api }: Pretend): Promise<{ id: string }[]> =>
+  (await api.request("/api/v1/changes")).json();
+
+it("says that it may be saved when Git saves and its answer is lost", async () => {
+  const pretend = atrium();
+  const root = pretend.visit("/paths/project?name=garden#check");
+  await titled(root, "Start a project called garden");
+  loseTheSave(pretend);
+  press(root, "Start it");
+  await see(root, "It may be saved already.");
+  press(root, "Start it");
+  await isAt("/changes/1");
+  await see(root, "garden is ready");
+});
+
+it("never says somewhere else that a change is not done when Git may have saved it", async () => {
+  const pretend = atrium();
+  const root = pretend.visit("/paths/project?name=garden#check");
+  await titled(root, "Start a project called garden");
+  loseTheSave(pretend);
+  press(root, "Start it");
+  press(root, "Projects");
+  const message = find(root, ".result-message");
+  await see(message, "It may be saved already");
+  expect(message.textContent).not.toContain("Not done");
+});
+
+it("does not make a change twice when its lost press was saved and still waits", async () => {
+  const pretend = atrium({ checks: "wait" });
+  const root = pretend.visit("/paths/project?name=garden#check");
+  await titled(root, "Start a project called garden");
+  loseThePress(pretend, true);
+  press(root, "Start it");
+  await see(root, "It may be saved already.");
+  press(root, "Start it");
+  await isAt("/changes/1");
+  expect(await changesNow(pretend)).toHaveLength(1);
+});
+
+it("remembers a lost press when you leave the path and come back", async () => {
+  const pretend = atrium({ checks: "wait" });
+  const root = pretend.visit("/paths/project?name=garden#check");
+  await titled(root, "Start a project called garden");
+  loseThePress(pretend, true);
+  press(root, "Start it");
+  await see(root, "It may be saved already.");
+  press(root, "Look in Activity");
+  await titled(root, "Activity");
+  history.back();
+  await titled(root, "Start a project called garden");
+  press(root, "Start it");
+  await isAt("/changes/1");
+  expect(await changesNow(pretend)).toHaveLength(1);
+});
+
+const retireMailer = async (root: HTMLElement) => {
+  await vi.waitFor(() => type(root, "Type mailer to go on", "mailer"));
+  press(root, "Retire mailer");
+};
+
+it("does not take an older change with the same title for the lost press", async () => {
+  const pretend = atrium({ checks: "wait" });
+  pretend.finishChecks(await pretend.walk("project", { name: "garden" }), "build");
+  const root = pretend.visit("/activity");
+  await vi.waitFor(() => find(root, 'main a[href="/changes/1"]'));
+  go("/paths/project?name=garden#check");
+  await titled(root, "Start a project called garden");
+  loseThePress(pretend, false);
+  press(root, "Start it");
+  await see(root, "It may be saved already.");
+  press(root, "Start it");
+  await isAt("/changes/2");
+});
+
+it("makes a change again when its lost press was saved and undone since", async () => {
+  const pretend = atrium();
+  const root = pretend.visit("/activity");
+  await vi.waitFor(() => find(root, ".bell"));
+  go("/paths/retire?what=mailer#check");
+  await vi.waitFor(() => pressable(root, "Retire mailer"));
+  loseThePress(pretend, true);
+  await retireMailer(root);
+  await see(root, "It may be saved already.");
+  await pretend.walk("bring", { what: "mailer" });
+  go("/activity");
+  await titled(root, "Activity");
+  go("/paths/retire?what=mailer#check");
+  await retireMailer(root);
+  await isAt("/changes/3");
+});
+
+it("does not press again while it cannot see whether the lost press was saved", async () => {
+  const pretend = atrium({ checks: "wait" });
+  const root = pretend.visit("/paths/project?name=garden#check");
+  await titled(root, "Start a project called garden");
+  loseThePress(pretend, true);
+  press(root, "Start it");
+  await see(root, "It may be saved already.");
+  answering((address) => (address.endsWith("/changes") ? Promise.reject(new Error()) : undefined));
+  press(root, "Start it");
+  await vi.waitFor(() => expect(busy(root)).toBe(""));
+  await see(root, "It may be saved already.");
+  expect(await changesNow(pretend)).toHaveLength(1);
+});
+
+it("keeps the questions and what was typed when Git does not answer once", async () => {
+  const { visit, adapters } = atrium();
+  const root = visit("/paths/project");
+  await see(root, "Name");
+  const read = adapters.code.read;
+  adapters.code.read = () => Promise.reject(new Error("No answer"));
+  type(root, "Name", "garden");
+  await see(root, "pretend does not answer. Your answers are kept.");
+  dispatchEvent(new Event("online"));
+  await see(root, "This is how it was at");
+  expect(field(root, "Name").value).toBe("garden");
+  adapters.code.read = read;
+  press(root, "Check it");
+  await titled(root, "Start a project called garden");
+});
+
+it("never shows the check of other answers than those of the address", async () => {
+  const { visit, connection } = atrium();
+  const root = visit("/paths/project?name=garden#check");
+  await titled(root, "Start a project called garden");
+  connection.works = false;
+  go("/paths/project?name=kitchen#check");
+  await see(root, "Atrium does not answer. Your answers are kept.");
+  expect(heading(root)).toBe("Start a project");
+  connection.works = true;
+  press(root, "Check it");
+  await titled(root, "Start a project called kitchen");
+});
+
+it("puts the focus on what is chosen when you change it", async () => {
+  const root = atrium().visit("/paths/component?name=gift-cards&stores=database");
+  await see(root, "What does it store?");
+  change(root, "What does it store?");
+  expect(document.activeElement).toBe(find(root, 'input[value="A database"]'));
 });

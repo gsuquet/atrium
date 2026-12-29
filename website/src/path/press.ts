@@ -1,5 +1,5 @@
 import type { Answers, Obstacle, PathId, Preparation, Run } from "@atrium/core";
-import { api, Blocked } from "../api.ts";
+import { api, isStopped } from "../api.ts";
 import type { Atrium } from "../atrium.ts";
 import { hrefs } from "../router.ts";
 import type { Message } from "../shell/messages.ts";
@@ -20,49 +20,77 @@ export type News =
 
 export type Outcome = News | { kind: "saved"; run: string };
 
-interface Lost {
+export interface Lost {
+  path: PathId;
   summary: string;
   before?: ReadonlySet<string>;
 }
 
-export function createPress({ changes, me }: Atrium) {
-  let lost: Lost | undefined;
+const isUndoneSince = (found: Run, later: readonly Run[]) =>
+  later.some(({ things }) => things.some((thing) => found.things.includes(thing)));
 
-  const madeByNow = (): ReadonlySet<string> | undefined => {
+export function createPress({ changes, me, lostPresses }: Atrium) {
+  const lostLike = ({ path, summary }: Sent) =>
+    lostPresses.find((lost) => lost.path === path && lost.summary === summary);
+
+  const forget = (lost: Lost | undefined) => {
+    if (lost) lostPresses.splice(lostPresses.indexOf(lost), 1);
+  };
+
+  const madeByNow = (): Pick<Lost, "before"> => {
     try {
-      return new Set(changes().map(({ id }) => id));
+      return { before: new Set(changes().map(({ id }) => id)) };
     } catch {
-      return undefined;
+      return {};
     }
   };
 
-  async function savedAfterAll({ path, summary }: Sent): Promise<string | undefined> {
-    const before = lost?.before;
-    if (!before || lost?.summary !== summary) return undefined;
-    const isIt = (run: Run) =>
-      run.by === me().name && run.path === path && run.summary === summary && !before.has(run.id);
-    const runs = await api.changes().catch((): Run[] => []);
-    return runs.find(isIt)?.id;
+  async function savedAfterAll({ path, summary, before }: Lost): Promise<string | undefined> {
+    if (!before) return undefined;
+    const runs = await api.changes();
+    const index = runs.findIndex(
+      (run) =>
+        run.by === me().name && run.path === path && run.summary === summary && !before.has(run.id),
+    );
+    const found = runs[index];
+    return found && !isUndoneSince(found, runs.slice(0, index)) ? found.id : undefined;
   }
 
   async function send(sent: Sent): Promise<Outcome> {
     const { path, answers, seen, toType, typed, summary } = sent;
-    const before = lost ? lost.before : madeByNow();
-    try {
-      const answer = await api.press(path, { answers, seen, ...(toType ? { typed } : {}) });
-      if (answer.outcome === "saved") return { kind: "saved", run: answer.run };
-      if (answer.outcome === "refused") {
-        const isWrong = toType !== undefined && typed.trim() !== toType;
-        return { kind: isWrong ? "wrong-name" : "refused", obstacle: answer.obstacle };
-      }
-      const { preparation } = answer;
-      if (!lost) return { kind: "changed", preparation };
-      const run = await savedAfterAll(sent);
-      return run ? { kind: "saved", run } : { kind: "changed-after-lost", preparation };
-    } catch (error) {
-      if (error instanceof Blocked) return { kind: "refused", obstacle: error.obstacle };
-      lost = { summary, ...(before ? { before } : {}) };
+    const before = lostLike(sent);
+    const pressed: Lost = before ?? { path, summary, ...madeByNow() };
+    const isSaved = (run: string): Outcome => {
+      forget(before);
+      return { kind: "saved", run };
+    };
+    const isLost = (): Outcome => {
+      if (!before) lostPresses.push(pressed);
       return { kind: "lost" };
+    };
+    try {
+      const run = before && (await savedAfterAll(before));
+      if (run) return isSaved(run);
+      const answer = await api.press(path, { answers, seen, ...(toType ? { typed } : {}) });
+      switch (answer.outcome) {
+        case "saved":
+          return isSaved(answer.run);
+        case "unsure":
+          return isLost();
+        case "refused": {
+          const isWrong = toType !== undefined && typed.trim() !== toType;
+          return { kind: isWrong ? "wrong-name" : "refused", obstacle: answer.obstacle };
+        }
+        case "look-again": {
+          const wasLost = lostPresses.some((lost) => lost.path === path);
+          return {
+            kind: wasLost ? "changed-after-lost" : "changed",
+            preparation: answer.preparation,
+          };
+        }
+      }
+    } catch (error) {
+      return isStopped(error) ? { kind: "refused", obstacle: error.obstacle } : isLost();
     }
   }
 

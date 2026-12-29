@@ -43,7 +43,7 @@ export function StoppedCard(props: { run: Stopped; project?: string }) {
       ? [
           {
             name: "What ran before",
-            value: stopped().stillRuns ? "Still runs" : "Does not run any more",
+            value: stopped().stillRuns ? "Went on running" : "Stopped running",
           },
         ]
       : []),

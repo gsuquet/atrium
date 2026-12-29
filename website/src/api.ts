@@ -30,6 +30,11 @@ export class NotSignedIn extends Blocked {
   }
 }
 
+export class Silent extends Blocked {}
+
+export const isStopped = (error: unknown): error is Blocked =>
+  error instanceof Blocked && !(error instanceof Silent);
+
 export class NotThere extends Error {}
 
 const readLimit = 15_000;
@@ -44,6 +49,11 @@ async function ask<T>(address: string, init?: RequestInit, limit = readLimit): P
   if (answer.status === 401) throw new NotSignedIn();
   if (answer.status === 409) throw new Blocked((await answer.json()).obstacle);
   if (answer.status === 404) throw new NotThere();
+  const obstacle = await answer.json().then(
+    (found) => found?.obstacle,
+    () => undefined,
+  );
+  if (obstacle) throw new Silent(obstacle);
   throw new Error(`Atrium does not answer (${answer.status})`);
 }
 

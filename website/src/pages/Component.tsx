@@ -39,10 +39,7 @@ function Found(props: { project: ProjectSeen; thing: ComponentSeen; tab?: string
       tabTitle={tabTitle(chosen(), props.thing.name)}
       back={{ label: props.project.name, href: hrefs.project(props.project.name) }}
       icon={iconOfType(props.thing.type)}
-      status={statusOfThing(runs(), {
-        name: props.thing.name,
-        retired: props.project.retired ?? props.thing.retired,
-      })}
+      status={statusOfThing(runs(), props.project, props.thing)}
       lead={`${props.thing.typeName} in ${props.project.name}, ${onPlace(props.thing.runs)}`}
     >
       <Tabs
@@ -58,7 +55,7 @@ function Found(props: { project: ProjectSeen; thing: ComponentSeen; tab?: string
           fallback={<Overview project={props.project} thing={props.thing} changes={changes()} />}
         >
           <Match when={chosen() === "Versions"}>
-            <Versions project={props.project} thing={props.thing} changes={changes()} />
+            <Versions project={props.project} thing={props.thing} />
           </Match>
           <Match when={chosen() === "Connections"}>
             <Connections project={props.project} thing={props.thing} />

@@ -32,7 +32,8 @@ export function createWalk(pathAt: () => string) {
   const search = createMemo(() => address().search);
   const answers = createMemo(() => answersIn(search()));
   const mark = createMemo(() => (address() ? location.hash : ""));
-  const isChecking = () => mark() === checkMark && shownIn(preparation()) !== undefined;
+  const isChecking = () =>
+    mark() === checkMark && !problem() && shownIn(preparation()) !== undefined;
 
   let isGone = false;
   let reading = 0;

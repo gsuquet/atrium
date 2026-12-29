@@ -18,6 +18,7 @@ export function withWebsite(api: ReturnType<typeof createApp>, root: string) {
   });
   app.route("/", api);
   app.use(serveStatic({ root }));
+  app.get("/assets/*", (c) => c.notFound());
   app.get("*", serveStatic({ root, path: "index.html" }));
   return app;
 }

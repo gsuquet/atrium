@@ -28,9 +28,14 @@ it("leaves the page as it is when what it reads again is the same", async () => 
   const link = find(root, "main a");
   link.focus();
   const before = asked();
+  const isMadeAgain = vi.fn();
+  const watched = new MutationObserver(isMadeAgain);
+  watched.observe(find(root, "main"), { childList: true, subtree: true, characterData: true });
   refresh();
   await vi.waitFor(() => expect(asked()).toBe(before + 5));
   await new Promise((resolve) => setTimeout(resolve, 50));
+  watched.disconnect();
+  expect(isMadeAgain).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(link);
 });
 
@@ -188,4 +193,58 @@ it("stops waiting for an answer that never comes", async () => {
   refresh();
   await see(root, "This is how it was at");
   expect(new Set(limits)).toEqual(new Set([15_000]));
+});
+
+it("asks less and less while a change does not move, and often again when it does", async () => {
+  const { visit, walk, finishChecks, deliver } = atrium({ checks: "wait" });
+  const id = await walk("project", { name: "garden" });
+  deliver(id, { state: "building" });
+  fakeTimeouts();
+  const root = visit("/projects");
+  await vi.waitFor(() => find(root, ".bell"));
+  const start = asked("/changes");
+  const inTime = async (time: number) => {
+    const before = asked("/changes");
+    await vi.advanceTimersByTimeAsync(time);
+    return asked("/changes") - before;
+  };
+  await inTime(1600);
+  expect(asked("/changes")).toBe(start + 1);
+  expect(await inTime(10_000)).toBeLessThanOrEqual(4);
+  await inTime(120_000);
+  const slow = await inTime(60_000);
+  expect(slow).toBeGreaterThanOrEqual(1);
+  expect(slow).toBeLessThanOrEqual(3);
+  finishChecks(id);
+  refresh();
+  await inTime(50);
+  expect(await inTime(5000)).toBeGreaterThanOrEqual(2);
+});
+
+it("does not go back to checking when an older answer comes late", async () => {
+  const { visit, api, walk, finishChecks } = atrium({ checks: "wait" });
+  const id = await walk("project", { name: "garden" });
+  const root = visit(`/changes/${id}`);
+  await see(root, "Checking");
+  const old = await (await api.request(`/api/v1/changes/${id}`)).json();
+  let answerOld: (() => void) | undefined;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((address: string) =>
+      address.endsWith(`/changes/${id}`) && !answerOld
+        ? new Promise((resolve) => {
+            answerOld = () => resolve(Response.json(old));
+          })
+        : api.request(address),
+    ),
+  );
+  hide(true);
+  hide(false);
+  finishChecks(id);
+  hide(true);
+  hide(false);
+  await see(root, "Done. garden is ready");
+  answerOld?.();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(find(root, "main").textContent).not.toContain("Checking");
 });

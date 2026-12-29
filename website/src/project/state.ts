@@ -1,18 +1,16 @@
-import type { ProjectSeen, Run } from "@atrium/core";
+import type { ProjectSeen } from "@atrium/core";
 import type { Atrium } from "../atrium.ts";
 import type { Status } from "../components/StatusMark.tsx";
 import {
   changeStopped,
-  changesOf,
   changing,
-  currentOf,
   isMoving,
-  isStopped,
+  isStanding,
   mistake,
   retired,
   type Stopped,
 } from "../states.ts";
-import { partsOf } from "../things.ts";
+import { isGone } from "../things.ts";
 import { count } from "../words.ts";
 
 export const rights = { own: "own it", change: "may change it", look: "may look" };
@@ -26,23 +24,15 @@ export const faultsOf = ({ projects }: Atrium, project: string) =>
 const changesIn = ({ changes }: Atrium, project: string) =>
   changes().filter((run) => run.project === project);
 
-const namesIn = (project: ProjectSeen) => [
-  ...partsOf(project).map(({ name }) => name),
-  ...project.endpoints.map(({ address }) => address),
-];
-
 export function stoppedIn(atrium: Atrium, project: ProjectSeen): Stopped[] {
-  const all = changesIn(atrium, project.name);
   const me = atrium.me().name;
-  const isStill = (run: Run) =>
-    [...namesIn(project), ...run.things].some((name) => currentOf(changesOf(all, name)) === run);
-  return all
-    .filter(isStopped)
-    .filter((run) => (run.by === me || run.stopped.by === "delivery") && isStill(run));
+  return changesIn(atrium, project.name)
+    .filter(isStanding)
+    .filter((run) => run.by === me || run.stopped.by === "delivery");
 }
 
 export function stateOf(atrium: Atrium, project: ProjectSeen): { status?: Status; detail: string } {
-  if (project.retired) return { status: retired, detail: owning(project) };
+  if (isGone(project)) return { status: retired, detail: owning(project) };
   if (project.partlyRead) {
     const faults = faultsOf(atrium, project.name).length;
     const detail =

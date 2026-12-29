@@ -121,3 +121,34 @@ it("refuses a body that is not what it should be", async () => {
     413,
   );
 });
+
+it("says that it cannot answer now, with the reason, when Git does not answer", async () => {
+  const { adapters } = createPretend();
+  adapters.code.read = () => Promise.reject(new Error("No answer"));
+  const app = createApp(() => ({ adapters, who: { name: "lea", agent: false } }));
+  const answers = [
+    ...["status", "me", "projects", "paths", "changes", "notices"].map((address) =>
+      app.request(`/api/v1/${address}`),
+    ),
+    app.request("/api/v1/paths/project/prepare", post({ answers: { name: "garden" } })),
+  ];
+  for (const answer of await Promise.all(answers)) {
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({
+      obstacle: expect.objectContaining({ text: "Nothing changed. Try again in a moment." }),
+    });
+  }
+});
+
+it("passes on that a press may be saved", async () => {
+  const { adapters } = createPretend();
+  adapters.code.save = () => Promise.reject(new Error("No answer"));
+  const app = createApp(() => ({ adapters, who: { name: "lea", agent: false } }));
+  const answers = { name: "garden" };
+  const { seen } = await (
+    await app.request("/api/v1/paths/project/prepare", post({ answers }))
+  ).json();
+  const pressed = await app.request("/api/v1/paths/project/press", post({ answers, seen }));
+  expect(pressed.status).toBe(200);
+  expect(await pressed.json()).toMatchObject({ outcome: "unsure" });
+});

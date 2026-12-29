@@ -30,3 +30,9 @@ it("answers the API before the website is built", async () => {
   expect(status).toBe(404);
   expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
 });
+
+it("does not answer a page for a file of an older release", async () => {
+  const app = withWebsite(api, "website");
+  expect((await app.request("/projects/shop")).status).toBe(200);
+  expect((await app.request("/assets/Activity-old.js")).status).toBe(404);
+});

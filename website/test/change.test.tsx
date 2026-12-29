@@ -81,7 +81,7 @@ it("tries again after a check that stopped it", async () => {
   const { visit, walk, finishChecks } = atrium({ checks: "wait" });
   finishChecks(await walk("project", { name: "garden" }), "names");
   const root = visit("/changes/1");
-  await see(root, "Stopped", "The check “names” failed", "Nothing of garden runs yet.");
+  await see(root, "Stopped", "The check “names” failed", "Nothing of garden started.");
   expect(at(root)).toBe("Follow");
   press(root, "Try again");
   await see(root, "What changes", "The name is free");
@@ -98,7 +98,13 @@ it("offers the way back when what was saved does not work", async () => {
     stillRuns: true,
   });
   const root = visit("/changes/1");
-  await see(root, "It did not work", "“No answer after 60 s”", "It is saved in Git", "Still runs");
+  await see(
+    root,
+    "It did not work",
+    "“No answer after 60 s”",
+    "It is saved in Git",
+    "Went on running",
+  );
   expect(() => pressable(root, "Try again")).toThrow();
   press(root, "Go back to delivery-dates");
   await see(root, "Take storefront back to delivery-dates", "What changes");
@@ -168,4 +174,29 @@ it("does not say that something new still runs", async () => {
   const root = visit("/changes/1");
   await see(root, "It did not work", "“No answer”");
   expect(root.textContent).not.toContain("What ran before");
+});
+
+it("does not say that an older version still runs, long after", async () => {
+  const { visit, walk, finishChecks } = atrium({ checks: "wait" });
+  finishChecks(await walk("live", { what: "storefront", version: "c4" }), "Tests");
+  finishChecks(await walk("live", { what: "storefront", version: "c4" }));
+  const root = visit("/changes/1");
+  await see(root, "Live went on running delivery-dates.");
+  expect(root.textContent).not.toContain("still runs");
+});
+
+it("offers no next path that is not possible now", async () => {
+  const { visit, walk, adapters } = atrium({ person: "ana" });
+  await walk("project", { name: "garden" });
+  const { read } = adapters.code;
+  adapters.code.read = async () => {
+    const found = await read();
+    const broken = new Map(found.documents).set("projects/garden/components/x.yaml", {
+      type: "robot",
+    });
+    return { ...found, documents: broken };
+  };
+  const root = visit("/changes/1");
+  await see(root, "garden is ready", "Open garden");
+  expect(root.querySelector('a[href^="/paths/component"]')).toBeNull();
 });

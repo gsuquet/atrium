@@ -8,6 +8,7 @@ export interface Obstacle {
   text: string;
   detail?: string;
   way?: Way;
+  silent?: true;
 }
 
 export interface Plan {

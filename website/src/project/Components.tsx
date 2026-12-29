@@ -4,12 +4,19 @@ import { useAtrium } from "../atrium.ts";
 import { TextButton } from "../components/Button.tsx";
 import { ProjectMap } from "../components/ProjectMap.tsx";
 import { Switch } from "../components/Switch.tsx";
-import { liveNow } from "../part/live.ts";
 import { address, go, hrefs, searchFor } from "../router.ts";
 import { Section } from "../shell/Page.tsx";
 import { iconOfPath, iconOfType, statusOfEndpoint, statusOfThing } from "../states.ts";
-import { isComponent, isKept, mayAdd, partsOf, type Part as Thing } from "../things.ts";
-import { audienceWords, day, list, onPlace } from "../words.ts";
+import {
+  isComponent,
+  isGone,
+  isThere,
+  mayAdd,
+  openedBy,
+  partsOf,
+  type Part as Thing,
+} from "../things.ts";
+import { day, list, onPlace } from "../words.ts";
 import { Empty, isEmpty } from "./Empty.tsx";
 import { mapOf } from "./map.ts";
 import { PartlyRead } from "./PartlyRead.tsx";
@@ -18,16 +25,13 @@ import "./Components.css";
 
 const lastOf = (text: string) => text.slice(text.lastIndexOf("/") + 1);
 
-function componentFacts(
-  { name, versions, source }: ComponentSeen,
-  changes: readonly Run[],
-): Part["facts"] {
+function componentFacts({ versions, source }: ComponentSeen): Part["facts"] {
   if (versions === "unknown") return [{ name: "Live", value: "Cannot be read now" }];
   if (versions) {
-    const { runs, next } = liveNow(changes, name, versions);
+    const { live, next } = versions;
     return [
       { name: "Previews", value: `${versions.previews.length}` },
-      { name: "Live", value: runs?.name ?? (next ? "Nothing now" : "Nothing yet") },
+      { name: "Live", value: live?.name ?? (next ? "Nothing now" : "Nothing yet") },
     ];
   }
   return "image" in source
@@ -42,18 +46,17 @@ const resourceFacts = ({ gigabytes, usedBy }: ResourceSeen): Part["facts"] => [
 
 function partSeen(project: ProjectSeen, part: Thing, changes: readonly Run[]): Part {
   const known = isComponent(part)
-    ? { href: hrefs.component(project.name, part.name), facts: componentFacts(part, changes) }
+    ? { href: hrefs.component(project.name, part.name), facts: componentFacts(part) }
     : { href: hrefs.resource(project.name, part.name), facts: resourceFacts(part) };
   return {
     name: part.name,
     icon: iconOfType(part.type),
     detail: `${part.typeName}, ${onPlace(part.runs)}`,
     ...known,
-    status: statusOfThing(changes, {
-      name: part.name,
-      retired: project.retired ?? part.retired,
-    }),
-    ...(part.retired ? { facts: [{ name: "Kept until", value: day(part.retired.until) }] } : {}),
+    status: statusOfThing(changes, project, part),
+    ...(part.retired && isGone(part)
+      ? { facts: [{ name: "Kept until", value: day(part.retired.until) }] }
+      : {}),
   };
 }
 
@@ -67,7 +70,7 @@ const endpointSeen = (
   icon: "globe",
   detail: `Leads to ${endpoint.to}`,
   status: statusOfEndpoint(changes, project, endpoint),
-  facts: [{ name: "Who can open it", value: audienceWords(endpoint.openTo, project.owner) }],
+  facts: [{ name: "Who can open it", value: openedBy(endpoint, project.owner) }],
 });
 
 function PartsSection(props: { title: string; parts: readonly Part[] }) {
@@ -84,7 +87,7 @@ function PartsList(props: { project: ProjectSeen }) {
   const { changes } = useAtrium();
   const seen = (parts: readonly Thing[]) =>
     parts.map((part) => partSeen(props.project, part, changes()));
-  const kept = () => partsOf(props.project).filter(isKept);
+  const kept = () => partsOf(props.project).filter(isThere);
   return (
     <>
       <PartsSection title="Components" parts={seen(kept().filter(isComponent))} />
@@ -93,10 +96,7 @@ function PartsList(props: { project: ProjectSeen }) {
         title="Endpoints"
         parts={props.project.endpoints.map((one) => endpointSeen(props.project, one, changes()))}
       />
-      <PartsSection
-        title="Retired"
-        parts={seen(partsOf(props.project).filter((part) => !isKept(part)))}
-      />
+      <PartsSection title="Retired" parts={seen(partsOf(props.project).filter(isGone))} />
     </>
   );
 }
@@ -137,7 +137,7 @@ function Filled(props: { project: ProjectSeen }) {
   return (
     <Show when={viewNow() === "Map"} fallback={<PartsList project={props.project} />}>
       <ProjectMap
-        {...mapOf(props.project, (part) => statusOfThing(changes(), { name: part }))}
+        {...mapOf(props.project, (part) => statusOfThing(changes(), props.project, part))}
         title={`The project ${name()}`}
         moreHref={hrefs.project(name(), "components")}
       />

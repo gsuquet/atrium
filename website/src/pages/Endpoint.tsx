@@ -16,17 +16,18 @@ import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
 import { changesOf, closed, iconOfType, statusOfEndpoint } from "../states.ts";
-import { mayAdd } from "../things.ts";
-import { audienceWords, onPlace } from "../words.ts";
+import { isClosed, isGone, mayAdd, openedBy, whoOpens } from "../things.ts";
+import { onPlace } from "../words.ts";
 
 function Found(props: { project: ProjectSeen; endpoint: EndpointSeen }) {
   const { changes: runs } = useAtrium();
   const changes = createMemo(() => changesOf(runs(), props.endpoint.address));
   const component = () => props.project.components.find(({ name }) => name === props.endpoint.to);
-  const gone = () => (props.project.retired ?? component()?.retired) !== undefined;
-  const isClosed = () => props.endpoint.openTo === "nobody";
+  const gone = () => [props.project, component()].some((one) => one && isGone(one));
+  const closes = () => isClosed(props.endpoint);
+  const mayReach = () =>
+    may() && !gone() && props.endpoint.openTo !== "nobody" && component()?.retired === undefined;
   const may = () => mayAdd(props.project);
-  const people = () => audienceWords(props.endpoint.openTo, props.project.owner);
   return (
     <Page
       title={props.endpoint.address}
@@ -41,9 +42,18 @@ function Found(props: { project: ProjectSeen; endpoint: EndpointSeen }) {
           <Switch
             fallback={
               <>
-                <OpenIt address={props.endpoint.address} />
+                <Show when={!props.endpoint.unsettled}>
+                  <OpenIt address={props.endpoint.address} />
+                </Show>
                 <Show when={!may()}>
-                  <Facts facts={[{ name: "Who can open it", value: people() }]} />
+                  <Facts
+                    facts={[
+                      {
+                        name: "Who can open it",
+                        value: openedBy(props.endpoint, props.project.owner),
+                      },
+                    ]}
+                  />
                 </Show>
               </>
             }
@@ -55,7 +65,7 @@ function Found(props: { project: ProjectSeen; endpoint: EndpointSeen }) {
                 now="Nothing answers at this address now."
               />
             </Match>
-            <Match when={isClosed()}>
+            <Match when={closes()}>
               <Card
                 title="Nobody can open it"
                 status={closed}
@@ -78,10 +88,10 @@ function Found(props: { project: ProjectSeen; endpoint: EndpointSeen }) {
             </Match>
           </Switch>
           <Rows>
-            <Show when={may() && !isClosed() && !gone()}>
+            <Show when={mayReach()}>
               <Row
                 icon="shield"
-                title={`${people()} can open it`}
+                title={whoOpens(props.endpoint, props.project.owner)}
                 detail="Change who can reach it"
                 href={hrefs.path({ path: "reach", answers: { what: props.endpoint.address } })}
               />

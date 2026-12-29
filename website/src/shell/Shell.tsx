@@ -19,8 +19,8 @@ function Quietly(props: { fallback?: Element; children: Element }) {
   );
 }
 
-function Account() {
-  const { me, notices, kept } = useAtrium();
+function Notices() {
+  const { notices, kept } = useAtrium();
   const [open, setOpen] = createSignal(false);
   const close = () => {
     setOpen(false);
@@ -33,13 +33,21 @@ function Account() {
         somethingNew={notices().lines.some((line) => !kept.seen().includes(idOf(line)))}
         onPress={() => setOpen(true)}
       />
-      <a class="you" href="/you" aria-label={`You, ${me().name}`}>
-        <span>{me().name.slice(0, 1).toUpperCase()}</span>
-      </a>
       <Sheet title="Notifications" panel open={open()} onClose={close}>
-        <Notifications onClose={close} />
+        <Errored fallback={() => <p>Not everything could be read. Try again in a moment.</p>}>
+          <Notifications onClose={close} />
+        </Errored>
       </Sheet>
     </>
+  );
+}
+
+function You() {
+  const { me } = useAtrium();
+  return (
+    <a class="you" href="/you" aria-label={`You, ${me().name}`}>
+      <span>{me().name.slice(0, 1).toUpperCase()}</span>
+    </a>
   );
 }
 
@@ -89,7 +97,10 @@ export function Shell(props: { section?: Section; onAPath?: boolean; children: E
         </Quietly>
         <div class="account">
           <Quietly>
-            <Account />
+            <Notices />
+          </Quietly>
+          <Quietly>
+            <You />
           </Quietly>
         </div>
       </header>

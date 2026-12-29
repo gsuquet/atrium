@@ -4,22 +4,23 @@ import { Row, Rows } from "../components/Row.tsx";
 import type { Status } from "../components/StatusMark.tsx";
 import { hrefs } from "../router.ts";
 import { Section } from "../shell/Page.tsx";
-import { mistake, retired } from "../states.ts";
-import { costs, holds } from "../things.ts";
+import { mistake, retired, statusOfUnsettled } from "../states.ts";
+import { costs, holds, isGone } from "../things.ts";
 import { by, euros, lower } from "../words.ts";
 
 function detailOf(project: ProjectSeen, me: string) {
-  if (project.retired) return `Retired by ${by(project.retired.by, me)}`;
+  if (project.retired && isGone(project)) return `Retired by ${by(project.retired.by, me)}`;
   const detail = `${holds(project)}, ${lower(costs(project))}`;
   return project.may === "look" ? `${detail}. You may only look` : detail;
 }
 
 function statusOf(project: ProjectSeen): Status | undefined {
-  if (project.retired) return retired;
-  return project.partlyRead ? mistake : undefined;
+  if (isGone(project)) return retired;
+  if (project.partlyRead) return mistake;
+  return project.unsettled && statusOfUnsettled(project.unsettled);
 }
 
-const rank = ({ retired: gone, may }: ProjectSeen) => (gone ? 2 : Number(may === "look"));
+const rank = (project: ProjectSeen) => (isGone(project) ? 2 : Number(project.may === "look"));
 
 const spent = ({ cost, limits }: Me) =>
   cost === undefined || !limits

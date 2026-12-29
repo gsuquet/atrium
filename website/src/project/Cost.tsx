@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Facts } from "../components/Facts.tsx";
 import { Column, Columns, Section } from "../shell/Page.tsx";
-import { costs, isKept, partsOf } from "../things.ts";
+import { costs, isGone, isThere, partsOf } from "../things.ts";
 import { aMonth, euros } from "../words.ts";
 import "./Cost.css";
 
@@ -48,10 +48,10 @@ function MyLimit() {
 }
 
 const goesTo = (project: ProjectSeen) =>
-  project.retired
+  isGone(project)
     ? []
     : partsOf(project)
-        .filter(isKept)
+        .filter(isThere)
         .toSorted((one, other) => other.cost - one.cost)
         .map(({ name, cost }) => ({ name, value: euros(cost) }));
 
@@ -78,6 +78,11 @@ export function Cost(props: { project: ProjectSeen }) {
           fallback={<p>It counts in the costs of {props.project.owner}.</p>}
         >
           <MyLimit />
+          <Show when={props.project.retired && !isGone(props.project)}>
+            <p>
+              {props.project.name} is retired in Git, so it does not count in your limit any more.
+            </p>
+          </Show>
         </Show>
       </Column>
       <Column>

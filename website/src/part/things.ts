@@ -1,7 +1,7 @@
 import type { ProjectSeen, Run } from "@atrium/core";
 import { hrefs } from "../router.ts";
 import { currentOf } from "../states.ts";
-import { isComponent, isKept, mayAdd, type Part, partsOf } from "../things.ts";
+import { isComponent, isKept, isThere, mayAdd, type Part, partsOf } from "../things.ts";
 
 export interface Placed<T> {
   project: ProjectSeen;
@@ -23,10 +23,10 @@ export const hrefOfPart = ({ project, thing }: Placed<Part>) =>
 
 export const usersOf = (projects: readonly ProjectSeen[], name: string): Placed<Part>[] =>
   projects
-    .filter(isKept)
+    .filter(isThere)
     .flatMap((project) =>
       project.components
-        .filter((component) => isKept(component) && component.uses.includes(name))
+        .filter((component) => isThere(component) && component.uses.includes(name))
         .map((thing) => ({ project, thing })),
     );
 

@@ -77,7 +77,8 @@ export function AskStep(props: { walk: Walk; preparation: Preparation }) {
     setOpened([...opened(), key]);
     flush();
     const box = form.querySelector(`[data-question="${key}"]`);
-    box?.querySelector<HTMLElement>("input:checked, input, a")?.focus();
+    const chosen = box?.querySelector<HTMLElement>("input:checked");
+    (chosen ?? box?.querySelector<HTMLElement>("input, a"))?.focus();
   };
   const check = async () => {
     const outcome = await props.walk.check();

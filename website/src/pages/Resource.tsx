@@ -15,6 +15,7 @@ import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
 import { changesOf, iconOfType, statusOfThing } from "../states.ts";
+import { isGone } from "../things.ts";
 import { aMonth, onPlace } from "../words.ts";
 
 function backupOf({ type, backups }: ResourceSeen): string {
@@ -38,7 +39,7 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
   const { projects, changes: runs } = useAtrium();
   const changes = createMemo(() => changesOf(runs(), props.thing.name));
   const users = () => usersOf(projects().projects, props.thing.name);
-  const gone = () => props.project.retired ?? props.thing.retired;
+  const gone = () => isGone(props.project) || isGone(props.thing);
   const connect = () =>
     hrefs.path({
       path: "resource",
@@ -49,7 +50,7 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
       title={props.thing.name}
       back={{ label: props.project.name, href: hrefs.project(props.project.name) }}
       icon={iconOfType(props.thing.type)}
-      status={statusOfThing(runs(), { name: props.thing.name, retired: gone() })}
+      status={statusOfThing(runs(), props.project, props.thing)}
       lead={`${props.thing.typeName} in ${props.project.name}, ${onPlace(props.thing.runs)}`}
     >
       <Columns>

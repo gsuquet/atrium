@@ -28,11 +28,10 @@ export interface Visit {
 
 export type Open = (request: Request) => Visit | undefined | Promise<Visit | undefined>;
 
-function answer(c: Context, found: object) {
-  return isObstacle(found)
-    ? c.json({ obstacle: found satisfies Obstacle }, 409)
-    : c.json(found, 200);
-}
+const stop = (c: Context, obstacle: Obstacle) => c.json({ obstacle }, obstacle.silent ? 503 : 409);
+
+const answer = (c: Context, found: object) =>
+  isObstacle(found) ? stop(c, found) : c.json(found, 200);
 
 const isAnswers = (value: unknown): value is Answers =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -95,7 +94,10 @@ export function createApp(open: Open) {
     if (!isPath(path)) return c.json({ error: "No such path" }, 404);
     const body = await bodyOf(c);
     if (!isAnswers(body?.answers)) return c.json({ error: "Send the answers" }, 400);
-    return c.json(await prepare(adapters, { who, now, path, answers: body.answers }));
+    const found = await prepare(adapters, { who, now, path, answers: body.answers });
+    return found.state === "blocked" && found.obstacle.silent
+      ? stop(c, found.obstacle)
+      : c.json(found);
   });
 
   app.post("/api/v1/paths/:path/press", async (c) => {

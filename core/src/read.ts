@@ -10,13 +10,15 @@ import type {
   Retired,
   Type,
 } from "./description.ts";
+import { lastChanges, latestRuns } from "./follow.ts";
 import { answered, type Following, look } from "./look.ts";
-import type { Obstacle } from "./path.ts";
-import { canComeBack } from "./path-common.ts";
+import { isObstacle, type Obstacle } from "./path.ts";
+import { canComeBack, versionOf } from "./path-common.ts";
 import { canHaveEndpoint } from "./path-endpoint.ts";
 import { notReady, previewed } from "./path-versions.ts";
 import { costAt } from "./places.ts";
 import type { Adapters, Preview, Version } from "./ports.ts";
+import { onLive, type Unsettled, unsettled } from "./what-runs.ts";
 import { cents, typeNames } from "./words.ts";
 import { claimsOn, goesLive, repositoryOf, runsNow, type World } from "./world.ts";
 
@@ -37,8 +39,9 @@ export interface PreviewSeen extends Version {
 export interface VersionsSeen {
   mayMove: boolean;
   live?: Version;
+  next?: Version & { state: Unsettled["state"] };
   previews: PreviewSeen[];
-  older: Version[];
+  older: (Version & { failed?: true })[];
 }
 
 interface PartSeen {
@@ -48,6 +51,7 @@ interface PartSeen {
   runs: Runs;
   cost: number;
   retired?: RetiredSeen;
+  unsettled?: Unsettled;
 }
 
 export interface ComponentSeen extends PartSeen {
@@ -70,6 +74,7 @@ export interface EndpointSeen {
   path: string;
   to: string;
   openTo: Audience;
+  unsettled?: Unsettled;
 }
 
 export interface ProjectSeen {
@@ -86,6 +91,7 @@ export interface ProjectSeen {
   resources: ResourceSeen[];
   endpoints: EndpointSeen[];
   retired?: RetiredSeen;
+  unsettled?: Unsettled;
 }
 
 export interface FaultSeen {
@@ -141,6 +147,17 @@ const faultSeen = ({ path, text, project }: FaultSeen): FaultSeen => ({
 const retiredSeen = (world: World, thing: { retired?: Retired }) =>
   thing.retired ? { retired: { ...thing.retired, comesBack: canComeBack(world, thing) } } : {};
 
+const unsettledSeen = ({ runs }: World, thing: string) => {
+  const found = unsettled(runs, thing);
+  return found ? { unsettled: found } : {};
+};
+
+const nameInRuns = (part: Component | Resource) =>
+  "uses" in part ? versionOf(part.name) : part.name;
+
+const isGone = ({ runs }: World, { retired }: { retired?: Retired }, thing: string) =>
+  retired !== undefined && !unsettled(runs, thing);
+
 const costOf = (world: World, { runs, type }: Component | Resource) =>
   costAt(world.place(runs), [type]);
 
@@ -152,6 +169,7 @@ function partSeen(world: World, part: Component | Resource): PartSeen {
     runs: runsOf(world.place(part.runs)),
     cost: cents(costOf(world, part)),
     ...retiredSeen(world, part),
+    ...unsettledSeen(world, nameInRuns(part)),
   };
 }
 
@@ -187,13 +205,24 @@ async function versionsSeen(adapters: Adapters, world: World, components: readon
       if (!found) return [component.name, "unknown"];
       const versions = found.value.get(repositoryOf(component) ?? "");
       const { live, previews = [], older = [] } = versions ?? {};
+      const { runs, next, neverRan } = onLive(world.runs, component.name, {
+        previews,
+        older,
+        ...(live ? { live } : {}),
+      });
       return [
         component.name,
         {
           mayMove: movable.includes(component),
-          ...(live ? { live } : {}),
+          ...(runs ? { live: runs } : {}),
+          ...(next ? { next } : {}),
           previews: previews.map(previewSeen),
-          older,
+          older: older
+            .filter(({ id }) => id !== runs?.id)
+            .map((version) => ({
+              ...version,
+              ...(neverRan.has(version.id) ? { failed: true } : {}),
+            })),
         },
       ];
     }),
@@ -221,9 +250,9 @@ function projectSeen(
     [...all.values()].filter((thing) => thing.project === name).sort(byName);
   const components = inside(world.description.components);
   const resources = inside(world.description.resources);
-  const running = project.retired
+  const running = isGone(world, project, `project:${name}`)
     ? []
-    : [...components, ...resources].filter(({ retired }) => !retired);
+    : [...components, ...resources].filter((part) => !isGone(world, part, nameInRuns(part)));
   return {
     name,
     path,
@@ -259,8 +288,10 @@ function projectSeen(
       path: endpoint.path,
       to: endpoint.to,
       openTo: endpoint.openTo,
+      ...unsettledSeen(world, endpoint.name),
     })),
     ...retiredSeen(world, project),
+    ...unsettledSeen(world, `project:${name}`),
   };
 }
 
@@ -270,7 +301,9 @@ export async function projects(
 ): Promise<ProjectsSeen | Obstacle> {
   const looked = await look(adapters, following);
   if ("obstacle" in looked) return looked.obstacle;
-  const { world } = looked;
+  const runs = await latestRuns(adapters, looked.world, lastChanges);
+  if (isObstacle(runs)) return runs;
+  const world: World = { ...looked.world, runs };
   const seen = [...world.description.projects.values()].filter(({ name }) => world.mayLook(name));
   const running = new Set(seen.filter(({ retired }) => !retired).map(({ name }) => name));
   const versions = await versionsSeen(

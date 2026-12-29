@@ -6,7 +6,7 @@ import { Row, Rows } from "../components/Row.tsx";
 import { hrefs } from "../router.ts";
 import { Column, Columns, Section } from "../shell/Page.tsx";
 import { statusOfEndpoint } from "../states.ts";
-import { audienceWords } from "../words.ts";
+import { whoOpens } from "../things.ts";
 import { PartRow } from "./PartRow.tsx";
 import { mayChange, placedPart, usersOf } from "./things.ts";
 
@@ -78,7 +78,7 @@ export function Connections(props: { project: ProjectSeen; thing: ComponentSeen 
                   <Row
                     icon="globe"
                     title={endpoint().address}
-                    detail={`${audienceWords(endpoint().openTo, props.project.owner)} can open it`}
+                    detail={whoOpens(endpoint(), props.project.owner)}
                     status={statusOfEndpoint(changes(), props.project, endpoint())}
                     href={hrefs.endpoint(props.project.name, endpoint().address)}
                   />

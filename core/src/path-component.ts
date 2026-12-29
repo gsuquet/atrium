@@ -208,7 +208,7 @@ export const component: Path = {
             : []),
         ],
       },
-      stays: `The rest of ${project.name} goes on running`,
+      stays: `The rest of ${project.name} went on running`,
       undo: retireWay(world, project.name, name),
     };
   },

@@ -13,6 +13,7 @@ import {
   type Resource,
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
+import type { Run } from "./follow.ts";
 import { costAt } from "./places.ts";
 import type { Versions } from "./ports.ts";
 
@@ -27,6 +28,7 @@ export interface World {
   documents: Documents;
   description: Description & { platform: Platform };
   versions: ReadonlyMap<string, Versions>;
+  runs: readonly Run[];
   projects: Project[];
   components: Component[];
   resources: Resource[];
@@ -108,6 +110,7 @@ export function worldOf({
     documents,
     description,
     versions: new Map(),
+    runs: [],
     projects: [...projects.values()].filter(({ name }) => usable(name)),
     components: myComponents,
     resources: running(resources).filter((thing) => usable(thing.project)),

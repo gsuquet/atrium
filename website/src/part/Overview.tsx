@@ -1,4 +1,4 @@
-import type { ComponentSeen, ProjectSeen, Run, VersionsSeen } from "@atrium/core";
+import type { ComponentSeen, EndpointSeen, ProjectSeen, Run, VersionsSeen } from "@atrium/core";
 import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { TextButton } from "../components/Button.tsx";
@@ -7,10 +7,9 @@ import { RetiredCard } from "../project/Retired.tsx";
 import { hrefs } from "../router.ts";
 import { Column, Columns, Section } from "../shell/Page.tsx";
 import { retired, rowOfWaiting, waitingIn } from "../states.ts";
-import { isKept } from "../things.ts";
-import { aMonth, audienceWords, count, list } from "../words.ts";
+import { isClosed, isGone, isKept, whoOpens } from "../things.ts";
+import { aMonth, count, list } from "../words.ts";
 import { Details } from "./Details.tsx";
-import { liveNow } from "./live.ts";
 import { Now } from "./Now.tsx";
 import { mayChange, placedPart, usersOf } from "./things.ts";
 
@@ -20,11 +19,7 @@ function previewsIn({ previews }: VersionsSeen): string {
   return `${count(previews.length, "preview")}, ${ready} ready`;
 }
 
-function liveRow(
-  { name, versions }: ComponentSeen,
-  changes: readonly Run[],
-  href: string,
-): RowContent {
+function liveRow({ name, versions }: ComponentSeen, href: string): RowContent {
   const row = { icon: "rocket", href } as const;
   if (versions === undefined) {
     return {
@@ -36,20 +31,28 @@ function liveRow(
   if (versions === "unknown") {
     return { ...row, title: "Its versions could not be read", detail: "Read them again" };
   }
-  const { runs, next, status } = liveNow(changes, name, versions);
+  const { live, next } = versions;
   const previews = previewsIn(versions);
   if (!next) {
     return {
       ...row,
-      title: runs ? `${runs.name} is live` : "Nothing is live yet",
+      title: live ? `${live.name} is live` : "Nothing is live yet",
       detail: previews,
     };
   }
   return {
     ...row,
-    title: `${next.name} ${status.state === "running" ? "is going live" : "did not go live"}`,
-    detail: `${runs ? `${runs.name} still runs` : "Nothing runs on Live now"}. ${previews}`,
+    title: `${next.name} ${next.state === "moving" ? "is going live" : "did not go live"}`,
+    detail: `${live ? `${live.name} still runs` : "Nothing runs on Live now"}. ${previews}`,
   };
+}
+
+function openedAs(endpoint: EndpointSeen, owner: string) {
+  const { address, unsettled } = endpoint;
+  if (!unsettled) return { title: whoOpens(endpoint, owner), detail: address };
+  return unsettled.state === "moving"
+    ? { title: `Who can open ${address} is changing`, detail: "Look at the change" }
+    : { title: `The last change of ${address} did not work`, detail: "Find out why" };
 }
 
 function reachRow(
@@ -57,14 +60,13 @@ function reachRow(
   { name, canHaveEndpoint }: ComponentSeen,
   connections: string,
 ) {
-  const open = project.endpoints.filter(({ to, openTo }) => to === name && openTo !== "nobody");
+  const open = project.endpoints.filter((one) => one.to === name && !isClosed(one));
   const [first] = open;
   const icon = "shield" as const;
   if (first && open.length === 1) {
     return {
       icon,
-      title: `${audienceWords(first.openTo, project.owner)} can open it`,
-      detail: first.address,
+      ...openedAs(first, project.owner),
       href: hrefs.endpoint(project.name, first.address),
     };
   }
@@ -105,14 +107,15 @@ export function Overview(props: {
   const { projects } = useAtrium();
   const tab = (name: "versions" | "connections") =>
     hrefs.component(props.project.name, props.thing.name, name);
-  const runs = () => !props.project.retired && !props.thing.retired;
+  const isThere = () => !isGone(props.project) && !isGone(props.thing);
+  const isInGit = () => isKept(props.project) && isKept(props.thing);
   const reach = () => reachRow(props.project, props.thing, tab("connections"));
   const uses = () => list(props.thing.uses);
   const lost = () =>
-    runs()
+    isThere()
       ? props.thing.uses.filter((name) => {
           const used = placedPart(projects().projects, name);
-          return used && !isKept(used.thing);
+          return used && isGone(used.thing);
         })
       : [];
   const users = () =>
@@ -126,10 +129,10 @@ export function Overview(props: {
         <RetiredCard project={props.project} part={props.thing} />
         <Now changes={props.changes} />
         <Rows>
-          <Show when={runs()}>
-            <Row {...liveRow(props.thing, props.changes, tab("versions"))} />
+          <Show when={isInGit()}>
+            <Row {...liveRow(props.thing, tab("versions"))} />
           </Show>
-          <Show when={runs() && reach()}>{(row) => <Row {...row()} />}</Show>
+          <Show when={isThere() && reach()}>{(row) => <Row {...row()} />}</Show>
           <Row
             icon="waypoints"
             title={uses() ? `It uses ${uses()}` : "It uses nothing else"}
@@ -137,7 +140,7 @@ export function Overview(props: {
             status={lost().length > 0 ? retired : undefined}
             href={tab("connections")}
           />
-          <Show when={runs()}>
+          <Show when={isThere()}>
             <Row
               icon="wallet"
               title={aMonth(props.thing.cost)}

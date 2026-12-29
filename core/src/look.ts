@@ -23,6 +23,7 @@ export const answered = <T>(asked: Promise<T>): Promise<{ value: T } | undefined
 export const silent = ({ code }: Adapters, text: string): Obstacle => ({
   title: `${code.tool} does not answer`,
   text,
+  silent: true,
 });
 
 export const unchanged = "Nothing changed. Try again in a moment.";

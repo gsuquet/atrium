@@ -46,7 +46,7 @@ export function Problem(props: { error: unknown; notForYou?: boolean; onRetry: (
       <Page title={title()}>
         <div role="alert">
           <Card
-            title={obstacle()?.title ?? "Nothing could be read"}
+            title={obstacle()?.title ?? "Not everything could be read"}
             status={{ state: "failed", word: obstacle() ? "Stops here" : "No answer" }}
             actions={
               <Show

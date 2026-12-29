@@ -167,14 +167,29 @@ describe("a tool that does not answer", () => {
     expect(obstacleIn(await prepare(silent, { ...garden, who: sam }))).toEqual({
       title: "The code tool does not answer",
       text: "Nothing changed. Try again in a moment.",
+      silent: true,
     });
+  });
+
+  it("changes nothing when Git cannot be read at the press, and says so", async () => {
+    const { adapters, saved } = tools();
+    const silent = { ...adapters, code: { ...adapters.code, read: noAnswer } };
+    expect(await press(silent, { ...garden, who: sam, seen: await seenBy(sam) })).toEqual({
+      outcome: "refused",
+      obstacle: {
+        title: "The code tool does not answer",
+        text: "Nothing changed. Try again in a moment.",
+        silent: true,
+      },
+    });
+    expect(saved).toEqual([]);
   });
 
   it("does not claim that nothing changed when the answer to a save is lost", async () => {
     const { adapters } = tools();
     const silent = { ...adapters, code: { ...adapters.code, save: noAnswer } };
     expect(await press(silent, { ...garden, who: sam, seen: await seenBy(sam) })).toMatchObject({
-      outcome: "refused",
+      outcome: "unsure",
       obstacle: { text: "It may be saved already. Look in Activity before you try again." },
     });
   });

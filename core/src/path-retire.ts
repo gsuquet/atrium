@@ -231,7 +231,7 @@ export const retire: Path = {
         title: `${name} is retired`,
         rows: [row(kept ? "Its data is deleted after" : "It can come back until", day)],
       },
-      stays: `${name} goes on running`,
+      stays: `${name} went on running`,
       undo: way("Bring it back", "bring", { what: choiceOf(thing).value }),
     };
   },
@@ -396,7 +396,7 @@ export const bring: Path = {
         title: `${name} is back`,
         rows: kept.length > 0 ? [row("Its data", "All there")] : [],
       },
-      stays: `${name} stays retired`,
+      stays: `${name} stayed retired`,
       undo: retireWay(world, projectOf(thing), choiceOf(thing).value),
     };
   },

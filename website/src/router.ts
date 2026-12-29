@@ -52,7 +52,6 @@ function follow(event: MouseEvent) {
   if (!link?.href || link.target || link.hasAttribute("download")) return;
   const { origin, pathname, search, hash } = new URL(link.href);
   if (origin !== location.origin || pathname.startsWith("/api/")) return;
-  if (hash && pathname === location.pathname) return;
   event.preventDefault();
   go(`${pathname}${search}${hash}`);
 }

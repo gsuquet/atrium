@@ -86,3 +86,40 @@ it("is marked as retired with its component, and comes back with it", async () =
   expect(find(root, "header .status-mark").textContent).toBe("Retired");
   expect(hrefOf(root, "Bring it back")).toBe("/paths/bring?what=storefront");
 });
+
+const failed = {
+  state: "failed",
+  while: "starting",
+  error: "No certificate",
+  stillRuns: true,
+} as const;
+
+it("does not say that it is closed before it is", async () => {
+  const { visit, walk, deliver } = atrium();
+  const id = await walk("reach", { what: "shop.example.com", who: "nobody" });
+  const statuses = [
+    [{ state: "building" }, "Changing"],
+    [failed, "Change stopped"],
+  ] as const;
+  for (const [progress, status] of statuses) {
+    deliver(id, progress);
+    const root = visit(address);
+    await see(root, "Close shop.example.com");
+    expect(find(root, "header .status-mark").textContent).toBe(status);
+    expect(root.textContent).not.toContain("Nobody can open it");
+    noPress(root, "Open this address again");
+  }
+  await see(visit(address), "shop.example.com stayed open to everyone on the internet");
+});
+
+it("does not say who can open it when opening it did not work", async () => {
+  const { visit, walk, deliver } = atrium();
+  const answers = { what: "orders", who: "internet", name: "orders.example.com" };
+  deliver(await walk("endpoint", answers), { ...failed, stillRuns: false });
+  const root = visit("/projects/shop/endpoints/orders.example.com");
+  await see(root, "Change stopped", "No certificate.", "Its last change did not work");
+  expect(root.textContent).not.toContain("can open it");
+  noPress(root, "Open it");
+  const list = visit("/projects/shop/components");
+  await see(list, "orders.example.com", "Not known now");
+});

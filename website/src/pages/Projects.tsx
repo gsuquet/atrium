@@ -11,7 +11,7 @@ import { stateOf } from "../project/state.ts";
 import { hrefs } from "../router.ts";
 import { Page, Section } from "../shell/Page.tsx";
 import { iconOfPlace, mistake } from "../states.ts";
-import { isKept } from "../things.ts";
+import { isGone, isThere } from "../things.ts";
 import { count, euros, privacyNames } from "../words.ts";
 import "./Projects.css";
 
@@ -24,8 +24,8 @@ const contents = (components: number, resources: number) =>
 const numbersOf = ({ components, resources, cost, runs, privacy, partlyRead }: ProjectSeen) => [
   {
     icon: "package" as const,
-    value: `${components.filter(isKept).length}`,
-    detail: contents(components.filter(isKept).length, resources.filter(isKept).length),
+    value: `${components.filter(isThere).length}`,
+    detail: contents(components.filter(isThere).length, resources.filter(isThere).length),
   },
   {
     icon: "wallet" as const,
@@ -90,8 +90,8 @@ function RetiredProjects(props: { projects: readonly ProjectSeen[] }) {
 
 export function Projects() {
   const { me, projects } = useAtrium();
-  const kept = () => projects().projects.filter(isKept);
-  const retired = () => projects().projects.filter((project) => !isKept(project));
+  const kept = () => projects().projects.filter(isThere);
+  const retired = () => projects().projects.filter(isGone);
   const unread = createMemo(() => {
     const { projects: all, faults } = projects();
     const hidden = faults.flatMap(({ project, path, text }) =>

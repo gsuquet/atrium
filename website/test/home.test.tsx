@@ -147,3 +147,16 @@ it("leaves what waits in a retired project out", async () => {
   await see(root, "Retired", "Nothing is waiting");
   expect(root.textContent).not.toContain("dark-menu");
 });
+
+it("does not call a project retired before it is", async () => {
+  const { walk, visit, deliver } = atrium();
+  const id = await walk("retire", { what: "project:shop" });
+  deliver(id, { ...failed, stillRuns: true });
+  const stopped = visit("/");
+  await see(stopped, "Change stopped", "3 components and 2 resources");
+  expect(stopped.textContent).not.toContain("Retired");
+  deliver(id, { state: "building" });
+  const moving = visit("/");
+  await see(moving, "Changing");
+  expect(moving.textContent).not.toContain("Retired");
+});

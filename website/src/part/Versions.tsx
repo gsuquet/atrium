@@ -1,11 +1,4 @@
-import type {
-  ComponentSeen,
-  PreviewSeen,
-  ProjectSeen,
-  Run,
-  Version,
-  VersionsSeen,
-} from "@atrium/core";
+import type { ComponentSeen, PreviewSeen, ProjectSeen, Version, VersionsSeen } from "@atrium/core";
 import { createEffect, For, Match, Show, Switch } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button } from "../components/Button.tsx";
@@ -15,10 +8,13 @@ import type { Status } from "../components/StatusMark.tsx";
 import { hrefs } from "../router.ts";
 import { Column, Columns, Section } from "../shell/Page.tsx";
 import { statusOfPreview } from "../states.ts";
+import { isGone } from "../things.ts";
 import { sentence } from "../words.ts";
-import { live, liveNow } from "./live.ts";
 
+const live: Status = { state: "works", word: "Live" };
 const earlier: Status = { state: "not-yet", word: "Earlier" };
+const goingLive: Status = { state: "running", word: "Going live" };
+const notLive: Status = { state: "failed", word: "Did not go live" };
 
 const to = (path: "live" | "back", what: string, { id }: Version) =>
   hrefs.path({ path, answers: { what, version: id } });
@@ -53,40 +49,47 @@ function Previews(props: { name: string; previews: readonly PreviewSeen[]; may: 
 
 const layerOf = ({ name, note }: Version) => ({ title: name, detail: note });
 
-function OnLive(props: {
-  name: string;
-  versions: VersionsSeen;
-  changes: readonly Run[];
-  may: boolean;
-}) {
-  const now = () => liveNow(props.changes, props.name, props.versions);
+function whyNotShown({ thing, project }: { thing: ComponentSeen; project: ProjectSeen }) {
+  const retired = [thing, project].find((one) => one.retired !== undefined);
+  if (!retired) return undefined;
+  if (isGone(retired)) return `${retired.name} is retired. Nothing of it runs.`;
+  return retired.unsettled?.state === "moving"
+    ? `${retired.name} is being retired.`
+    : `The change that retires ${retired.name} did not work.`;
+}
+
+function OnLive(props: { name: string; versions: VersionsSeen; may: boolean }) {
   const goBack = (version: Version) =>
     props.may
       ? [{ label: `Go back to ${version.name}`, href: to("back", props.name, version) }]
       : [];
   const layers = () => {
-    const { runs, next, earlier: older } = now();
+    const { live: runs, next, older } = props.versions;
     return [
       ...(runs ? [{ ...layerOf(runs), status: live, actions: next ? goBack(runs) : [] }] : []),
       ...older.map((version) => ({
         ...layerOf(version),
-        status: earlier,
+        status: version.failed ? notLive : earlier,
         actions: goBack(version),
       })),
     ];
   };
   return (
     <>
-      <Show when={now().next}>
+      <Show when={props.versions.next}>
         {(next) => (
           <Section title="Next version">
-            <VersionStack layers={[{ ...layerOf(next()), status: now().status }]} />
+            <VersionStack
+              layers={[
+                { ...layerOf(next()), status: next().state === "moving" ? goingLive : notLive },
+              ]}
+            />
           </Section>
         )}
       </Show>
       <Section title="On Live">
-        <Show when={!now().runs}>
-          <p>{now().next ? "Nothing runs on Live now." : "Nothing is live yet."}</p>
+        <Show when={!props.versions.live}>
+          <p>{props.versions.next ? "Nothing runs on Live now." : "Nothing is live yet."}</p>
         </Show>
         <Show when={layers().length > 0}>
           <VersionStack layers={layers()} />
@@ -96,11 +99,7 @@ function OnLive(props: {
   );
 }
 
-export function Versions(props: {
-  project: ProjectSeen;
-  thing: ComponentSeen;
-  changes: readonly Run[];
-}) {
+export function Versions(props: { project: ProjectSeen; thing: ComponentSeen }) {
   const { again } = useAtrium();
   let place!: HTMLDivElement;
   const versions = () => props.thing.versions;
@@ -108,8 +107,6 @@ export function Versions(props: {
     const found = versions();
     return typeof found === "object" ? found : undefined;
   };
-  const gone = () =>
-    [props.thing, props.project].find(({ retired }) => retired !== undefined)?.name;
   createEffect(versions, (now, before) => {
     if (before === "unknown" && now !== before && document.activeElement === document.body) {
       place.focus({ preventScroll: true });
@@ -125,7 +122,7 @@ export function Versions(props: {
           </p>
         }
       >
-        <Match when={gone()}>{(name) => <p>{name()} is retired. Nothing of it runs.</p>}</Match>
+        <Match when={whyNotShown(props)}>{(why) => <p>{why()}</p>}</Match>
         <Match when={versions() === "unknown"}>
           <Section title="On Live">
             <p>
@@ -149,12 +146,7 @@ export function Versions(props: {
                 />
               </Column>
               <Column>
-                <OnLive
-                  changes={props.changes}
-                  name={props.thing.name}
-                  versions={found()}
-                  may={found().mayMove}
-                />
+                <OnLive name={props.thing.name} versions={found()} may={found().mayMove} />
               </Column>
             </Columns>
           )}

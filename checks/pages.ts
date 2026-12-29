@@ -1,0 +1,16 @@
+export const pages = [
+  { address: "/", heading: "Good" },
+  { address: "/paths", heading: "What do you want to do?" },
+  { address: "/paths/project", heading: "Start a project" },
+  { address: "/projects", heading: "Projects" },
+  { address: "/projects/shop", heading: "shop" },
+  { address: "/projects/blog/settings", heading: "Settings of blog" },
+  { address: "/projects/blog/components/site", heading: "site" },
+  { address: "/projects/shop/resources/shop-db", heading: "shop-db" },
+  { address: "/projects/blog/endpoints/blog.example.com", heading: "blog.example.com" },
+  { address: "/activity", heading: "Activity" },
+  { address: "/you", heading: "You" },
+  { address: "/platform", heading: "Platform" },
+  { address: "/platform/places/home", heading: "At home" },
+  { address: "/platform/people/lea", heading: "lea" },
+];

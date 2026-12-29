@@ -8,7 +8,7 @@ import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
 import { NothingHere } from "../shell/Problem.tsx";
 import { retired } from "../states.ts";
-import { holds } from "../things.ts";
+import { holds, isGone } from "../things.ts";
 import { count, euros } from "../words.ts";
 import { whatTheyDo } from "./platformWords.ts";
 
@@ -59,7 +59,7 @@ export function Person(props: PageProps) {
                         title={project().name}
                         detail={holds(project())}
                         icon="folder"
-                        status={project().retired ? retired : undefined}
+                        status={isGone(project()) ? retired : undefined}
                         href={hrefs.project(project().name)}
                       />
                     )}

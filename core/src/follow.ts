@@ -1,4 +1,5 @@
 import { answered, type Following, look, silent, unchanged, withVersions } from "./look.ts";
+import { withOvertaken } from "./overtaken.ts";
 import type { Obstacle } from "./path.ts";
 import type {
   Adapters,
@@ -34,6 +35,8 @@ export type Run = {
   by: string;
   at: string;
   steps: Step[];
+  moves?: { to: string; from?: string };
+  overtaken?: true;
 } & (
   | { state: "saved" }
   | { state: "running"; noReport?: true }
@@ -99,6 +102,12 @@ function undoNow(world: World, held: World | undefined, { undo, project }: Press
   return { never: `You cannot undo this now. ${why}` };
 }
 
+function movesOf({ path, answers, undo }: Pressed): Pick<Run, "moves"> {
+  if ((path !== "live" && path !== "back") || typeof answers.version !== "string") return {};
+  const from = "answers" in undo ? undo.answers.version : undefined;
+  return { moves: { to: answers.version, ...(typeof from === "string" ? { from } : {}) } };
+}
+
 function runOf(
   change: Change,
   progress: Progress | undefined,
@@ -107,7 +116,7 @@ function runOf(
 ): Run {
   const { id, pressed } = change;
   const { path, answers, project, things, summary, by, at, done, stays } = pressed;
-  const run = { id, path, project, things, summary, by, at };
+  const run = { id, path, project, things, summary, by, at, ...movesOf(pressed) };
   if (change.state === "checking") return { ...run, state: "saved", steps: stepsOf(pressed, 0) };
   if (change.state === "stopped") {
     return {
@@ -179,13 +188,15 @@ async function runsIn(
   const progress =
     merged.length > 0 ? await answered(adapters.delivery.progress(merged)) : undefined;
   const held = merged.some(({ pressed }) => readsVersions(pressed.undo))
-    ? await withVersions(adapters, world)
+    ? world.versions.size > 0
+      ? world
+      : await withVersions(adapters, world)
     : world;
   return changes.map((change) => runOf(change, progress?.value.get(change.id), world, held));
 }
 
-export const latestRuns = (adapters: Adapters, world: World, last: number) =>
-  runsIn(
+export async function latestRuns(adapters: Adapters, world: World, last: number) {
+  const found = await runsIn(
     adapters,
     world,
     adapters.code.changes({
@@ -195,6 +206,8 @@ export const latestRuns = (adapters: Adapters, world: World, last: number) =>
       last,
     }),
   );
+  return Array.isArray(found) ? withOvertaken(found) : found;
+}
 
 export async function runs(
   adapters: Adapters,

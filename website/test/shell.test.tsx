@@ -1,5 +1,7 @@
 import { flush } from "solid-js";
 import { expect, it, vi } from "vitest";
+import { loadNewRelease } from "../src/shell/newRelease.ts";
+import { hour } from "../src/words.ts";
 import { atrium, find, isAt, press, pressable, see, texts } from "./atrium.tsx";
 
 const opened = (root: HTMLElement, title: string) =>
@@ -148,4 +150,124 @@ it("names each tab of a page in the title of the browser", async () => {
   const { visit } = atrium();
   await opened(visit("/projects/shop/cost"), "shop");
   expect(document.title).toMatch(/^Cost\b.* shop, Atrium$/);
+});
+
+const failing = (
+  api: ReturnType<typeof atrium>["api"],
+  word: string,
+  answer = () => new Response(null, { status: 500 }),
+) =>
+  vi.mocked(fetch).mockImplementation(async (address, init) => {
+    if (`${address}`.endsWith(word)) return answer();
+    return api.request(`${address}`, init);
+  });
+
+it("keeps the page when Git does not answer once, and says how old it is", async () => {
+  const { visit, adapters } = atrium();
+  const root = visit("/projects");
+  await see(root, "shop", "blog");
+  const read = adapters.code.read;
+  adapters.code.read = () => Promise.reject(new Error("No answer"));
+  dispatchEvent(new Event("online"));
+  await see(root, "This is how it was at");
+  expect(find(root, "h1").textContent).toBe("Projects");
+  adapters.code.read = read;
+  dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(root.textContent).not.toContain("This is how it was at"));
+});
+
+it("says which tool does not answer when it never did", async () => {
+  const { visit, adapters } = atrium();
+  adapters.code.read = () => Promise.reject(new Error("No answer"));
+  const root = visit("/projects");
+  await see(root, "pretend does not answer", "Nothing changed. Try again in a moment.");
+});
+
+it("says how old the page is also when only one part of it cannot be read", async () => {
+  const { visit, api } = atrium();
+  const root = visit("/projects");
+  await see(root, "shop", "blog");
+  await vi.waitFor(() => find(root, ".bell"));
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3 * 3_600_000 });
+  const old = hour(new Date(Date.now() - 3 * 3_600_000).toISOString());
+  failing(api, "/projects");
+  for (let time = 0; time < 2; time += 1) {
+    dispatchEvent(new Event("online"));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(root.textContent).toContain(`This is how it was at ${old}`);
+  }
+  vi.useRealTimers();
+  failing(api, "/nothing");
+  dispatchEvent(new Event("online"));
+  await vi.waitFor(() => expect(root.textContent).not.toContain("This is how it was at"));
+});
+
+it.each(["/notices", "/changes"])(
+  "keeps the way to You, and says what is true, when only %s cannot be read",
+  async (word) => {
+    const { visit, api } = atrium();
+    const request = api.request.bind(api);
+    const fails = vi
+      .spyOn(api, "request")
+      .mockImplementation((asked, init) =>
+        `${asked}`.endsWith(word) ? new Response(null, { status: 500 }) : request(asked, init),
+      );
+    const root = visit("/projects");
+    await vi.waitFor(() => expect(find(root, ".you").textContent).toBe("L"));
+    press(root, "Home");
+    await see(root, "Not everything could be read");
+    expect(root.textContent).not.toContain("Nothing could be read");
+    expect(texts(root, ".bell")).toHaveLength(word === "/changes" ? 1 : 0);
+    fails.mockRestore();
+    dispatchEvent(new Event("online"));
+    await vi.waitFor(() => find(root, ".bell"));
+  },
+);
+
+it("follows a link to the check of the page it is on", async () => {
+  const root = atrium().visit("/paths/project?name=garden");
+  await opened(root, "Start a project");
+  const link = document.createElement("a");
+  link.href = "/paths/project?name=garden#check";
+  root.append(link);
+  link.click();
+  await opened(root, "Start a project called garden");
+});
+
+const isAnswered = (works: boolean) =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      if (!works) throw new Error("Lost");
+      return new Response();
+    }),
+  );
+const cannotOpen = () => dispatchEvent(new Event("vite:preloadError"));
+
+it("loads the page again when a new release took its files away, once", async () => {
+  sessionStorage.clear();
+  isAnswered(true);
+  const reload = vi.fn();
+  const stop = loadNewRelease(reload);
+  cannotOpen();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  cannotOpen();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(reload).toHaveBeenCalledTimes(1);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3_600_000 });
+  cannotOpen();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+  vi.useRealTimers();
+  stop();
+});
+
+it("keeps the page when its file is missing because the connection is lost", async () => {
+  sessionStorage.clear();
+  isAnswered(false);
+  const reload = vi.fn();
+  const stop = loadNewRelease(reload);
+  cannotOpen();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(reload).not.toHaveBeenCalled();
+  stop();
 });

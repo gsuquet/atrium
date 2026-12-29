@@ -8,7 +8,7 @@ import { WaitingSection } from "../components/WaitingSection.tsx";
 import { hrefs } from "../router.ts";
 import { Column, Columns } from "../shell/Page.tsx";
 import { cannotRead, isUnread, waitingIn, waitingInWords } from "../states.ts";
-import { costs, holds, isKept, partsOf } from "../things.ts";
+import { costs, holds, isGone, isThere, partsOf } from "../things.ts";
 import { count, list, onPlace } from "../words.ts";
 import { openAddresses } from "./addresses.ts";
 import { Empty, isEmpty } from "./Empty.tsx";
@@ -39,10 +39,10 @@ function Addresses(props: { project: ProjectSeen }) {
 }
 
 const places = (project: ProjectSeen) => {
-  if (project.retired) return "Nothing of it runs";
+  if (isGone(project)) return "Nothing of it runs";
   const found = new Set(
     partsOf(project)
-      .filter(isKept)
+      .filter(isThere)
       .map(({ runs }) => onPlace(runs)),
   );
   return found.size > 0 ? `Runs ${list([...found])}` : `It would run ${onPlace(project.runs)}`;
@@ -53,7 +53,7 @@ function costliest(project: ProjectSeen) {
     return project.partlyRead ? "It can cost more" : "Nothing of it costs anything";
   }
   const [first] = partsOf(project)
-    .filter(isKept)
+    .filter(isThere)
     .toSorted((one, other) => other.cost - one.cost);
   return first ? `Most goes to ${first.name}` : "";
 }

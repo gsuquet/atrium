@@ -24,6 +24,7 @@ it("answers in short what it is, what is live, who opens it and what it costs", 
   expect(hrefOf(root, "Back to shop")).toBe("/projects/shop");
   expect(rowTo(root, "delivery-dates is live").textContent).toContain("2 previews, 1 ready");
   expect(rowTo(root, "It uses shop-db").getAttribute("href")).toBe(`${storefront}/connections`);
+  expect(root.textContent).not.toContain("is retired");
   expect(rowTo(root, "Everyone on the internet can open it").getAttribute("href")).toBe(
     "/projects/shop/endpoints/shop.example.com",
   );
@@ -185,7 +186,12 @@ it("says why the last change stopped, and what still runs", async () => {
   const id = await walk("live", { what: "storefront", version: "c4" });
   finishChecks(id, "Tests");
   const root = visit(storefront);
-  await see(root, "Change stopped", "The check “Tests” failed.", "Live still runs delivery-dates");
+  await see(
+    root,
+    "Change stopped",
+    "The check “Tests” failed.",
+    "Live went on running delivery-dates",
+  );
   expect(hrefOf(root, "Find out why")).toBe(`/changes/${id}`);
 });
 
@@ -239,7 +245,12 @@ it("does not call a version live before it is, nor when it did not start", async
   deliver(id, { state: "failed", while: "starting", error: "No answer", stillRuns: true });
   await vi.waitFor(() => expect(root.textContent).toContain("Did not go live"), 4000);
   press(root, "Overview");
-  await see(root, "gift-cards did not go live", "No answer.", "Live still runs delivery-dates");
+  await see(
+    root,
+    "gift-cards did not go live",
+    "No answer.",
+    "Live went on running delivery-dates",
+  );
 });
 
 it("puts what still runs on Live, and apart what did not start", async () => {
@@ -323,4 +334,96 @@ it("says that something it uses is retired", async () => {
   await walk("retire", { what: "shop-db" });
   const root = visit(storefront);
   await see(root, "shop-db is retired, so storefront cannot reach it");
+});
+
+const failed = {
+  state: "failed",
+  while: "starting",
+  error: "It did not start",
+  stillRuns: true,
+} as const;
+
+it("never calls the version that did not start live, on the way back from it", async () => {
+  const { visit, walk, deliver } = atrium();
+  deliver(await walk("live", { what: "storefront", version: "c4" }), failed);
+  const back = await walk("back", { what: "storefront", version: "c3" });
+  for (const progress of [{ state: "building" }, failed] as const) {
+    deliver(back, progress);
+    const root = visit(`${storefront}/versions`);
+    await see(root, "gift-cards");
+    const layers = texts(root, ".version-stack li");
+    expect(layers[0]).toContain("delivery-dates");
+    expect(layers[0]).toContain("Live");
+    expect(layers[1]).toContain("gift-cards");
+    expect(layers[1]).toContain("Did not go live");
+    press(root, "Overview");
+    await see(root, "delivery-dates is live");
+    expect(root.textContent).not.toContain("gift-cards still runs");
+    expect(root.textContent).not.toContain("running gift-cards");
+  }
+});
+
+it("does not call a first version live before it runs", async () => {
+  const { visit, walk, deliver } = atrium();
+  const cart = "/projects/shop/components/cart";
+  const source = "code.example.com/lea/cart";
+  const id = await walk("component", { project: "shop", name: "cart", source });
+  deliver(id, { state: "building" });
+  const moving = visit(cart);
+  await see(moving, "first-version is going live", "Nothing runs on Live now");
+  expect(moving.textContent).not.toContain("first-version is live");
+  deliver(id, { ...failed, stillRuns: false });
+  const stopped = visit(cart);
+  await see(stopped, "first-version did not go live", "Nothing runs on Live now", "Change stopped");
+});
+
+it("still shows a version that failed after another change of the component", async () => {
+  const { visit, walk, deliver } = atrium();
+  deliver(await walk("live", { what: "storefront", version: "c4" }), failed);
+  const queue = { project: "shop", what: "queue", how: "shop-queue", use: ["storefront"] };
+  await walk("resource", queue);
+  for (const address of [storefront, "/projects/shop"]) {
+    await see(visit(address), "Change stopped", "Not done: Put gift-cards live on storefront");
+  }
+});
+
+it("leaves another component as it is while a version of this one moves", async () => {
+  const { visit, walk, deliver } = atrium();
+  deliver(await walk("live", { what: "storefront", version: "c4" }), { state: "building" });
+  const root = visit("/projects/shop/components/orders");
+  await see(root, "first-orders is live");
+  expect(root.textContent).not.toContain("Changing");
+});
+
+it("does not say that it is retired before it stopped", async () => {
+  const { visit, walk, deliver } = atrium();
+  const id = await walk("retire", { what: "storefront" });
+  deliver(id, { state: "building" });
+  const moving = visit(storefront);
+  await see(moving, "Changing", "Retire storefront");
+  expect(moving.textContent).not.toContain("storefront is retired");
+  press(moving, "Versions");
+  await see(moving, "storefront is being retired");
+  deliver(id, failed);
+  const stopped = visit(storefront);
+  await see(stopped, "Change stopped", "storefront went on running");
+  expect(stopped.textContent).not.toContain("Nothing of it runs");
+  expect(texts(stopped, "a").filter((text) => text === "Bring it back")).toHaveLength(1);
+  press(stopped, "Versions");
+  await see(stopped, "The change that retires storefront did not work");
+  expect(stopped.textContent).not.toContain("Nothing of it runs");
+});
+
+it("does not say who can open it while that is not so", async () => {
+  const { visit, walk, deliver } = atrium();
+  const id = await walk("reach", { what: "shop.example.com", who: "nobody" });
+  deliver(id, failed);
+  const root = visit(storefront);
+  await see(root, "The last change of shop.example.com did not work");
+  expect(root.textContent).not.toContain("Only its own project can reach it");
+  press(root, "Connections");
+  await see(root, "Its last change did not work");
+  expect(root.textContent).not.toContain("Nobody can open it");
+  deliver(id, { state: "building" });
+  await see(visit(storefront), "Who can open shop.example.com is changing");
 });

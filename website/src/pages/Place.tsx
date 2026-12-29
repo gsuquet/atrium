@@ -9,12 +9,12 @@ import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
 import { NothingHere } from "../shell/Problem.tsx";
 import { iconOfPlace } from "../states.ts";
-import { isKept, partsOf } from "../things.ts";
+import { isThere, partsOf } from "../things.ts";
 import { euros } from "../words.ts";
 import { whereItIs } from "./platformWords.ts";
 
 const partsIn = (project: ProjectSeen, place: string) =>
-  partsOf(project).filter((part) => part.runs.id === place && isKept(part));
+  partsOf(project).filter((part) => part.runs.id === place && isThere(part));
 
 export function Place(props: PageProps) {
   const { projects } = useAtrium();
@@ -22,7 +22,7 @@ export function Place(props: PageProps) {
   const place = () => platform().places.find(({ id }) => id === props.params.id);
   const running = () =>
     projects()
-      .projects.filter(isKept)
+      .projects.filter(isThere)
       .map((project) => ({ project, parts: partsIn(project, props.params.id ?? "") }))
       .filter(({ parts }) => parts.length > 0);
   return (

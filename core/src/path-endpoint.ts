@@ -167,7 +167,7 @@ export const endpoint: Path = {
       }),
       steps: ["The address is made safe", `${address} answers`],
       done: { title: `${address} is open`, rows: [row("Open to", upper(people))] },
-      stays: `${component.name} goes on running, without this address`,
+      stays: `${component.name} went on running, without this address`,
       undo: way("Close it again", "reach", { what: address, who: "nobody" }),
     };
   },
@@ -255,7 +255,7 @@ export const reach: Path = {
         title: closes ? `${address} is closed` : `${address} is open to ${people}`,
         rows: [row("It leads to", to)],
       },
-      stays: `${address} stays open to ${from}`,
+      stays: `${address} stayed open to ${from}`,
       undo: lost ? { never: `You cannot undo this. ${lost}` } : back,
     };
   },

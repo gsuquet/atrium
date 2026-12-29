@@ -6,11 +6,13 @@ import {
   type ProjectSeen,
   type ResourceSeen,
   type Run,
+  type Unsettled,
 } from "@atrium/core";
 import type { IconName } from "./components/icons.ts";
 import type { RowContent } from "./components/Row.tsx";
 import type { Status } from "./components/StatusMark.tsx";
 import { hrefs } from "./router.ts";
+import { isGone } from "./things.ts";
 
 const runStatuses: Record<Run["state"], Status> = {
   saved: { state: "running", word: "Checking" },
@@ -40,30 +42,45 @@ export const isStopped = (run: Run): run is Stopped => run.state === "stopped";
 export const changesOf = (changes: readonly Run[], thing: string) =>
   changes.filter((run) => concerns(run, thing));
 
-export function currentOf(changes: readonly Run[]): Run | undefined {
-  const [last] = changes;
-  return changes.find(isMoving) ?? (last && isStopped(last) ? last : undefined);
-}
+export const isStanding = (run: Run): run is Stopped => isStopped(run) && !run.overtaken;
+
+export const currentOf = (changes: readonly Run[]): Run | undefined =>
+  changes.find(isMoving) ??
+  changes.find((run) => isStanding(run) && run.stopped.by === "delivery") ??
+  changes.find(isStanding);
+
+export const statusOfUnsettled = ({ state }: Unsettled) =>
+  state === "moving" ? changing : changeStopped;
+
+const statusOf = (change: Run | undefined, unsettled: Unsettled | undefined) => {
+  if (change && isMoving(change)) return changing;
+  return unsettled && statusOfUnsettled(unsettled);
+};
 
 export function statusOfThing(
   changes: readonly Run[],
-  { name, retired: gone }: { name: string; retired?: unknown },
+  project: ProjectSeen,
+  thing: ComponentSeen | ResourceSeen,
 ): Status | undefined {
-  const change = currentOf(changesOf(changes, name));
-  if (change && isMoving(change)) return changing;
-  if (gone) return retired;
+  const change = currentOf(changesOf(changes, thing.name));
+  const status = statusOf(change, thing.unsettled);
+  if (status) return status;
+  if (isGone(project) || isGone(thing)) return retired;
   return change && changeStopped;
 }
 
 export function statusOfEndpoint(
   changes: readonly Run[],
   project: ProjectSeen,
-  { address, to, openTo }: EndpointSeen,
+  { address, to, openTo, unsettled }: EndpointSeen,
 ): Status | undefined {
   const component = project.components.find(({ name }) => name === to);
-  const gone = project.retired ?? component?.retired;
-  const status = statusOfThing(changes, { name: address, retired: gone });
-  return openTo === "nobody" && !gone && status !== changing ? closed : status;
+  const change = currentOf(changesOf(changes, address));
+  const status = statusOf(change, unsettled);
+  if (status) return status;
+  if (isGone(project) || (component && isGone(component))) return retired;
+  if (openTo === "nobody") return closed;
+  return change && changeStopped;
 }
 
 const typeIcons: Record<ComponentSeen["type"] | ResourceSeen["type"], IconName> = {
