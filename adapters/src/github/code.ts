@@ -98,10 +98,11 @@ const listPulls = inRepository(
   ", $after: String",
 );
 const mostPages = 3;
+const pagesTheFirstTime = 2;
 const listNumbers = inRepository(
   `pullRequests(first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
     pageInfo { hasNextPage endCursor }
-    nodes { number state headRefName isCrossRepository viewerDidAuthor }
+    nodes { number state title headRefName isCrossRepository viewerDidAuthor }
   }`,
   ", $after: String",
 );
@@ -151,7 +152,10 @@ interface Found {
 }
 
 interface Numbered extends Pick<Page, "pageInfo"> {
-  nodes: Pick<Pull, "number" | "state" | "headRefName" | "isCrossRepository" | "viewerDidAuthor">[];
+  nodes: Pick<
+    Pull,
+    "number" | "state" | "title" | "headRefName" | "isCrossRepository" | "viewerDidAuthor"
+  >[];
 }
 
 export interface Lately {
@@ -400,7 +404,8 @@ export function createCode({
       const { found } = await inPlace<{ pullRequests: Numbered }>("list", listNumbers, variables);
       const { nodes, pageInfo } = found.pullRequests;
       for (const one of nodes) {
-        if (isOurs(one) && isOfAtrium(one) && !isSettled(one)) numbers.push(one.number);
+        if (isOurs(one) && isOfAtrium(one) && !isSettled(one) && !isCameLate(one))
+          numbers.push(one.number);
       }
       if (!pageInfo.hasNextPage) break;
       after = pageInfo.endCursor;
@@ -438,7 +443,7 @@ export function createCode({
   }
 
   async function lately({ isFirst, waiting, settled }: Asked): Promise<Lately> {
-    const last = await lastNumbers(isFirst ? mostPages : 1, settled);
+    const last = await lastNumbers(isFirst ? pagesTheFirstTime : 1, settled);
     const numbers = [...new Set([...last, ...waiting.filter(isNumber).map(Number)])];
     const parts = Array.from({ length: Math.ceil(numbers.length / mostAtOnce) }, (_, part) =>
       numbers.slice(part * mostAtOnce, (part + 1) * mostAtOnce),

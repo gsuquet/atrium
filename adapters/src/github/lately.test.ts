@@ -38,8 +38,10 @@ function connect(start: GitHubStart = { checks: ["types"] }) {
   };
   const setting = { repository: "example/projects", fetch: measured, now: github.time };
   const keys: string[] = [];
+  const asked: string[] = [];
   const { code, lately } = createGitHub({
     ...setting,
+    tell: ({ doing }) => void asked.push(doing),
     token: "reads",
     tokenToWrite: async () => {
       keys.push("writes");
@@ -54,7 +56,7 @@ function connect(start: GitHubStart = { checks: ["types"] }) {
     const pressedNow = { ...pressed, by, at: new Date(github.time()).toISOString() };
     return code.save({ edit: { kind: "write", documents }, base: revision, pressed: pressedNow });
   };
-  return { github, code, lately, press, keys, sizes };
+  return { github, code, lately, press, keys, sizes, asked };
 }
 
 describe("The last changes, for the index", () => {
@@ -122,6 +124,16 @@ describe("The last changes, for the index", () => {
     expect((await lately(merged)).changes).toEqual([]);
   });
 
+  it("read what came late only while the index still has it", async () => {
+    const { github, lately, press, asked } = connect();
+    github.beforeNext("createRef", () => github.push({ "people/kim.yaml": "{}\n" }));
+    expect(await press()).toBe("moved");
+    asked.length = 0;
+    await lately(again);
+    expect(asked).toEqual(["list"]);
+    expect((await lately({ ...again, waiting: ["1"] })).gone).toEqual(["1"]);
+  });
+
   it("say that a change is in only once GitHub names its commit", async () => {
     const { github, lately, press } = connect();
     await press();
@@ -135,11 +147,11 @@ describe("The last changes, for the index", () => {
     expect((await lately(again)).changes).toMatchObject([{ change: { revision: commit } }]);
   });
 
-  it("name what Atrium proposed again after it came late", async () => {
+  it("leave out what Atrium proposed again after it came late", async () => {
     const { github, lately, press } = connect({ checks: ["types"] });
     github.beforeNext("createRef", () => github.push({ "people/kim.yaml": "{}\n" }));
     expect(await press()).toBe("moved");
-    expect(await lately(first)).toMatchObject({ changes: [], gone: ["1"] });
+    expect(await lately(first)).toMatchObject({ changes: [], gone: [] });
   });
 });
 

@@ -45,7 +45,7 @@ for (let project = 0; project < projects; project += 1) {
 const another = { ...answers, name: "meadow" };
 const endpoint = { what: "web-0-0", name: "web.example.com", who: "sign-in" };
 const pullRequestsOfOthers = 300;
-const changes = 100;
+const changesOf = { "a GitHub key": 100, "its own key": 300 };
 
 const access = await exampleAccess(Date.now);
 const pass = await access.sign({ email: "sam@example.com" });
@@ -101,10 +101,9 @@ async function busyGitHub(wayIn: WayIn) {
       github.propose({ branch: "by-hand", body: "A long story. ".repeat(500) });
     }
   };
-  if (isAlone) proposeByHand(pullRequestsOfOthers - changes);
   const [first] = github.pulls;
   const record = github.head()?.message ?? "";
-  for (let made = 1; made < changes; made += 1) {
+  for (let made = 1; made < changesOf[wayIn]; made += 1) {
     github.branch(`atrium/${made}`);
     github.push({}, record, `atrium/${made}`);
     const { state = "OPEN", mergedAt, mergeCommit } = first ?? {};
@@ -256,11 +255,12 @@ describe("The timer", () => {
 
   it("closes what stopped under the limits", async () => {
     const { github } = await busyGitHub("its own key");
+    const busy = { github, index: exampleDatabase().kept };
     for (const pull of github.pulls.slice(-21, -1)) pull.state = "OPEN";
+    await createRefresh(aloneWith(github.fetch, busy.index), () => {})("timer");
     const now = Date.now() + 300_000;
     github.wait(300_000);
     vi.spyOn(Date, "now").mockImplementation(() => now);
-    const busy = { github, index: exampleDatabase().kept };
     const { fetch, database, replayed, calls } = recordedBy(busy);
     await createRefresh(aloneWith(fetch, database), () => {})("timer");
     const milliseconds = await middleTimeOf(async () => {
@@ -268,9 +268,7 @@ describe("The timer", () => {
       return () => refresh("timer");
     });
     console.log(`The timer that closes: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
-    expect(github.pulls.filter(({ state }) => state === "OPEN")).toHaveLength(
-      pullRequestsOfOthers - changes + 1 + 15,
-    );
+    expect(github.pulls.filter(({ state }) => state === "OPEN")).toHaveLength(1 + 15);
     expect(calls()).toBeLessThanOrEqual(limits.closingTimerCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
   });

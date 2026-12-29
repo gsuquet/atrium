@@ -163,7 +163,7 @@ nothing, and Atrium opens to nobody while a setting is missing.
 ## How a page stays quick
 
 With its own key, Atrium answers a page from the index and asks GitHub nothing.
-[Decision 9](../decisions/0009-pages-read-an-index.md) says why.
+[Decision 10](../decisions/0010-pages-read-an-index.md) says why.
 
 ```mermaid
 flowchart LR
