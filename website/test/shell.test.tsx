@@ -1,6 +1,7 @@
 import { flush } from "solid-js";
 import { expect, it, vi } from "vitest";
-import { loadNewRelease } from "../src/shell/newRelease.ts";
+import { routeFor } from "../src/routes.ts";
+import { loadNewRelease, loadQuietly } from "../src/shell/newRelease.ts";
 import { hour } from "../src/words.ts";
 import { atrium, find, isAt, press, pressable, see, texts } from "./atrium.tsx";
 
@@ -250,7 +251,8 @@ const isAnswered = (works: boolean) =>
       return new Response();
     }),
   );
-const cannotOpen = () => dispatchEvent(new Event("vite:preloadError"));
+const cannotOpen = (payload = new Error("Gone")) =>
+  dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload }));
 
 it("loads the page again when a new release took its files away, once", async () => {
   sessionStorage.clear();
@@ -278,4 +280,46 @@ it("keeps the page when its file is missing because the connection is lost", asy
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(reload).not.toHaveBeenCalled();
   stop();
+});
+
+it("loads the page again only for a missing file that somebody asked for", async () => {
+  sessionStorage.clear();
+  isAnswered(true);
+  const reload = vi.fn();
+  const stop = loadNewRelease(reload);
+  const gone = new Error("Gone");
+  loadQuietly([
+    async () => {
+      cannotOpen(gone);
+      throw gone;
+    },
+    () => new Promise(() => undefined),
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(reload).not.toHaveBeenCalled();
+  cannotOpen(new Error("Gone too"));
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  stop();
+});
+
+it("gets the home page and a project ready behind the first page", async () => {
+  const usual = ["/", "/projects/shop"].map((address) => {
+    const page = routeFor(address)?.page;
+    if (!page?.preload) throw new Error(`${address} is not a page of its own`);
+    return vi.spyOn(page as Required<typeof page>, "preload");
+  });
+  const { visit, connection } = atrium();
+  connection.works = false;
+  const root = visit("/activity");
+  await see(root, "Atrium does not answer");
+  for (const load of usual) expect(load).not.toHaveBeenCalled();
+  connection.works = true;
+  press(root, "Try again");
+  await opened(root, "Activity");
+  await vi.waitFor(
+    () => {
+      for (const load of usual) expect(load).toHaveBeenCalled();
+    },
+    { timeout: 3000 },
+  );
 });

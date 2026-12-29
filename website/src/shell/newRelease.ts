@@ -18,9 +18,15 @@ const isThere = () =>
     () => false,
   );
 
+const notAskedFor = new WeakSet<Error>();
+
+export function loadQuietly(loads: readonly (() => Promise<unknown>)[]) {
+  for (const load of loads) load().catch((error) => notAskedFor.add(error));
+}
+
 export function loadNewRelease(reload = () => location.reload()): () => void {
-  const cannotOpen = async () => {
-    if ((await isThere()) && mayLoadAgain()) reload();
+  const cannotOpen = async ({ payload }: VitePreloadErrorEvent) => {
+    if ((await isThere()) && !notAskedFor.has(payload) && mayLoadAgain()) reload();
   };
   addEventListener("vite:preloadError", cannotOpen);
   return () => removeEventListener("vite:preloadError", cannotOpen);

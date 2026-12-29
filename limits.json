@@ -8,7 +8,7 @@
   "routeCallsToGitHub": 8,
   "routeProcessorMilliseconds": 10,
   "websiteEveryPageCompressedKilobytes": 200,
-  "websiteFirstVisitCompressedKilobytes": 132,
+  "websiteFirstVisitCompressedKilobytes": 110,
   "websiteMainContentMilliseconds": 2000,
   "workerCompressedKilobytes": 150
 }

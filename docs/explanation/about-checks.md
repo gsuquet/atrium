@@ -14,10 +14,15 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | | Allowed imports, types and style | `mise run lint:code` |
 | Is the website good? | Lighthouse as a phone, on three pages, the middle of 5 runs | `mise run check:lighthouse` |
 | | Every page with axe, light and dark, on a phone and a laptop | `mise run check:journeys` |
-| Is it light? | Compressed size of the first visit, of every page together, the Worker and the CLI | `mise run check:sizes` |
+| Is it light? | Compressed size of a first visit to the heaviest page, of every page together, the Worker and the CLI | `mise run check:sizes` |
 | | Processor time and calls to GitHub of every route, with 10 projects of 4 components and 400 pull requests, the middle of 31 runs | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
+
+A first visit downloads the start of the website, which holds the page of a path, then the page that was asked, and the
+letters from A to Z of both fonts. The letters with an accent have files of their own, and a browser asks for them only
+when a page shows one. A new page is counted when it is the heaviest. A second after the first page is there, Atrium
+also gets the home page and a project ready, so that they open at once.
 
 A route may ask GitHub eight times: the two keys of the App, to read and to write, the files, three pages of pull
 requests, the proposal and its merge. A change that GitHub does not take at once asks more, and is not in this check.

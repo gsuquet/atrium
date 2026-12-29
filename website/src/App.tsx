@@ -1,16 +1,24 @@
 import { Dynamic } from "@solidjs/web";
-import { createMemo, Errored, Loading, Show } from "solid-js";
+import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
 import { Blocked } from "./api.ts";
 import { AtriumContext, createAtrium } from "./atrium.ts";
 import { Skeleton } from "./components/Message.tsx";
 import { address, listenToLinks } from "./router.ts";
-import { routeFor } from "./routes.ts";
+import { routeFor, usualPages } from "./routes.ts";
+import { loadQuietly } from "./shell/newRelease.ts";
 import { NothingHere, Problem } from "./shell/Problem.tsx";
 import { Shell } from "./shell/Shell.tsx";
 
 export function App() {
   const atrium = createAtrium();
   listenToLinks();
+  createEffect(atrium.projects, {
+    effect: () => {
+      const soon = setTimeout(() => loadQuietly(usualPages.map(({ preload }) => preload)), 1000);
+      return () => clearTimeout(soon);
+    },
+    error: () => undefined,
+  });
   const route = createMemo(() => routeFor(address().path));
   const key = createMemo(() => {
     const found = route();
