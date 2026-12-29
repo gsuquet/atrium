@@ -64,7 +64,7 @@ const notHandedOver = (what: string, { name, project: other }: Thing, project: s
     : `${what} ${name} belongs to the project ${other}, as its tag ${mark} says`;
 
 const missingRule = (open: Open) =>
-  `Cloudflare Access has no policy called “${ruleNames[open]}” that ${open === "internet" ? "bypasses" : "allows"}`;
+  `Cloudflare Access needs exactly one policy called “${ruleNames[open]}” that ${open === "internet" ? "bypasses" : "allows"}`;
 
 const notInOffer = (name: string, type: string) =>
   `Cloudflare cannot run ${name}: platform.yaml offers no ${type} there`;
@@ -80,9 +80,9 @@ function isTooWide(door: Door | undefined, open: Open | undefined, rules: Found[
   const widthOf = (rule: string) => {
     const known = knownAs(rule, rules);
     if (known) return widths[known];
-    return canTell ? everyone : 0;
+    return canTell ? widths.internet : 0;
   };
-  const width = door ? Math.max(0, ...door.rules.map(widthOf)) : widthOf("no door");
+  const width = door ? Math.max(0, ...door.rules.map(widthOf)) : canTell ? everyone : 0;
   return width > (open ? widths[open] : 0);
 }
 
@@ -160,6 +160,11 @@ class Planner {
     }
   }
 
+  shut(name: string) {
+    const worker = this.mine(name);
+    if (worker) this.retire(worker);
+  }
+
   private isTakenAway(address: string): boolean {
     return this.endpoints.some(
       (one) => one.address === address && !one.kept && !isOpen(one.openTo),
@@ -172,7 +177,7 @@ class Planner {
     for (const { address: from } of leads) {
       const address = hostOf(from);
       const door = this.myDoor(address);
-      if (door && door.rules.length > 0 && !this.isClosing(address)) this.shut(door, address);
+      if (door && door.rules.length > 0 && !this.isClosing(address)) this.shutDoor(door, address);
     }
     const doors = found.doors.filter(({ workers }) => workers.includes(id));
     const door = doors.find((one) => one.project === this.project);
@@ -286,7 +291,9 @@ class Planner {
     const { found } = this;
     const { address, to, openTo, kept, under, elsewhere } = endpoint;
     if (kept) {
-      this.notes.push(`The platform keeps ${address} for itself, so Atrium does not open it`);
+      this.notes.push(
+        `The platform keeps ${address} for itself, so Atrium opens it to nobody else`,
+      );
     }
     const leads = found.leads.filter((lead) => leadsTo(lead, address));
     const doors = found.doors.filter(({ hosts }) => hosts.includes(address));
@@ -295,10 +302,10 @@ class Planner {
       const rule = found.rules[openTo];
       if (door && !this.isClosing(address) && isTooWide(door, openTo, found.rules)) {
         const isKnown = door.rules.every((one) => knownAs(one, found.rules));
-        if (rule !== undefined && (isKnown || leads.every(({ worker }) => worker === to))) {
+        if (rule !== undefined && isKnown) {
           this.narrows.push({ do: "guard address", address, open: openTo, rule, door: door.id });
         } else {
-          this.shut(door, address);
+          this.shutDoor(door, address);
         }
       }
       if (kept) return;
@@ -316,7 +323,7 @@ class Planner {
         `${address} is closed on the internet: other projects reach ${to} with a service binding`,
       );
     }
-    if (door && door.rules.length > 0 && !this.isClosing(address)) this.shut(door, address);
+    if (door && door.rules.length > 0 && !this.isClosing(address)) this.shutDoor(door, address);
     const isOpenByHand = found.doors.some(
       (one) => one !== door && one.rules.length > 0 && one.hosts.includes(address),
     );
@@ -331,7 +338,7 @@ class Planner {
     }
   }
 
-  private shut({ id }: Door, address: string) {
+  private shutDoor({ id }: Door, address: string) {
     this.shuts.push({ do: "guard address", address, door: id });
   }
 
@@ -399,8 +406,8 @@ class Planner {
     const isNarrowed = this.narrows.some(
       (step) => step.do === "guard address" && step.address === address,
     );
-    const isPublic =
-      !door && domain && !found.doors.some(({ workers }) => workers.includes(worker.id));
+    const inFront = found.doors.find(({ workers }) => workers.includes(worker.id));
+    const isPublic = !door && domain && isTooWide(inFront, open, found.rules);
     if (isPublic) this.narrows.push({ ...at, open, rule });
     else if (!isNarrowed && !(door && isGuardedBy(door, rule))) {
       this.addresses.push({ ...at, open, rule });
@@ -452,7 +459,7 @@ function leftOver({ components, resources, endpoints, faults }: Wanted, found: F
 }
 
 export function planOf(wanted: Wanted, found: Found): Plan {
-  const { components, resources, endpoints, faults } = wanted;
+  const { components, resources, endpoints, shut, faults } = wanted;
   const names = new Set(
     [...components, ...resources, ...endpoints, ...faults].flatMap(({ project }) => project ?? []),
   );
@@ -461,6 +468,7 @@ export function planOf(wanted: Wanted, found: Found): Plan {
     const planner = new Planner(project, found, endpoints.filter(isIts));
     planner.stops.push(...faults.filter(isIts).map(({ path, text }) => `${path}: ${text}`));
     for (const one of components.filter(isIts)) planner.component(one);
+    for (const { name } of shut.filter(isIts)) planner.shut(name);
     for (const one of resources.filter(isIts)) planner.resource(one);
     for (const one of planner.endpoints) planner.endpoint(one);
     for (const one of components.filter(isIts)) planner.keepSignIn(one);

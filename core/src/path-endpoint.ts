@@ -25,7 +25,10 @@ const reaches: Record<Audience, number> = {
 
 const inGit = "Its owner can change the privacy in Git.";
 
-export function closedTo({ name, privacy }: Project, audience: Audience): string | undefined {
+export function closedTo(
+  { name, privacy }: Pick<Project, "name" | "privacy">,
+  audience: Audience,
+): string | undefined {
   if (audience === "internet" && privacy !== "public") {
     return `${name} is not public, so it cannot open to everyone. ${inGit}`;
   }
@@ -81,7 +84,12 @@ export function isKept(platform: Platform, address: string): boolean {
 }
 
 export function takenAbove(
-  { endpoints, taken, platform }: Pick<Description, "endpoints" | "taken"> & { platform: Platform },
+  {
+    endpoints,
+    mistaken,
+    taken,
+    platform,
+  }: Pick<Description, "endpoints" | "mistaken" | "taken"> & { platform: Platform },
   address: string,
   project: string,
 ): string | undefined {
@@ -93,7 +101,8 @@ export function takenAbove(
       (above) =>
         !isShared(platform, above) &&
         taken.has(`endpoint ${above}`) &&
-        endpoints.get(above)?.project !== project,
+        endpoints.get(above)?.project !== project &&
+        !mistaken.some((one) => one.name === above && one.project === project),
     );
 }
 

@@ -3,11 +3,12 @@ import {
   type Component,
   type Fault,
   type Platform,
+  privacies,
   type Resource,
   readDocuments,
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
-import { platformPath } from "./files.ts";
+import { describedAt, partPath, platformPath, projectPath, specIn } from "./files.ts";
 import { canHaveEndpoint, closedTo, isKept, takenAbove, underDomain } from "./path-endpoint.ts";
 
 export interface Ended {
@@ -47,6 +48,7 @@ export interface Wanted {
   components: WantedComponent[];
   resources: WantedResource[];
   endpoints: WantedEndpoint[];
+  shut: { name: string; project: string }[];
   faults: Pick<Fault, "path" | "project" | "text">[];
 }
 
@@ -59,7 +61,7 @@ function endpointFault(platform: Platform, component: Component, address: string
     : `${address} is not under ${platform.domains.join(" or ")}`;
 }
 
-const nothing = { components: [], resources: [], endpoints: [] };
+const nothing = { components: [], resources: [], endpoints: [], shut: [] };
 
 export function wantedOn(documents: Documents, place: string, today: string): Wanted {
   const description = readDocuments(documents);
@@ -79,16 +81,23 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
   }
 
   const isHere = ({ runs }: Component | Resource) => runs === place;
+  const isRetired = (path: string) => specIn(documents.get(path)).retired !== undefined;
   const ended = ({ project, retired }: Component | Resource) => {
     const end = retired ?? projects.get(project)?.retired;
-    return end ? { retired: { until: end.until, over: end.until < today } } : {};
+    if (end) return { retired: { until: end.until, over: end.until < today } };
+    return isRetired(projectPath(project)) ? { retired: { until: today, over: false } } : {};
+  };
+  const refusalOf = (project: string, openTo: Audience) => {
+    const said = specIn(documents.get(projectPath(project))).privacy;
+    const privacy = projects.get(project)?.privacy ?? privacies.find((one) => one === said);
+    return privacy && closedTo({ name: project, privacy }, openTo);
   };
 
   const endpoints: WantedEndpoint[] = [];
   for (const endpoint of [...description.endpoints.values(), ...description.mistaken]) {
     const { name, path, to } = endpoint;
-    const component = description.components.get(to);
-    const project = projects.get(endpoint.project);
+    const named = description.components.get(to);
+    const component = named?.project === endpoint.project ? named : undefined;
     const under = takenAbove({ ...description, platform }, name, endpoint.project);
     const wanted = {
       address: name,
@@ -98,18 +107,29 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
       ...(isKept(platform, name) ? { kept: true as const } : {}),
       ...(under === undefined ? {} : { under }),
     };
-    const isClosed = endpoint.openTo === "nobody" || project?.retired || component?.retired;
-    const isElsewhere = component !== undefined && !isHere(component);
-    if (isClosed || isElsewhere) {
-      const elsewhere = isElsewhere ? { elsewhere: true as const } : {};
-      endpoints.push({ ...wanted, openTo: "nobody", ...elsewhere });
+    const isClosed =
+      endpoint.openTo === "nobody" ||
+      isRetired(projectPath(endpoint.project)) ||
+      isRetired(partPath(endpoint.project, "components", to));
+    if (isClosed) {
+      endpoints.push({ ...wanted, openTo: "nobody" });
+    } else if (component && !isHere(component)) {
+      endpoints.push({ ...wanted, openTo: "nobody", elsewhere: true });
     } else {
-      const refused = project && closedTo(project, endpoint.openTo);
+      const refused = refusalOf(endpoint.project, endpoint.openTo);
       const text = refused ?? (component && endpointFault(platform, component, name));
       if (text !== undefined) faults.push({ path, project: endpoint.project, text });
       endpoints.push(refused === undefined ? wanted : { ...wanted, openTo: "nobody" });
     }
   }
+
+  const shut = [...documents.keys()].flatMap((path) => {
+    const described = describedAt(path);
+    if (described?.kind !== "Component") return [];
+    const { name, project } = described;
+    if (description.components.get(name)?.path === path) return [];
+    return isRetired(path) || isRetired(projectPath(project)) ? [{ name, project }] : [];
+  });
 
   const components = [...description.components.values()].filter(isHere);
   const resources = [...description.resources.values()].filter(isHere);
@@ -138,6 +158,7 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
       return { name, project, type, ...offered(resource), ...ended(resource) };
     }),
     endpoints,
+    shut,
     faults,
   };
 }

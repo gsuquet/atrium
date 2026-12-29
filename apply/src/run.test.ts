@@ -8,6 +8,12 @@ import {
 } from "./example-cloudflare.test-support.ts";
 import { run } from "./run.ts";
 
+const usualPolicies: NonNullable<Start["policies"]> = [
+  { name: "Atrium: internet", decision: "bypass" },
+  { name: "Atrium: platform", decision: "allow" },
+  { name: "Atrium: sign-in", decision: "allow" },
+];
+
 type App = NonNullable<Start["apps"]>[number];
 
 const today = "2026-12-29";
@@ -187,7 +193,7 @@ describe("who can open an address", () => {
     if (policy) policy.name = "Renamed";
     const { isFine, text } = await applied(cloudflare);
     expect(isFine).toBe(false);
-    expect(text).toContain("no policy called “Atrium: internet” that bypasses");
+    expect(text).toContain("exactly one policy called “Atrium: internet” that bypasses");
     expect(cloudflare.changes).toEqual([]);
   });
 
@@ -785,12 +791,17 @@ describe("what cannot be done", () => {
       {},
       "it is a ready-made image",
     ],
-    ["a missing policy", {}, { policies: [] }, "no policy called “Atrium: platform” that allows"],
+    [
+      "a missing policy",
+      {},
+      { policies: [] },
+      "exactly one policy called “Atrium: platform” that allows",
+    ],
     [
       "a policy that lets everyone in",
       {},
       { policies: [{ name: "Atrium: platform", decision: "bypass" }] },
-      "no policy called “Atrium: platform” that allows",
+      "exactly one policy called “Atrium: platform” that allows",
     ],
     ["a domain of somebody else", {}, { zones: ["example.org"] }, "does not hold the domain"],
     [
@@ -879,7 +890,7 @@ describe("nobody comes in who should not", () => {
       apps: [workerApp, { ...addressApp, rules: ["Team"] }],
     });
     await applied(cloudflare, moved);
-    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["Team"]);
   });
 
   it("takes a policy made by hand away when the address stays with its component", async () => {
@@ -1064,7 +1075,7 @@ describe("nobody comes in who should not", () => {
     });
     const { isFine, text } = await applied(cloudflare);
     expect(isFine).toBe(false);
-    expect(text).toContain("no policy called “Atrium: platform”");
+    expect(text).toContain("exactly one policy called “Atrium: platform”");
   });
 
   it("makes only what the platform offers", async () => {
@@ -1250,6 +1261,88 @@ describe("what stays open is closed, or said", () => {
     const { isFine } = await applied(cloudflare);
     expect(isFine).toBe(false);
     expect(cloudflare.whoOpens("shop.example.com")).not.toEqual(["Atrium: internet"]);
+  });
+});
+
+describe("a file with a mistake still closes", () => {
+  const [workerApp, addressApp] = running.apps as [App, App];
+  const art = "projects/art/project.yaml";
+  const artist = "projects/art/components/storefront.yaml";
+
+  it.each<[string, Record<string, Document | undefined>]>([
+    ["a retired project", withFile(project, { retired, owner: 5 })],
+    ["a retired component", withFile(storefront, { retired, type: "web" })],
+    ["a retired component on a place that is gone", withFile(storefront, { retired, runs: "x" })],
+    [
+      "a retired component whose name another project took",
+      {
+        [art]: { ...git[project] },
+        [artist]: { ...git[storefront] },
+        ...withFile(storefront, { retired }),
+      },
+    ],
+  ])("closes %s", async (_, changes) => {
+    const cloudflare = new ExampleCloudflare(running);
+    expect(await applied(cloudflare, changes)).toMatchObject({ isFine: false });
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+    expect(cloudflare.whoReaches("storefront")).toEqual(["nobody"]);
+  });
+
+  it("closes the address of a project that became private", async () => {
+    const cloudflare = new ExampleCloudflare(running);
+    await applied(cloudflare, withFile(project, { privacy: "private", owner: 5 }));
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+  });
+
+  it.each<[string, Document]>([
+    ["runs somewhere else", { type: "service", runs: "home" }],
+    ["is retired", { retired }],
+  ])("keeps an address when a component of another project %s", async (_, more) => {
+    const cloudflare = new ExampleCloudflare(running);
+    await applied(cloudflare, {
+      [art]: { ...git[project] },
+      [artist]: { ...git[storefront], ...more },
+    });
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["Atrium: internet"]);
+    expect(cloudflare.whoReaches("storefront")).toEqual(["Atrium: platform"]);
+  });
+
+  it.each(["internet", "sign-in", "platform"])(
+    "opens nothing to more people than a policy made by hand, for %s",
+    async (openTo) => {
+      const cloudflare = new ExampleCloudflare({
+        ...running,
+        policies: [...usualPolicies, { name: "Team", decision: "allow" }],
+        apps: [workerApp, { ...addressApp, rules: ["Team"] }],
+      });
+      await applied(cloudflare, {
+        ...withFile(address, { openTo }),
+        ...withFile(database, { type: "x" }),
+      });
+      expect(["Team", "nobody"]).toContain(cloudflare.whoOpens("shop.example.com")[0]);
+    },
+  );
+
+  it("narrows an address behind a wide sign-in made by hand", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      databases: [{ name: "shop-db" }],
+      apps: [{ name: "By hand", worker: "storefront", rules: ["Atrium: internet"] }],
+    });
+    await applied(cloudflare, withFile(address, { openTo: "platform" }));
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["Atrium: platform"]);
+  });
+
+  it("says when Git closes an address of a component at home that a route still serves", async () => {
+    const cloudflare = new ExampleCloudflare({
+      workers: [{ name: "other" }],
+      routes: [{ pattern: "shop.example.com/*", script: "other" }],
+    });
+    const { isFine } = await applied(cloudflare, {
+      ...withFile(storefront, { type: "service", runs: "home" }),
+      ...withFile(address, { openTo: "nobody" }),
+    });
+    expect(isFine).toBe(false);
   });
 });
 
