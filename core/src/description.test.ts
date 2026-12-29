@@ -234,3 +234,33 @@ it.each([
     { path, project: "shop", text: "Atrium does not know this kind of file here" },
   ]);
 });
+
+it.each([
+  "code.example.com:0443/lea/storefront",
+  "code.example.com:00022/lea/storefront",
+  "https://code.example.com../lea/storefront",
+  "code.example.com.:443/lea/storefront",
+  "code.example.com:443./lea/storefront",
+  "code.example.com/lea/storefront.git/",
+  "code.example.com/lea/storefront//",
+])("knows a repository by one address, also when it is written as %s", (address) => {
+  expect(repositoryAt(address)).toBe("code.example.com/lea/storefront");
+});
+
+it("reads a very long address as fast as a short one", () => {
+  const start = performance.now();
+  for (const part of [".git", ".", ":0", "/", ":443"]) {
+    repositoryAt(`a.example/${part.repeat(100_000)}x`);
+    repositoryAt(`${part.repeat(100_000)}x/a/b`);
+    repositoryAt(`a.example/x${part.repeat(100_000)}`);
+    repositoryAt(`${part.repeat(100_000)}`);
+  }
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
+it("reads the addresses that the platform keeps for itself in small letters", () => {
+  const platform = { ...specIn(documents().get("platform.yaml")), reserved: ["Login.example.com"] };
+  expect(read(documents({ "platform.yaml": platform })).platform?.reserved).toEqual([
+    "login.example.com",
+  ]);
+});

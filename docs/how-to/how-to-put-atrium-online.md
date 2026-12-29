@@ -65,6 +65,7 @@ This starts a project in a repository of yours, and tells how long each part too
       name: platform
     spec:
       domains: [example.com]
+      reserved: [example.com, atrium.example.com]
       first: cheapest
       limits:
         projects: 20

@@ -61,9 +61,32 @@ function unusedHere(world: World, address: string, component: Component): boolea
 const isFree = (world: World, address: string, component: Component) =>
   !world.description.taken.has(`endpoint ${address}`) || unusedHere(world, address, component);
 
+function isKept(world: World, address: string): boolean {
+  const { domains, reserved } = world.description.platform;
+  return reserved.some(
+    (kept) => address === kept || (!domains.includes(kept) && address.endsWith(`.${kept}`)),
+  );
+}
+
+function takenAbove(world: World, address: string, project: string): string | undefined {
+  const { endpoints, taken, platform } = world.description;
+  return address
+    .split(".")
+    .map((_, start, labels) => labels.slice(start).join("."))
+    .slice(1)
+    .find(
+      (above) =>
+        !platform.domains.includes(above) &&
+        taken.has(`endpoint ${above}`) &&
+        endpoints.get(above)?.project !== project,
+    );
+}
+
 function freeAddress(world: World, component: Component, end: string): string {
   let address = `${component.name}.${end}`;
-  for (let number = 2; !isFree(world, address, component); number += 1) {
+  const { reserved } = world.description.platform;
+  const isOpen = () => isFree(world, address, component) && !reserved.includes(address);
+  for (let number = 2; !isOpen(); number += 1) {
     address = `${component.name}-${number}.${end}`;
   }
   return address;
@@ -77,6 +100,7 @@ const underDomain = (world: World, address: string) =>
 const canOpenAgain = (world: World, address: string, to: string) =>
   isAddress(address) &&
   underDomain(world, address) &&
+  !isKept(world, address) &&
   answering(world).some(({ name }) => name === to);
 
 function addressFault(world: World, address: string, component: Component): string | undefined {
@@ -86,6 +110,13 @@ function addressFault(world: World, address: string, component: Component): stri
   }
   if (!underDomain(world, address)) {
     return `Atrium can only open addresses under ${domains.join(" or ")}.`;
+  }
+  if (isKept(world, address)) {
+    return `The platform keeps ${address} for itself. Choose another address.`;
+  }
+  const above = takenAbove(world, address, component.project);
+  if (above) {
+    return `${above} belongs to another project, so only that project can open ${address}.`;
   }
   return isFree(world, address, component)
     ? undefined

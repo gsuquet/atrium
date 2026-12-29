@@ -115,7 +115,7 @@ through Atrium once, to the secret store, and are never written to a commit or a
 
 | File in Git | What it holds |
 |---|---|
-| `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the limits, how long retired data is kept |
+| `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
 | `people/<person>.yaml` | Whether they run the platform, and their own limits |
 | `projects/<project>/project.yaml` | The owner, the members, the privacy, where it runs |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
@@ -145,8 +145,9 @@ too; any other field that Atrium does not know is kept. It also stops what would
 costs cannot be counted. When a project file does not even say who owns it, that holds for everyone with a limit.
 
 The name of a component or a resource is used once in the whole platform, and stays taken while it is retired. An
-address that was closed can lead to another component of the same project. When a name is written twice by hand, the
-project that comes second in the alphabet stops.
+address that was closed can lead to another component of the same project. Only that project can open an address under
+one of its own, and nobody can open one that `platform.yaml` lists under `reserved`, such as the address of Atrium
+itself. When a name is written twice by hand, the project that comes second in the alphabet stops.
 
 A repository serves the projects of one owner. When a file written by hand uses it in the project of somebody else too,
 Atrium leaves its versions to Git.

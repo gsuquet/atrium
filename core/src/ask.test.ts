@@ -120,3 +120,10 @@ it("names the first wrong one of several answers, and takes a text of the longes
     [undefined, true],
   ]);
 });
+
+it("does not hand on a text that is too long", () => {
+  const { ask, questions } = questionnaire({ name: "x".repeat(100_000) });
+  expect(ask.text({ key: "name", label: "Name", check: () => undefined })).toHaveLength(500);
+  expect(questions[0]).toMatchObject({ fault: "Use 500 characters or fewer." });
+  expect(questions[0]?.value).toHaveLength(500);
+});
