@@ -1,0 +1,96 @@
+import type {
+  Change,
+  ChangeState,
+  Code,
+  Document,
+  Edit,
+  Json,
+  Proposal,
+  Version,
+  Versions,
+} from "@atrium/core";
+
+export interface PretendStart {
+  documents: Readonly<Record<string, Document>>;
+  versions: Readonly<Record<string, Versions>>;
+  checks: "pass" | "wait";
+}
+
+type VersionEdit = Exclude<Edit, { kind: "write" }>;
+type Merged = Extract<ChangeState, { state: "merged" }>;
+
+function versionWanted({ previews, older }: Versions, edit: VersionEdit): Version | undefined {
+  const versions = edit.kind === "back" ? older : previews;
+  const found = versions.find(({ id }) => id === edit.version);
+  return found && { id: found.id, name: found.name, note: found.note };
+}
+
+function moveLive(versions: Versions | undefined, edit: VersionEdit): Versions | undefined {
+  const next = versions && versionWanted(versions, edit);
+  if (!versions || !next || versions.live?.id !== edit.live) return undefined;
+  const { live, previews, older } = versions;
+  return {
+    live: next,
+    previews: previews.filter(({ id }) => id !== next.id),
+    older: [...(live ? [live] : []), ...older].filter(({ id }) => id !== next.id),
+  };
+}
+
+export function pretendCode({ documents, versions, checks }: PretendStart) {
+  let revision = 1;
+  const files = new Map<string, Json>(Object.entries(documents));
+  const repositories = new Map(Object.entries(versions));
+  const changes: { change: Change; proposal: Proposal }[] = [];
+
+  function merge({ edit, base, pressed: { at } }: Proposal): Merged | undefined {
+    if (edit.kind === "write") {
+      if (base !== String(revision)) return undefined;
+      revision += 1;
+      for (const [path, document] of Object.entries(edit.documents)) files.set(path, document);
+      return { state: "merged", at, revision: String(revision) };
+    }
+    const { repository, version } = edit;
+    const next = moveLive(repositories.get(repository), edit);
+    if (!next) return undefined;
+    repositories.set(repository, next);
+    return { state: "merged", at, revision: version, repository };
+  }
+
+  const code: Code = {
+    tool: "pretend",
+    works: async () => true,
+    read: async () => ({ revision: String(revision), documents: new Map(files) }),
+    versions: async (asked) =>
+      new Map([...repositories].filter(([repository]) => asked.includes(repository))),
+    async save(proposal) {
+      const state = checks === "wait" ? ({ state: "checking" } as const) : merge(proposal);
+      if (!state) return "moved";
+      const id = String(changes.length + 1);
+      changes.unshift({ change: { id, pressed: proposal.pressed, ...state }, proposal });
+      return { id };
+    },
+    change: async (id) => changes.find(({ change }) => change.id === id)?.change,
+    changes: async ({ by, projects, repositories: asked, last }) =>
+      changes
+        .filter(
+          ({ proposal: { edit, pressed } }) =>
+            (pressed.by === by || projects.includes(pressed.project)) &&
+            (edit.kind === "write" || asked.includes(edit.repository)),
+        )
+        .slice(0, last)
+        .map(({ change }) => change),
+  };
+
+  function finishChecks(id: string, failed?: string) {
+    const found = changes.find(({ change }) => change.id === id);
+    if (found?.change.state !== "checking") throw new Error(`Change ${id} waits for no check`);
+    const { pressed } = found.change;
+    const state: ChangeState =
+      failed === undefined
+        ? (merge(found.proposal) ?? { state: "stopped", because: "moved" })
+        : { state: "stopped", because: "check", check: failed };
+    found.change = { id, pressed, ...state };
+  }
+
+  return { code, finishChecks };
+}

@@ -20,8 +20,9 @@ Unlike a portal that acts on your clusters, Atrium has no key to them. When Atri
 and you can still change Git yourself.
 
 > [!NOTE]
-> Atrium is at its first step. This repository holds its structure and one feature: it tells which tool is behind each
-> part of Atrium, and whether it works. Every tool is still a pretend one, so nothing real is read or changed.
+> Atrium is at its first step. The core holds the rules and the first eight paths, from Start a project to Retire
+> something, and the tests walk them with pretend tools. The API, the website and the CLI show one thing so far: which
+> tool is behind each part of Atrium, and whether it works. Nothing real is read or changed.
 
 ```mermaid
 flowchart LR

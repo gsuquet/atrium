@@ -1,0 +1,260 @@
+import { describe, expect, it } from "vitest";
+import { documents } from "./example.test-support.ts";
+import { noAnswer, tools } from "./example-tools.test-support.ts";
+import type { Preparation } from "./prepare.ts";
+import { type Asked, pathsFor, prepare, press } from "./run.ts";
+
+const sam = { name: "sam", agent: false };
+const lea = { name: "lea", agent: false };
+const now = "2026-12-29T12:00:00Z";
+const garden = { path: "project" as const, answers: { name: "garden" }, now };
+
+const seenIn = (preparation: Preparation) =>
+  preparation.state === "ready" ? preparation.seen : "not ready";
+const obstacleIn = (preparation: Preparation) =>
+  preparation.state === "blocked" ? preparation.obstacle : undefined;
+const seenBy = async (who: typeof sam, asked: Omit<Asked, "who"> = garden, from = tools()) =>
+  seenIn(await prepare(from.adapters, { ...asked, who }));
+
+describe("the press", () => {
+  it("saves one change, made from what was read, in the name of who pressed", async () => {
+    const { adapters, saved } = tools();
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toEqual({ outcome: "saved", run: "1" });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      base: "r1",
+      edit: { kind: "write" },
+      pressed: { path: "project", by: "sam", at: now, project: "garden" },
+    });
+    expect(saved[0]?.pressed.answers).toEqual({
+      name: "garden",
+      audience: "people",
+      need: "nothing",
+      home: "no",
+      place: "cloud",
+    });
+  });
+
+  it("lets an agent prepare, not press", async () => {
+    const { adapters, saved } = tools();
+    const agent = { name: "sam", agent: true };
+    const seen = await seenBy(agent);
+    expect(seen).not.toBe("not ready");
+    expect(await press(adapters, { ...garden, who: agent, seen })).toMatchObject({
+      outcome: "refused",
+      obstacle: { title: "An agent prepares, you press" },
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it("saves nothing that is not ready", async () => {
+    const { adapters, saved } = tools();
+    const answer = await press(adapters, { ...garden, answers: {}, who: sam, seen: "" });
+    expect(answer).toMatchObject({ outcome: "look-again", preparation: { state: "asking" } });
+    expect(saved).toEqual([]);
+  });
+
+  it("asks to look again when what would happen is not what was shown", async () => {
+    const { adapters, saved } = tools();
+    const answer = await press(adapters, { ...garden, who: sam, seen: "something else" });
+    expect(answer).toMatchObject({ outcome: "look-again", preparation: { state: "ready" } });
+    expect(saved).toEqual([]);
+  });
+
+  it("tries again by itself when Git moved, but nothing that was shown changed", async () => {
+    const { adapters, saved } = tools({ saves: ["moved", { id: "7" }] });
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toEqual({ outcome: "saved", run: "7" });
+    expect(saved).toHaveLength(2);
+  });
+
+  it("says when Git refuses, and does not try again", async () => {
+    const { adapters, saved } = tools({ saves: ["refused", { id: "1" }] });
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toMatchObject({ obstacle: { title: "Git does not let you do this" } });
+    expect(saved).toHaveLength(1);
+  });
+
+  it("stops trying when Git keeps moving", async () => {
+    const { adapters, saved } = tools({ saves: [] });
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toMatchObject({ outcome: "refused", obstacle: { title: "Git is busy" } });
+    expect(saved).toHaveLength(3);
+  });
+
+  it("saves nothing that is blocked, even when it was seen", async () => {
+    const paid = { owner: "lea", members: {}, privacy: "private", runs: "paid" };
+    const from = tools({
+      documents: documents({
+        "projects/shop/project.yaml": paid,
+        "people/lea.yaml": { limits: { projects: 5, cost: 1 } },
+      }),
+    });
+    const answers = { project: "shop", name: "cart", source: "a.example/b/c", place: "paid" };
+    const asked = { path: "component" as const, answers, now, who: lea };
+    const above = { title: "This is above your limit" };
+    const preparation = await prepare(from.adapters, asked);
+    expect(preparation).toMatchObject({ obstacle: above, shown: { project: "shop" } });
+    for (const seen of ["", "not ready", JSON.stringify(preparation)]) {
+      expect(await press(from.adapters, { ...asked, seen })).toMatchObject({
+        outcome: "look-again",
+        preparation: { obstacle: above },
+      });
+    }
+    expect(from.saved).toEqual([]);
+  });
+
+  it("retires only what was named again by hand", async () => {
+    const from = tools();
+    const asked = { path: "retire" as const, answers: { what: "storefront" }, now, who: lea };
+    const seen = await seenBy(lea, asked);
+    for (const typed of [undefined, "", "orders"]) {
+      expect(
+        await press(from.adapters, { ...asked, seen, ...(typed === undefined ? {} : { typed }) }),
+      ).toMatchObject({ outcome: "refused", obstacle: { title: "Type the name first" } });
+    }
+    expect(from.saved).toEqual([]);
+    expect(await press(from.adapters, { ...asked, seen, typed: "storefront " })).toEqual({
+      outcome: "saved",
+      run: "1",
+    });
+  });
+
+  it("does not fall over an answer that is not one", async () => {
+    const from = tools();
+    const asked = { path: "retire" as const, now, who: lea };
+    for (const answers of [null, undefined, 3, "x", []] as unknown as Asked["answers"][]) {
+      expect(await prepare(from.adapters, { ...asked, answers })).toMatchObject({
+        state: "asking",
+      });
+    }
+    const answers = { what: "storefront" };
+    const seen = await seenBy(lea, { ...asked, answers });
+    for (const typed of [5, { toString: 1, valueOf: 1 }, ["storefront"]] as unknown as string[]) {
+      expect(await press(from.adapters, { ...asked, answers, seen, typed })).toMatchObject({
+        outcome: "refused",
+      });
+    }
+  });
+
+  it("asks to look again when only what would be written is another thing", async () => {
+    const file = "projects/shop/components/storefront.yaml";
+    const held = (note: string) =>
+      tools({
+        documents: documents({
+          [file]: { type: "web-app", repository: "a.example/b/c", runs: "cloud", note },
+        }),
+      });
+    const asked = { path: "retire" as const, answers: { what: "storefront" }, now, who: lea };
+    const seen = await seenBy(lea, asked, held("one"));
+    expect(
+      await press(held("two").adapters, { ...asked, seen, typed: "storefront" }),
+    ).toMatchObject({ outcome: "look-again" });
+  });
+
+  it("lets in only who has access", async () => {
+    const asked = { ...garden, who: { name: "noa", agent: false } };
+    const preparation = await prepare(tools().adapters, asked);
+    expect(obstacleIn(preparation)?.title).toBe("noa has no access yet");
+  });
+});
+
+describe("a tool that does not answer", () => {
+  it("is named when Git cannot be read", async () => {
+    const { adapters } = tools();
+    const silent = { ...adapters, code: { ...adapters.code, read: noAnswer } };
+    expect(obstacleIn(await prepare(silent, { ...garden, who: sam }))).toEqual({
+      title: "The code tool does not answer",
+      text: "Nothing changed. Try again in a moment.",
+    });
+  });
+
+  it("does not claim that nothing changed when the answer to a save is lost", async () => {
+    const { adapters } = tools();
+    const silent = { ...adapters, code: { ...adapters.code, save: noAnswer } };
+    expect(await press(silent, { ...garden, who: sam, seen: await seenBy(sam) })).toMatchObject({
+      outcome: "refused",
+      obstacle: { text: "It may be saved already. Look in Activity before you try again." },
+    });
+  });
+
+  it("says that the file of a person has a mistake", async () => {
+    const { adapters } = tools({ documents: documents({ "people/sam.yaml": "none" }) });
+    expect(obstacleIn(await prepare(adapters, { ...garden, who: sam }))?.title).toBe(
+      "people/sam.yaml has a mistake",
+    );
+  });
+
+  it("is named when the platform file cannot be read", async () => {
+    const { adapters } = tools({ documents: documents({ "platform.yaml": undefined }) });
+    expect(obstacleIn(await prepare(adapters, { ...garden, who: sam }))).toEqual({
+      title: "platform.yaml has a mistake",
+      text: "Ask the people who run the platform to correct it in Git.",
+      detail: "platform.yaml: it is missing",
+    });
+  });
+});
+
+describe("the versions of components", () => {
+  it("are read once, a shared repository too, only for a path that needs them, for what a person can change", async () => {
+    const { adapters } = tools();
+    const asked: (readonly string[])[] = [];
+    const versions = async (repositories: readonly string[]) => {
+      asked.push(repositories);
+      return new Map();
+    };
+    const counted = { ...adapters, code: { ...adapters.code, versions } };
+    await prepare(counted, { ...garden, who: sam });
+    expect(asked).toEqual([]);
+    const found = await prepare(counted, { path: "live", answers: {}, who: lea, now });
+    expect(asked).toEqual([["code.example.com/lea/orders", "code.example.com/lea/storefront"]]);
+    expect(obstacleIn(found)?.title).toBe("Nothing is ready");
+  });
+});
+
+describe("the list of paths", () => {
+  it("says what each one gives, and what is missing before it", async () => {
+    const found = await pathsFor(tools().adapters, { who: { name: "kim", agent: false }, now });
+    if (!Array.isArray(found)) throw new Error(found.title);
+    expect(found.map(({ id }) => id)).toEqual([
+      "project",
+      "component",
+      "resource",
+      "endpoint",
+      "live",
+      "back",
+      "reach",
+      "retire",
+    ]);
+    expect(found[0]).toEqual({
+      id: "project",
+      name: "Start a project",
+      gives: "An empty project, ready for its first component",
+      group: "Create",
+    });
+    expect(found[1]?.obstacle?.title).toBe("You can look, not change");
+  });
+
+  it("offers to bring back only when something is retired", async () => {
+    const blog = { owner: "sam", members: {}, privacy: "private", runs: "cloud" };
+    const retired = { on: "2026-12-01", until: "2026-12-31", by: "sam" };
+    const { adapters } = tools({
+      documents: documents({ "projects/blog/project.yaml": { ...blog, retired } }),
+    });
+    const found = await pathsFor(adapters, { who: sam, now });
+    if (!Array.isArray(found)) throw new Error(found.title);
+    expect(found.at(-1)?.id).toBe("bring");
+  });
+
+  it("still opens the other paths when the versions cannot be read", async () => {
+    const { adapters } = tools();
+    const silent = { ...adapters, code: { ...adapters.code, versions: noAnswer } };
+    const found = await pathsFor(silent, { who: lea, now });
+    if (!Array.isArray(found)) throw new Error(found.title);
+    const blocked = found.filter(
+      ({ obstacle }) => obstacle?.title === "The code tool does not answer",
+    );
+    expect(blocked.map(({ id }) => id)).toEqual(["live", "back"]);
+  });
+});

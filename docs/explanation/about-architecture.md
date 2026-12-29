@@ -28,8 +28,59 @@ What this asks of the code:
   it does not come in. The core does not change.
 * **The words of a tool stay in its adapter.** The core says "a change", only the GitHub adapter says "pull request".
 
-Today a port asks its adapter two things: the name of its tool, and whether it works. Each port grows with the first
-path that needs it.
+Every port asks its adapter the name of its tool, and whether it works. Two ports ask more today, because the first
+paths need them: `code` reads the documents and the versions of a repository, saves a change, and lists the changes it
+saved. `delivery` tells how far each merged change is. Each other port grows with the first path that needs it.
+
+What these two ports promise, beyond what the contract tests can check:
+
+* The API gives the core adapters that act for the person who is signed in, so that a change is merged in their name.
+* An adapter answers or gives up in time. The core has no clock, so it would wait forever.
+* The changes are found in the tool, not in memory, so that a restart loses nothing.
+* When Git does not let the person do it, the adapter says that it was refused.
+* A file that is not good YAML is given as the text it is. Only its own project stops.
+* The revision of a merged change is the commit that delivery brings to life. A version keeps its id when it goes live.
+* The older versions come newest first, as many as the tool gives without delay.
+
+The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
+and what it costs are written in `platform.yaml`, in Git.
+
+## The life of a path
+
+A path is one thing you want to get done, such as Start a project. The website, the CLI and an agent all go through
+the same four functions of the core:
+
+```mermaid
+flowchart LR
+    prepare["prepare: questions, what changes, what is fine"]
+    press["press: one change in Git"]
+    follow["follow: saved, running, done or stopped"]
+    undo["The undo: a path of its own"]
+    prepare -->|you press| press
+    press --> follow
+    follow -->|go back| undo
+    undo --> prepare
+```
+
+* **Nothing changes before the press.** `prepare` can be asked at every key, also by an agent. It is `asking`,
+  `blocked` or `ready`. Only a person presses, and only when it is ready. To retire something, they also type its name.
+* **You press what you saw.** `press` gets back what `prepare` showed. If the change would be another one by now, it
+  saves nothing and shows the new one.
+* **The run is kept in Git.** What was asked, by whom, the steps, what still runs if it fails and how to undo it are
+  saved with the change. Every device can follow it, and Atrium finds it again after a restart.
+* **A path without an undo says so** before the press.
+* **Two changes never mix.** A change of the files goes in only on the revision that it was checked on, and a change of
+  what is live only while the same version is still live. If another one was first, it stops, and who pressed can try
+  again.
+* **A change that is in Git stays there.** If it does not work once it is merged, Atrium says so and offers the undo,
+  not another try. Delivery tells whether what ran before still runs.
+
+Eight paths exist: Start a project, Add a component, Add a resource, Open an endpoint, Put it live, Go back a version,
+Change who can reach it and Retire something. Bring it back is the undo of the last one, and is listed only when
+something can come back. Put it live and Go back a version work where each branch has a preview.
+
+`runs` lists the last runs you may see. `notices` tells what became of yours, until the same thing
+works, and what is retired in your projects and about to be deleted. `bell` makes one line for each cause, and `phone` decides whether your phone may make a sound.
 
 ## One API, several ways in
 
@@ -53,6 +104,27 @@ Git holds the truth: `infra` for the clusters, their add-ons and the types, `git
 keeps an index of it, so that a page never waits for Git, and can build that index again. Values of secrets pass
 through Atrium once, to the secret store, and are never written to a commit or a log.
 
+| File in Git | What it holds |
+|---|---|
+| `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the limits, how long retired data is kept |
+| `people/<person>.yaml` | Whether they run the platform, and their own limits |
+| `projects/<project>/project.yaml` | The owner, the members, the privacy, where it runs |
+| `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
+| `projects/<project>/resources/<resource>.yaml` | The type and the size |
+| `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
+
+[Decision 5](../decisions/0005-one-file-for-each-thing.md) says why. A file that cannot be read stops the paths of its
+own project only, and Atrium names the file and its fault. A field with a typo, such as `limit` for `limits`, is a fault
+too; any other field that Atrium does not know is kept. It also stops what would cost its owner more, because their
+costs cannot be counted. When a project file does not even say who owns it, that holds for everyone with a limit.
+
+The name of a component or a resource is used once in the whole platform, and stays taken while it is retired. An
+address that was closed can lead to another component of the same project. When a name is written twice by hand, the
+project that comes second in the alphabet stops.
+
+A repository serves the projects of one owner. When a file written by hand uses it in the project of somebody else too,
+Atrium leaves its versions to Git.
+
 ## Who may do what
 
 Atrium never has more rights than the person in front of it. It merges in your name, with your sign-in. Its own key
@@ -73,7 +145,7 @@ cluster make sure that nobody gets around it.
 
 ## What to build first
 
-1. Core: paths and rules, with a pretend GitHub.
+1. Core: paths and rules, with a pretend GitHub. This is there.
 2. First Worker: one real commit, with its time measured.
 3. Reading: the first projects as they are, changing nothing.
 4. The first project, with previews, then Atrium itself as the second one.

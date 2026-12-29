@@ -1,0 +1,112 @@
+import { readDocuments } from "./description.ts";
+import type { Document, Documents, Json } from "./documents.ts";
+import { worldOf } from "./world.ts";
+
+export const shop = "projects/shop";
+
+const everything: Record<string, Document> = {
+  "platform.yaml": {
+    domains: ["example.com"],
+    first: "cheapest",
+    limits: { projects: 5, cost: 25 },
+    "retired-days": 30,
+    "not-retired": ["atrium"],
+    places: {
+      home: {
+        name: "At home",
+        home: true,
+        images: true,
+        offers: {
+          "web-app": 0,
+          service: 0,
+          "background-job": 0,
+          "scheduled-task": 0,
+          database: 0,
+          "file-storage": 0,
+          queue: 0,
+          cache: 0,
+        },
+      },
+      cloud: {
+        name: "Cloudflare",
+        previews: true,
+        backups: true,
+        offers: {
+          "web-app": 0,
+          service: 0,
+          "background-job": 0,
+          "scheduled-task": 0,
+          database: 0,
+          "file-storage": 0,
+          queue: 0,
+          cache: 0,
+        },
+      },
+      paid: {
+        name: "Google Cloud",
+        images: true,
+        offers: {
+          "web-app": 3,
+          service: 3,
+          "background-job": 3,
+          "scheduled-task": 3,
+          database: 9,
+          "file-storage": 9,
+          queue: 9,
+          cache: 9,
+        },
+      },
+    },
+  },
+  "people/sam.yaml": { "runs-platform": true },
+  "people/lea.yaml": {},
+  "people/kim.yaml": { limits: { projects: 1, cost: 10 } },
+  "projects/shop/project.yaml": {
+    owner: "lea",
+    members: { sam: "change", kim: "look" },
+    privacy: "public",
+    runs: "cloud",
+  },
+  "projects/shop/components/storefront.yaml": {
+    type: "web-app",
+    repository: "code.example.com/lea/storefront",
+    runs: "cloud",
+    uses: [],
+  },
+  "projects/shop/components/orders.yaml": {
+    type: "service",
+    repository: "code.example.com/lea/orders",
+    runs: "cloud",
+    uses: ["shop-db"],
+  },
+  "projects/shop/resources/shop-db.yaml": { type: "database", gigabytes: 5, runs: "cloud" },
+  "projects/shop/endpoints/shop.example.com.yaml": { to: "storefront", "open-to": "internet" },
+  "projects/blog/project.yaml": { owner: "sam", members: {}, privacy: "private", runs: "cloud" },
+  "projects/atrium/project.yaml": { owner: "sam", members: {}, privacy: "private", runs: "cloud" },
+  "projects/atrium/components/atrium.yaml": {
+    type: "web-app",
+    repository: "code.example.com/sam/atrium",
+    runs: "cloud",
+    uses: [],
+  },
+};
+
+export function documents(changes: Record<string, Json | undefined> = {}): Documents {
+  const all = new Map<string, Json>(Object.entries(everything));
+  for (const [path, document] of Object.entries(changes)) {
+    if (document === undefined) all.delete(path);
+    else all.set(path, document);
+  }
+  return all;
+}
+
+export function worldFor(
+  who: string,
+  changes: Record<string, Json | undefined> = {},
+  today = "2026-12-29",
+) {
+  const held = documents(changes);
+  const { platform, ...description } = readDocuments(held);
+  if (!platform) throw new Error("The example has no platform");
+  return worldOf({ who, today, documents: held, description: { ...description, platform } });
+}

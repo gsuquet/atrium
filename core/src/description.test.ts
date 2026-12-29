@@ -1,0 +1,229 @@
+import { expect, it } from "vitest";
+import { readDocuments as read, repositoryAt } from "./description.ts";
+import type { Document } from "./documents.ts";
+import { documents, shop } from "./example.test-support.ts";
+
+it("reads the projects, what they hold and the people from the documents of Git", () => {
+  const { projects, components, resources, endpoints, people, platform } = read(documents());
+  expect(projects.get("shop")).toMatchObject({ owner: "lea", privacy: "public", runs: "cloud" });
+  expect(projects.get("shop")?.members.get("sam")).toBe("change");
+  expect(components.get("orders")).toMatchObject({
+    project: "shop",
+    type: "service",
+    source: { repository: "code.example.com/lea/orders" },
+    uses: ["shop-db"],
+  });
+  expect(resources.get("shop-db")).toMatchObject({ project: "shop", type: "database" });
+  expect(endpoints.get("shop.example.com")).toMatchObject({ to: "storefront", openTo: "internet" });
+  expect(people.get("lea")).toMatchObject({
+    runsPlatform: false,
+    limits: { projects: 5, cost: 25 },
+  });
+  expect(platform?.places.get("home")).toMatchObject({ name: "At home", home: true });
+});
+
+it("gives the limits of the platform to a person without their own, and none to who runs it", () => {
+  const { people } = read(
+    documents({ "people/kim.yaml": {}, "people/sam.yaml": { "runs-platform": true } }),
+  );
+  expect(people.get("kim")?.limits).toEqual({ projects: 5, cost: 25 });
+  expect(people.get("sam")?.limits).toBeUndefined();
+});
+
+it("says which file cannot be read and why, and still reads the other projects", () => {
+  const { projects, faults } = read(
+    documents({ [`${shop}/components/orders.yaml`]: { type: "robot", runs: "cloud" } }),
+  );
+  expect(faults).toEqual([
+    {
+      path: `${shop}/components/orders.yaml`,
+      project: "shop",
+      text: "type must be one of web-app, service, background-job, scheduled-task",
+    },
+  ]);
+  expect(projects.has("blog")).toBe(true);
+});
+
+it.each([
+  ["project.yaml", { members: {}, privacy: "public", runs: "cloud" }, "owner is missing"],
+  [
+    "project.yaml",
+    { owner: "lea", privacy: "public", runs: "moon" },
+    "runs is “moon”, and the platform does not have it",
+  ],
+  [
+    "project.yaml",
+    { owner: "lea", privacy: "public", runs: "cloud", members: { kim: "all" } },
+    "members.kim must be one of look, change",
+  ],
+  ["project.yaml", "a text", "it does not hold fields"],
+  ["components/orders.yaml", { type: "service", runs: "cloud" }, "repository or image is missing"],
+  [
+    "resources/shop-db.yaml",
+    { type: "database", runs: "cloud", retired: { on: "soon", until: "2026-12-31", by: "lea" } },
+    "retired.on must be a day, such as 2026-12-29",
+  ],
+  [
+    "endpoints/shop.example.com.yaml",
+    { to: "atrium", "open-to": "internet" },
+    "to is “atrium”, and shop has no such component",
+  ],
+  ["components/orders.yaml", null, "it does not hold fields"],
+  ["resources/shop-db.yaml", {}, "type is missing"],
+  [
+    "components/shop-db.yaml",
+    { type: "service", runs: "cloud", image: "x.example/y:1" },
+    "the name shop-db is used twice",
+  ],
+])("finds the fault in %s", (file, document, text) => {
+  expect(
+    read(documents({ [`${shop}/${file}`]: document })).faults.map((fault) => fault.text),
+  ).toContain(text);
+});
+
+it("says that a project without its own file cannot be read", () => {
+  const { faults } = read(
+    documents({
+      "projects/lost/components/thing.yaml": {
+        type: "service",
+        runs: "cloud",
+        repository: "a.example/b/c",
+      },
+    }),
+  );
+  expect(faults).toContainEqual({
+    path: "projects/lost/project.yaml",
+    project: "lost",
+    text: "it is missing",
+  });
+});
+
+it("reads no platform when its file is missing", () => {
+  const { platform, faults } = read(new Map());
+  expect(platform).toBeUndefined();
+  expect(faults).toContainEqual({ path: "platform.yaml", text: "it is missing" });
+});
+
+it("leaves the files of other tools alone", () => {
+  const { faults } = read(
+    documents({ "clusters/kind-loc-01/example/demo/configmap-test.yaml": { kind: "ConfigMap" } }),
+  );
+  expect(faults).toEqual([]);
+});
+
+it.each([
+  [{ "retired-days": 0 }, "retired-days must be a whole number from 1 to 3650"],
+  [{ "retired-days": 3651 }, "retired-days must be a whole number from 1 to 3650"],
+  [{ limits: { projects: 1, cost: Number.NaN } }, "limits.cost must be a number, zero or more"],
+  [{ first: 3 }, "first must be a text"],
+  [{ first: "" }, "first must be a text"],
+  [{ "retired-days": 1.5 }, "retired-days must be a whole number from 1 to 3650"],
+  [{ limits: { projects: -1, cost: 25 } }, "limits.projects must be a number, zero or more"],
+  [{ domains: "example.com" }, "domains must be a list of texts"],
+  [
+    { places: { home: { name: "At home", home: "yes" } } },
+    "places.home.home must be true or false",
+  ],
+])("finds the fault %j in the file of the platform", (wrong, text) => {
+  const platform = { ...(documents().get("platform.yaml") as Document), ...wrong };
+  const { faults } = read(documents({ "platform.yaml": platform }));
+  expect(faults).toContainEqual({ path: "platform.yaml", text });
+});
+
+it("knows whose project it is, even when the rest of its file has a mistake", () => {
+  const { faults } = read(documents({ [`${shop}/project.yaml`]: { owner: "lea", runs: "moon" } }));
+  expect(faults).toContainEqual(expect.objectContaining({ project: "shop", owner: "lea" }));
+});
+
+it.each([1, 3650])("keeps what is retired for %i days when the platform says so", (days) => {
+  const platform = { ...(documents().get("platform.yaml") as Document), "retired-days": days };
+  expect(read(documents({ "platform.yaml": platform })).platform?.retiredDays).toBe(days);
+});
+
+it.each([
+  "code.example.com/lea/storefront",
+  "https://code.example.com/lea/storefront.git",
+  "HTTP://Code.example.com:443/lea/storefront/",
+  "code.example.com./lea/storefront.git.git",
+])("reads one repository under each spelling: %s", (address) => {
+  expect(repositoryAt(address)).toBe("code.example.com/lea/storefront");
+  const file = `${shop}/components/storefront.yaml`;
+  const document = { type: "web-app", repository: address, runs: "cloud" };
+  expect(read(documents({ [file]: document })).components.get("storefront")?.source).toEqual({
+    repository: "code.example.com/lea/storefront",
+  });
+});
+
+it("believes only the file of a project about its owner", () => {
+  const { faults } = read(documents({ "projects/blog/components/x.yaml": { owner: "lea" } }));
+  expect(faults[0]).not.toHaveProperty("owner");
+});
+
+it("reads a domain in small letters", () => {
+  const platform = { ...(documents().get("platform.yaml") as Document), domains: ["Example.com"] };
+  expect(read(documents({ "platform.yaml": platform })).platform?.domains).toEqual(["example.com"]);
+});
+
+it("lets the project that comes first keep a name, whatever its case", () => {
+  const queue = { type: "queue", runs: "cloud" };
+  const { faults } = read(
+    documents({
+      "projects/garden/resources/seeds.yaml": queue,
+      "projects/garden-two/resources/Seeds.yaml": queue,
+    }),
+  );
+  expect(faults.map(({ path }) => path)).toContain("projects/garden-two/resources/Seeds.yaml");
+  expect(faults.map(({ path }) => path)).not.toContain("projects/garden/resources/seeds.yaml");
+});
+
+it.each([
+  [
+    "people/kim.yaml",
+    { limit: { projects: 1, cost: 5 } },
+    "limit is not a field here, it must be limits",
+  ],
+  [
+    `${shop}/components/orders.yaml`,
+    { type: "service", image: "a.example/b:1", runs: "cloud", use: [] },
+    "use is not a field here, it must be uses",
+  ],
+  [
+    `${shop}/project.yaml`,
+    { owner: "lea", Members: {}, privacy: "public", runs: "cloud" },
+    "Members is not a field here, it must be members",
+  ],
+  [
+    `${shop}/project.yaml`,
+    { owner: "lea", privacy: "public", runs: "cloud", retierd: {} },
+    "retierd is not a field here, it must be retired",
+  ],
+])("does not pass over a field with a typo in %s: %j", (path, document, text) => {
+  expect(read(documents({ [path]: document })).faults).toContainEqual(
+    expect.objectContaining({ path, text }),
+  );
+});
+
+it("knows a repository by the address for SSH too, and that an empty mark retires nothing", () => {
+  expect(
+    ["git@code.example.com:lea/shop.git", "ssh://git@code.example.com/lea/shop"].map(repositoryAt),
+  ).toEqual(["code.example.com/lea/shop", "code.example.com/lea/shop"]);
+  const document = { type: "web-app", repository: "a.example/b/c", runs: "cloud", retired: null };
+  const { claims } = read(documents({ [`${shop}/components/orders.yaml`]: document }));
+  expect(claims).toContainEqual({
+    project: "shop",
+    component: "orders",
+    repository: "a.example/b/c",
+    runs: true,
+  });
+});
+
+it.each([
+  "projects/shop/components/big.yml",
+  "projects/shop/component/big.yaml",
+  "projects/shop/projects.yaml",
+])("does not pass over a file in the wrong place: %s", (path) => {
+  const { faults } = read(documents({ [path]: { type: "service" } }));
+  expect(faults).toEqual([
+    { path, project: "shop", text: "Atrium does not know this kind of file here" },
+  ]);
+});
