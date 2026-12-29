@@ -54,6 +54,7 @@ interface PartSeen {
   typeName: string;
   cost: number;
   counts: boolean;
+  countsInLimit: boolean;
   retired?: RetiredSeen;
   unsettled?: Unsettled;
 }
@@ -204,6 +205,7 @@ function partSeen(world: World, part: Component | Resource): PartSeen {
     typeName: typeNames[part.type],
     cost: cents(costOf(world, part)),
     counts: counts(world, part),
+    countsInLimit: world.counts(part),
     ...retiredSeen(world, part),
     ...unsettledSeen(world, nameInRuns(part)),
   };

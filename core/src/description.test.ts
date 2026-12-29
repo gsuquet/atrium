@@ -353,6 +353,34 @@ it.each(["shop-db", "storefront"])(
   },
 );
 
+it.each(["storefront", "shop-db"])(
+  "does not lead an endpoint to what is called %s in another project",
+  (name) => {
+    const { endpoints, faults } = read(
+      documents({
+        "projects/zeta/project.yaml": {
+          owner: "sam",
+          members: {},
+          privacy: "public",
+          runs: "cloud",
+        },
+        [`projects/zeta/components/${name}.yaml`]: {
+          type: "service",
+          image: "a.example/b:1",
+          runs: "cloud",
+        },
+        "projects/zeta/endpoints/secret.example.com.yaml": { to: name, openTo: "internet" },
+      }),
+    );
+    expect(endpoints.has("secret.example.com")).toBe(false);
+    expect(faults).toContainEqual({
+      path: "projects/zeta/endpoints/secret.example.com.yaml",
+      project: "zeta",
+      text: `spec.to is “${name}”, and zeta has no such component`,
+    });
+  },
+);
+
 it("reads the moment a project started to the millisecond", () => {
   const path = `${shop}/project.yaml`;
   const started = (written: string) =>

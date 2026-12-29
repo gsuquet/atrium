@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Document } from "./documents.ts";
 import { documents, shop } from "./example.test-support.ts";
-import { tools } from "./example-tools.test-support.ts";
+import { change, tools } from "./example-tools.test-support.ts";
 import { specIn } from "./files.ts";
 import { isObstacle, type Obstacle } from "./path.ts";
 import type { Versions } from "./ports.ts";
@@ -157,6 +157,24 @@ it("counts what runs, and storage until its data is deleted", async () => {
     cost: 9,
     names: ["shop-db"],
   });
+});
+
+it("tells what counts in the limit from what still runs after a retirement that failed", async () => {
+  const path = `${shop}/resources/shop-db.yaml`;
+  const failed = change(
+    { state: "merged", at: "2026-12-20T10:00:00Z", revision: "r2" },
+    { things: ["shop-db"] },
+  );
+  const { adapters } = tools({
+    documents: documents({ [path]: { ...paid, retired: { ...retired, until: "2026-12-28" } } }),
+    changes: [failed],
+    progress: {
+      [failed.id]: { state: "failed", while: "starting", error: "Refused", stillRuns: true },
+    },
+  });
+  const { projects: all } = answer(await projects(adapters, as("lea")));
+  const found = all.find(({ name }) => name === "shop")?.resources;
+  expect(found).toMatchObject([{ name: "shop-db", counts: true, countsInLimit: false }]);
 });
 
 it("says until when what is retired can come back", async () => {
