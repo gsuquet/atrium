@@ -239,6 +239,18 @@ it("is the same for two components from one repository", async () => {
   });
 });
 
+it("shows the signs that hide in the name of a version, on the page and in the path", async () => {
+  const versions = held("c3");
+  versions.previews = versions.previews.map((one) => ({ ...one, name: "fix\u200b-\u202etypo" }));
+  const adapters = after([], versions);
+  const found = await projects(adapters, as);
+  const answers = { what: "storefront", version: "c5" };
+  const { questions } = await prepare(adapters, { ...as, path: "live", answers });
+  const name = "fix[U+200B]-[U+202E]typo";
+  expect(JSON.stringify(found)).toContain(name);
+  expect(JSON.stringify(questions)).toContain(name);
+});
+
 describe("what a path says of Live", () => {
   const prepared = (path: "live" | "back", to: string, ...given: Parameters<typeof after>) =>
     prepare(after(...given), { ...as, path, answers: { what: "storefront", version: to } });

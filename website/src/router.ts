@@ -1,6 +1,10 @@
 import type { Answers, Way } from "@atrium/core";
 import { createEffect, createRoot, createSignal, flush } from "solid-js";
 
+let here = Math.random();
+
+export const isFromHere = () => history.state?.from === here;
+
 const read = () => ({ path: location.pathname, search: location.search });
 
 const [address, setAddress] = createRoot(() => createSignal(read()));
@@ -33,8 +37,8 @@ export function mayTakeTheFocus() {
 }
 
 export function go(href: string, { replace = false, stay = false } = {}) {
-  if (replace) history.replaceState(null, "", href);
-  else history.pushState(null, "", href);
+  if (replace) history.replaceState({ from: here }, "", href);
+  else history.pushState({ from: here }, "", href);
   leave();
   arrive(stay);
   if (!stay) scrollTo(0, 0);
@@ -43,6 +47,12 @@ export function go(href: string, { replace = false, stay = false } = {}) {
 function comeBack() {
   leave();
   arrive();
+}
+
+function comeBackAsItWas({ persisted }: PageTransitionEvent) {
+  if (!persisted) return;
+  here = Math.random();
+  comeBack();
 }
 
 function follow(event: MouseEvent) {
@@ -62,9 +72,11 @@ export function listenToLinks() {
     () => {
       document.addEventListener("click", follow);
       addEventListener("popstate", comeBack);
+      addEventListener("pageshow", comeBackAsItWas);
       return () => {
         document.removeEventListener("click", follow);
         removeEventListener("popstate", comeBack);
+        removeEventListener("pageshow", comeBackAsItWas);
       };
     },
   );
