@@ -142,8 +142,8 @@ it("asks which language the code needs, and never guesses it", () => {
     value: "",
     fault: "Choose what your code speaks.",
     choices: [
-      { value: "PostgreSQL", text: "PostgreSQL", hint: "From €0 a month." },
-      { value: "SQLite", text: "SQLite", hint: "From €0 a month." },
+      { value: "PostgreSQL", text: "PostgreSQL" },
+      { value: "SQLite", text: "SQLite" },
     ],
   });
   const { row, written } = prepareAs(
@@ -152,7 +152,7 @@ it("asks which language the code needs, and never guesses it", () => {
     { ...asked, speaks: "SQLite" },
     twoLanguages,
   );
-  expect(row("Your code needs")).toBe("SQLite");
+  expect(row("Your code must speak")).toBe("SQLite");
   expect(written).toMatchObject({ [newDatabase]: { gigabytes: 0.5, runs: "cloud" } });
 });
 
@@ -179,6 +179,28 @@ it("offers only the sizes that something can hold, and takes what holds the size
   ]);
 });
 
+it("offers no size of a place that it would not take", () => {
+  const changes = { [platformFile]: databaseOf("paid", { cost: 9, largest: 0.5 }) };
+  const { choices, written } = prepareAs("lea", "resource", asked, changes);
+  expect(choices("size")).toEqual(["1", "5", "20"]);
+  expect(written).toMatchObject({ [newDatabase]: { gigabytes: 1, runs: "cloud" } });
+});
+
+it("shows the price with each size, before the check", () => {
+  const answers = { ...asked, speaks: "PostgreSQL" };
+  const { question, row } = prepareAs("lea", "resource", answers, twoLanguages);
+  expect(new Set(question("size")?.choices?.map(({ hint }) => hint))).toEqual(
+    new Set(["About €9 a month."]),
+  );
+  expect(row("Cost")).toBe("About €9 a month");
+});
+
+it("says what the code must speak when it connects to one that exists", () => {
+  const connect = { project: "shop", how: "shop-db", use: ["storefront"] };
+  const { row } = prepareAs("lea", "resource", connect, twoLanguages);
+  expect(row("Your code must speak")).toBe("SQLite");
+});
+
 it("offers what the named place has, and nothing of the others", () => {
   const named = {
     [platformFile]: { ...twoLanguages[platformFile], resources: { database: "cloud" } },
@@ -186,7 +208,7 @@ it("offers what the named place has, and nothing of the others", () => {
   const { question, choices, row } = prepareAs("lea", "resource", asked, named);
   expect(question("speaks")).toBeUndefined();
   expect(choices("size")).toEqual(["0.5"]);
-  expect(row("Your code needs")).toBe("SQLite");
+  expect(row("Your code must speak")).toBe("SQLite");
 });
 
 it("speaks of previews when the components that use it have them, wherever it is kept", () => {
@@ -212,7 +234,7 @@ it("does not ask for a language when only one is there, but says it", () => {
   };
   const { question, row } = prepareAs("lea", "resource", asked, changes);
   expect(question("speaks")).toBeUndefined();
-  expect(row("Your code needs")).toBe("PostgreSQL");
+  expect(row("Your code must speak")).toBe("PostgreSQL");
 });
 
 it("tells the backup of this kind of storage, not of the whole provider", () => {

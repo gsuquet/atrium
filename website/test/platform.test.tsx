@@ -118,6 +118,7 @@ it("shows who provides each kind of storage, how to set it, and where everything
     "File storageOn Cloudflare",
     "resources in platform.yaml",
     "What is kept now",
+    "only its language and sizes",
   );
   expect(rowTo(root, "/projects/shop/resources/shop-db").textContent).toContain("Cloudflare");
   expect(rowTo(root, "/projects/shop/resources/shop-queue").textContent).toContain("Google Cloud");
@@ -149,6 +150,13 @@ it("says so when a place keeps nothing", async () => {
     asSam({ documents: rest }).visit("/platform/places/google-cloud"),
     "It keeps nothing yet",
   );
+});
+
+it("says what a place keeps that is retired, beside what runs there", async () => {
+  const started = asSam();
+  await started.walk("retire", { what: "project:blog" });
+  await started.walk("retire", { what: "shop-db" });
+  await see(started.visit("/platform"), "and it keeps 1 retired resource");
 });
 
 it("does not count what is retired in a place", async () => {

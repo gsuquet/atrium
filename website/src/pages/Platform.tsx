@@ -81,7 +81,7 @@ function Types(props: { seen: PlatformSeen }) {
     <Column>
       <Section
         title="Who provides new storage"
-        detail="To name one, write it under resources in platform.yaml, in Git. Otherwise Atrium takes one close to what uses it. A project does not see who it is, and what exists stays where it is."
+        detail="To name one, write it under resources in platform.yaml, in Git. New storage then has only its language and sizes, which its own page shows. Otherwise Atrium takes one close to what uses it. A project does not see who it is, and what exists stays where it is."
       >
         <Facts
           facts={props.seen.storage.map(({ name, place }) => ({

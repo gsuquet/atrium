@@ -19,14 +19,7 @@ import {
   takenName,
   versionOf,
 } from "./path-common.ts";
-import {
-  askKeepers,
-  backupOf,
-  firstOf,
-  speaksRows,
-  storageSpec,
-  usualSize,
-} from "./path-storage.ts";
+import { askKeepers, backupOf, speaksRows, storageSpec, usualOf } from "./path-storage.ts";
 import { whereItRuns } from "./places.ts";
 import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
 import { claimsOn, type World } from "./world.ts";
@@ -140,7 +133,7 @@ export const component: Path = {
     const stored: ResourceType | undefined = stores === "nothing" ? undefined : stores;
     const keepers = stored && askKeepers(world, ask, project, stored);
     if (keepers && isObstacle(keepers)) return keepers;
-    const storageAt = (place: Place) => keepers && firstOf(keepers.beside(place.id));
+    const storageAt = (place: Place) => keepers && usualOf(keepers.beside(place.id), keepers.type);
     const chosen = askPlace(
       whereItRuns(platform, {
         types: [type],
@@ -154,8 +147,7 @@ export const component: Path = {
     if (isObstacle(chosen)) return chosen;
 
     const { place, cost } = chosen;
-    const kept = storageAt(place);
-    const storage = kept && usualSize(kept);
+    const storage = storageAt(place);
     const runsFrom = from === "repository" ? repositoryAt(source) : source;
     const store = stored && `${name}-${suffixes[stored]}`;
     const { check, obstacle } = costsOf(world, project.owner, cost);
@@ -176,7 +168,7 @@ export const component: Path = {
                 `With it, ${lower(typeNames[storage.type])}`,
                 `${store}, ${storage.gigabytes} GB. ${backupOf(storage.offer)}`,
               ),
-              ...speaksRows(storage),
+              ...speaksRows(storage.offer),
             ]
           : []),
         row(

@@ -28,7 +28,9 @@ const factsOf = (resource: ResourceSeen) => [
   ...(resource.gigabytes === undefined
     ? []
     : [{ name: "Size", value: `${resource.gigabytes} GB` }]),
-  ...(resource.speaks === undefined ? [] : [{ name: "Your code needs", value: resource.speaks }]),
+  ...(resource.speaks === undefined
+    ? []
+    : [{ name: "Your code must speak", value: resource.speaks }]),
   { name: "Backup", value: backupOf(resource) },
   { name: "Cost", value: aMonth(resource.cost) },
 ];

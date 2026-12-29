@@ -1,5 +1,11 @@
 import type { Ask } from "./ask.ts";
-import { type Component, type Project, type ResourceType, resourceTypes } from "./description.ts";
+import {
+  type Component,
+  type Project,
+  type Resource,
+  type ResourceType,
+  resourceTypes,
+} from "./description.ts";
 import type { Document } from "./documents.ts";
 import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
@@ -21,7 +27,7 @@ import {
   speaksRows,
   storageSpec,
 } from "./path-storage.ts";
-import { keepsData } from "./places.ts";
+import { keepsData, offerAt } from "./places.ts";
 import { agree, list, lower, typeHints, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -60,7 +66,7 @@ function connect(
   world: World,
   ask: Ask,
   project: Project,
-  resource: string,
+  { name: resource, type, runs }: Resource,
   all: Component[],
 ): Plan {
   const users = askUsers(
@@ -72,7 +78,12 @@ function connect(
     project: project.name,
     things: users.map((user) => connection(user.name, resource)),
     summary: `Connect ${names} to ${resource}`,
-    changes: [row("Connects to", resource), ...restartRows(users), costRow(0)],
+    changes: [
+      row("Connects to", resource),
+      ...speaksRows(offerAt(world.place(runs), type)),
+      ...restartRows(users),
+      costRow(0),
+    ],
     checks: [ok(`${resource} exists`)],
     warnings: [],
     edit: write(connected(world, users, resource)),
@@ -121,7 +132,8 @@ export const resource: Path = {
             ],
           })
         : "new";
-    if (how !== "new") return connect(world, ask, project, how, components);
+    const chosen = existing.find(({ name }) => name === how);
+    if (chosen) return connect(world, ask, project, chosen, components);
 
     const users = components.length > 0 ? askUsers(ask, components) : [];
     const keepers = askKeepers(world, ask, project, type);
@@ -139,7 +151,7 @@ export const resource: Path = {
       summary: `Add ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, gigabytes ? `${name}, ${gigabytes} GB` : name),
-        ...speaksRows(storage),
+        ...speaksRows(offer),
         ...(users.length > 0 ? restartRows(users) : [row("Used by", names)]),
         row(world.place(beside).previews ? "Previews and Live" : "Test and Live", "Separate data"),
         row(

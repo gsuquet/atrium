@@ -348,12 +348,23 @@ it("keeps its database beside itself, when that speaks the language of its code"
   );
   const beside = prepareAs("lea", "component", { ...asked, speaks: "SQLite" }, changes);
   expect(beside.row("With it, database")).toBe("gift-cards-db, 0.5 GB. No backup yet");
-  expect(beside.row("Your code needs")).toBe("SQLite");
+  expect(beside.row("Your code must speak")).toBe("SQLite");
   const other = prepareAs("lea", "component", { ...asked, speaks: "PostgreSQL" }, changes);
   expect(other.written).toMatchObject({
     [file]: { runs: "cloud" },
     [`${shop}/resources/gift-cards-db.yaml`]: { gigabytes: 1, runs: "paid" },
   });
+});
+
+it("takes a place that holds the usual size before a smaller one beside it", () => {
+  const changes = platformWith({ database: { cost: 0, largest: 0.1 } }, {});
+  const asked = { ...answers, stores: "database" };
+  const { written, row, question } = prepareAs("lea", "component", asked, changes);
+  expect(written).toMatchObject({
+    [`${shop}/resources/gift-cards-db.yaml`]: { gigabytes: 1, runs: "paid" },
+  });
+  expect(row("Cost")).toBe("About €9 a month");
+  expect(question("place")?.choices?.[0]?.cost).toBe("About €9 a month");
 });
 
 it.each(["cloud", "paid", "home"])("shows the price in %s with its database", (place) => {

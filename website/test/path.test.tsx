@@ -107,7 +107,6 @@ it("adds a web app with a database, and changes what was chosen", async () => {
   press(root, "Check it");
   await see(root, "Choose what your code speaks.");
   choose(root, "SQLite");
-  await see(root, "From €0 a month.");
   press(root, "Check it");
   await titled(root, "Add a web app called gift-cards to shop");
   await see(root, "gift-cards-db, 0.5 GB. Backed up every night");

@@ -5,7 +5,7 @@ import { type Obstacle, row } from "./path.ts";
 import { askPlatform } from "./path-common.ts";
 import { keepsData, offerAt, whereItRuns } from "./places.ts";
 import type { Row } from "./ports.ts";
-import { euros, lower, monthly, typeNames } from "./words.ts";
+import { lower, monthly, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
 
 export interface Storage {
@@ -50,21 +50,13 @@ export function askKeepers(
     };
   }
   const languages = [...new Set(all.flatMap(({ offer }) => offer.speaks ?? []))].sort();
-  const cheapest = (language: string) =>
-    Math.min(
-      ...all.filter(({ offer }) => offer.speaks === language).map(({ offer }) => offer.cost),
-    );
   const spoken =
     languages.length > 1
       ? ask.mustChoose({
           key: "speaks",
           label: `Which ${name} does your code need?`,
           missing: "Choose what your code speaks.",
-          choices: languages.map((value) => ({
-            value,
-            text: value,
-            hint: `From ${euros(cheapest(value))} a month.`,
-          })),
+          choices: languages.map((value) => ({ value, text: value })),
         })
       : languages[0];
   return {
@@ -74,33 +66,34 @@ export function askKeepers(
   };
 }
 
-export function firstOf([first]: readonly Storage[]): Storage {
-  if (!first) throw new Error("Nothing can hold it");
-  return first;
-}
-
-export function usualSize(storage: Storage): Storage {
-  const usual = storage.type === "file-storage" ? 10 : 1;
-  return { ...storage, gigabytes: Math.min(usual, storage.offer.largest ?? usual) };
-}
-
 const mostOf = ({ offer }: Storage) => offer.largest ?? Number.POSITIVE_INFINITY;
+
+function keeperOf(keepers: readonly Storage[], size: number): Storage {
+  const keeper = keepers.find((one) => size <= mostOf(one)) ?? keepers[0];
+  if (!keeper) throw new Error("Nothing can hold it");
+  return keeper;
+}
+
+export function usualOf(keepers: readonly Storage[], type: ResourceType): Storage {
+  const usual = type === "file-storage" ? 10 : 1;
+  const keeper = keeperOf(keepers, usual);
+  return { ...keeper, gigabytes: Math.min(usual, mostOf(keeper)) };
+}
 
 function sizesOf(keepers: readonly Storage[]): number[] {
   const sizes = keepers.flatMap((keeper) => {
     const usual = usualSizes.filter((size) => size <= mostOf(keeper));
-    return usual.length > 0 ? usual : [mostOf(keeper)];
+    const held = usual.length > 0 ? usual : [mostOf(keeper)];
+    return held.filter((size) => keeperOf(keepers, size) === keeper);
   });
   return [...new Set(sizes)].sort((one, other) => one - other);
 }
 
 export function askSize(ask: Ask, keepers: readonly Storage[]): Storage {
-  const first = firstOf(keepers);
+  const first = keeperOf(keepers, 0);
   if (!keepsData(first.type)) return first;
-  const keeperOf = (size: number) => keepers.find((keeper) => size <= mostOf(keeper)) ?? first;
   const most = Math.max(...keepers.map(mostOf));
   const sizes = sizesOf(keepers);
-  const differ = new Set(sizes.map((size) => keeperOf(size).offer.cost)).size > 1;
   const chosen = ask.choice({
     key: "size",
     label: "Size",
@@ -109,7 +102,7 @@ export function askSize(ask: Ask, keepers: readonly Storage[]): Storage {
       (size): Choice => ({
         value: `${size}`,
         text: `${size} GB`,
-        ...(differ ? { hint: `${monthly(keeperOf(size).offer.cost)}.` } : {}),
+        hint: `${monthly(keeperOf(keepers, size).offer.cost)}.`,
       }),
     ),
     refused: usualSizes
@@ -120,7 +113,7 @@ export function askSize(ask: Ask, keepers: readonly Storage[]): Storage {
         why: `One holds ${most} GB at most. Choose a smaller size.`,
       })),
   });
-  return { ...keeperOf(Number(chosen)), gigabytes: Number(chosen) };
+  return { ...keeperOf(keepers, Number(chosen)), gigabytes: Number(chosen) };
 }
 
 export function besideOf(project: Project, users: readonly Component[]): string {
@@ -128,8 +121,8 @@ export function besideOf(project: Project, users: readonly Component[]): string 
   return first !== undefined && others.length === 0 ? first : project.runs;
 }
 
-export const speaksRows = ({ offer: { speaks } }: Storage): Row[] =>
-  speaks === undefined ? [] : [row("Your code needs", speaks)];
+export const speaksRows = ({ speaks }: Offer): Row[] =>
+  speaks === undefined ? [] : [row("Your code must speak", speaks)];
 
 export const backupOf = ({ backups }: Offer) =>
   backups ? "Backed up every night" : "No backup yet";
