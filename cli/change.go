@@ -28,33 +28,33 @@ func (c *cli) changes() error {
 	}
 	var rows [][]string
 	for _, one := range found {
-		rows = append(rows, []string{one.ID, one.word(), one.Summary, one.By, one.At.Local().Format("2006-01-02 15:04")})
+		rows = append(rows, []string{one.ID, changeWords[one.State], one.Summary, one.By, one.At.Local().Format("2006-01-02 15:04")})
 	}
 	c.table("", rows)
 	return nil
 }
 
-func (c change) word() string {
-	if word, isKnown := changeWords[c.State]; isKnown {
-		return word
-	}
-	return c.State
-}
-
 func (c *cli) follow(id string) error {
 	told := map[int]string{}
+	isTold := false
 	pause := shortestPause
-	var followed, silence time.Duration
+	start := c.now()
+	heard := start
 	for {
 		var now change
 		err := c.get("changes/"+url.PathEscape(id), &now)
 		var missing notThere
-		switch {
-		case errors.As(err, &missing):
-			return fmt.Errorf("Atrium has no change called %s. See the last ones: atrium changes", id)
-		case err != nil && !isSilent(err):
+		if errors.As(err, &missing) {
+			return fmt.Errorf("Atrium has no change called %s. See the last ones: atrium changes", clean(id))
+		}
+		if err != nil && !isSilent(err) {
 			return err
-		case err == nil:
+		}
+		if err == nil {
+			if !isTold {
+				c.line("%s", now.Summary)
+				isTold = true
+			}
 			c.steps(now, told)
 			if now.State == "done" {
 				c.done(now)
@@ -65,31 +65,33 @@ func (c *cli) follow(id string) error {
 			}
 		}
 		if err == nil && !now.NoReport {
-			silence = 0
-		} else if silence >= longestSilence {
-			if err != nil {
-				return err
-			}
-			c.line("Nothing says yet how far it is.")
-			followed = c.patience
+			heard = c.now()
 		}
-		if followed >= c.patience {
+		isQuiet := c.now().Sub(heard) >= longestSilence
+		if isQuiet && err != nil {
+			return fmt.Errorf("%s\nFollow it again: %s", whoIsSilent(err), followCommand(id))
+		}
+		if isQuiet {
+			c.line("Nothing says yet how far it is.")
+		}
+		if isQuiet || c.now().Sub(start) >= c.patience {
 			c.line("It goes on without you. Follow it again: %s", followCommand(id))
 			return nil
 		}
 		c.pause(pause)
-		followed += pause
-		silence += pause
 		pause = min(pause*3/2, longestPause)
 	}
 }
 
-func followCommand(id string) string { return "atrium changes " + quoted(id) }
+func whoIsSilent(err error) string {
+	var found *obstacle
+	if errors.As(err, &found) {
+		return clean(found.Title)
+	}
+	return err.Error()
+}
 
 func (c *cli) steps(now change, told map[int]string) {
-	if len(told) == 0 {
-		c.line("%s", now.Summary)
-	}
 	for index, one := range now.Steps {
 		word, isTold := stepWords[one.State]
 		if isTold && told[index] != one.State {
@@ -103,27 +105,35 @@ func (c *cli) done(now change) {
 	c.line("%s", now.Done.Title)
 	c.facts(now.Done.Rows)
 	if now.Undo != nil {
-		c.line("%s", now.Undo.inWords())
+		c.lines(now.Undo.inWords())
 	}
 }
 
 func (u undo) inWords() string {
 	if u.Never != "" {
-		return u.Never
+		return clean(u.Never)
 	}
-	return "You can undo it. " + u.Text + ": " + u.command()
+	return "You can undo it. " + u.suggestion()
 }
 
 func (c change) whyStopped() error {
-	title := c.Stopped.Why
-	text := sentence(c.Stopped.Stays)
+	found := &obstacle{Title: c.Stopped.Why, Text: c.Stopped.Stays, Way: c.Again}
 	if c.Stopped.By == "delivery" {
-		title = "It did not work"
-		text += " Last error: " + c.Stopped.Why
+		found.Title = "It did not work"
+		if c.Moves.From != "" {
+			found.Text = sentences(found.Text, whatRanBefore(c.Stopped.StillRuns))
+		}
+		found.Text = sentences(found.Text, "Last error: "+c.Stopped.Why)
 	}
-	found := &obstacle{Title: title, Text: text, Way: c.Again}
-	if c.Undo != nil {
-		found.Detail = c.Undo.inWords()
+	if c.Undo == nil {
+		return found
 	}
-	return found
+	return fmt.Errorf("%w\n%s", found, c.Undo.inWords())
+}
+
+func whatRanBefore(stillRuns bool) string {
+	if stillRuns {
+		return "What ran before went on running"
+	}
+	return "What ran before stopped running"
 }

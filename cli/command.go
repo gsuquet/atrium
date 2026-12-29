@@ -18,13 +18,28 @@ func quoted(text string) string {
 	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }
 
-func (w way) command() string {
-	parts := []string{"atrium", "paths", quoted(w.Path)}
-	for _, key := range slices.Sorted(maps.Keys(w.Answers)) {
-		parts = append(parts, quoted(key+"="+w.Answers[key].String()))
+func command(words ...string) verbatim {
+	parts := []string{"atrium"}
+	for _, word := range words {
+		if word == "" || strings.ContainsFunc(word, func(sign rune) bool { return !isVisible(sign) }) {
+			break
+		}
+		parts = append(parts, quoted(word))
 	}
-	return strings.Join(parts, " ")
+	return verbatim(strings.Join(parts, " "))
 }
+
+func (w way) command() verbatim {
+	words := []string{"paths", w.Path}
+	for _, key := range slices.Sorted(maps.Keys(w.Answers)) {
+		words = append(words, key+"="+w.Answers[key].String())
+	}
+	return command(words...)
+}
+
+func (w way) suggestion() string { return clean(w.Text) + ": " + string(w.command()) }
+
+func followCommand(id string) verbatim { return command("changes", id) }
 
 func (w way) page(address string) string {
 	search := url.Values{}
@@ -56,7 +71,7 @@ func answersIn(args []string) (answers, error) {
 		if _, isTwice := given[key]; isTwice {
 			return nil, errors.New("Answer " + key + " once. Several answers go together, with a comma between them")
 		}
-		given[key] = one(value)
+		given[key] = single(value)
 	}
 	return given, nil
 }

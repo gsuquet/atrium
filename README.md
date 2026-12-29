@@ -103,30 +103,33 @@ Get started with Atrium by running it on your computer.
 
     <http://localhost:5173/components.html> shows every component of the website, with made-up projects.
 
-2. Do the same in a terminal, while Atrium runs. Without anything after `paths`, the CLI lists what you can do.
+2. Do the same in a terminal, while Atrium runs. The first command lists what you can do, the second one starts a
+   project.
 
     ```sh
     mise run build
-    cli/atrium paths
-    cli/atrium paths project
+    export PATH="$PWD/cli:$PATH"
+    atrium paths
+    atrium paths project
     ```
 
-    It asks only what it needs, shows what will change, and waits for your `yes`. You can also give the answers at once.
+    It asks only what it needs, shows what will change, and waits for your `yes`. To retire something, or to open it to
+    the internet, you type its name instead. You can also give the answers at once, here for a project called `garden`.
     Separate several answers to one question with a comma.
 
     ```sh
-    cli/atrium paths component project=garden name=site source=code.example.com/sam/site
+    atrium paths component project=garden name=garden-site source=code.example.com/sam/garden
     ```
 
     In a script, it only shows what would change, and gives the command and the page where a person presses. The last
     changes, and how far one of them is:
 
     ```sh
-    cli/atrium changes
-    cli/atrium changes 1
+    atrium changes
+    atrium changes 1
     ```
 
-    `cli/atrium status` tells which tool is behind each part of Atrium, and whether it works.
+    `atrium status` tells which tool is behind each part of Atrium, and whether it works.
 
 3. Run what was built, as the container will: one process that serves the website and the API on
    <http://localhost:8787>.
@@ -142,7 +145,7 @@ Get started with Atrium by running it on your computer.
 | A command is not found | Run `mise install`, then [activate mise](https://mise.jdx.dev/getting-started.html) in your shell. |
 | `Cannot find package` | Run `mise run install`. |
 | The website says "Atrium does not answer" | The API is not running on port 8787: run `mise run dev`. |
-| `cli/atrium` says "Atrium does not answer" | The API is not running where `ATRIUM_URL` says: run `mise run dev`. |
+| `atrium` says "Atrium does not answer" | The API is not running where `ATRIUM_URL` says: run `mise run dev`, and `unset ATRIUM_URL` to ask the one on your computer. |
 | `node api/src/container.ts` answers 404 on `/` | Run `mise run build` first, from the root of the repository. |
 | A check in a browser finds no Chrome | Set `CHROME_PATH` to the path of your browser. |
 

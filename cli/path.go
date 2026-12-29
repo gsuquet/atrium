@@ -13,19 +13,30 @@ var errNothingChanged = errors.New("Nothing changed")
 type walk struct {
 	*cli
 	way
-	hasChanged bool
+	known map[string]bool
+	told  map[string]string
+	saved string
 }
 
 func (c *cli) walk(path string, given answers) error {
-	w := &walk{cli: c, way: way{Path: path, Answers: given}}
+	w := &walk{cli: c, way: way{Path: path, Answers: given}, known: map[string]bool{}, told: map[string]string{}}
 	found, err := w.prepare()
-	for err == nil && found != nil {
-		if !c.isPerson {
-			return w.report(found)
-		}
+	if err != nil {
+		return err
+	}
+	if !c.isPerson {
+		return w.report(found)
+	}
+	c.listen()
+	for err == nil && w.saved == "" {
 		found, err = w.next(found)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	c.line("")
+	c.line("Saved. You can stop looking at any moment, and follow it again: %s", followCommand(w.saved))
+	return c.follow(w.saved)
 }
 
 func (w *walk) address(step string) string {
@@ -38,7 +49,10 @@ func (w *walk) prepare() (*preparation, error) {
 		err := w.post(w.address("prepare"), pressing{Answers: w.Answers}, &found)
 		var missing notThere
 		if errors.As(err, &missing) {
-			return nil, fmt.Errorf("Atrium has no path called %s. See them all: atrium paths", w.Path)
+			return nil, fmt.Errorf("Atrium has no path called %s. See them all: atrium paths", clean(w.Path))
+		}
+		if err == nil && !found.isWhole() {
+			err = errNotUnderstood
 		}
 		if err != nil {
 			return nil, err
@@ -46,6 +60,17 @@ func (w *walk) prepare() (*preparation, error) {
 		if !w.asLists(found.Questions) && !w.leavesOut(&found) {
 			return &found, nil
 		}
+	}
+}
+
+func (p *preparation) isWhole() bool {
+	switch p.State {
+	case "ready":
+		return p.Shown != nil && p.Seen != ""
+	case "blocked":
+		return p.Obstacle != nil
+	default:
+		return len(p.wrong()) > 0
 	}
 }
 
@@ -62,16 +87,21 @@ func (w *walk) asLists(questions []question) bool {
 }
 
 func (w *walk) leavesOut(found *preparation) bool {
-	if !w.hasChanged || found.State != "blocked" || found.Shown != nil || len(found.Questions) == 0 {
+	for _, asked := range found.Questions {
+		w.known[asked.Key] = true
+	}
+	if found.State != "blocked" || found.Shown != nil || len(found.Questions) == 0 {
 		return false
 	}
-	before := len(w.Answers)
-	for key := range w.Answers {
-		if found.question(key) == nil {
+	isNew := false
+	for key, answer := range w.Answers {
+		if w.known[key] && found.question(key) == nil {
 			delete(w.Answers, key)
+			w.line("Left out, because Atrium does not need it now: %s", key+"="+answer.String())
+			isNew = true
 		}
 	}
-	return len(w.Answers) < before
+	return isNew
 }
 
 func (p *preparation) question(key string) *question {
@@ -83,72 +113,78 @@ func (p *preparation) question(key string) *question {
 }
 
 func (p *preparation) wrong() []question {
-	var found []question
-	for _, asked := range p.Questions {
-		if asked.Fault != "" {
-			found = append(found, asked)
-		}
-	}
-	return found
+	return slices.DeleteFunc(slices.Clone(p.Questions), func(asked question) bool { return asked.Fault == "" })
 }
 
 func (w *walk) report(found *preparation) error {
 	switch found.State {
 	case "ready":
-		w.check(found)
+		w.show(found)
 		w.line("Nothing changed yet. A person presses, in a terminal or on the website:")
 		w.line("  %s", w.command())
 		w.line("  %s", w.page(w.url))
 		return nil
 	case "blocked":
-		w.check(found)
+		w.show(found)
 		return found.Obstacle
-	default:
-		w.line("%s", found.Name)
-		var missing []string
-		for _, asked := range found.wrong() {
-			w.line("")
-			w.explain(asked)
-			w.line("  %s", asked.Fault)
-			missing = append(missing, asked.Key+"=…")
-		}
-		return errors.New("Answer this first: " + strings.Join(missing, " "))
 	}
+	w.chosen(found)
+	var missing []string
+	for _, asked := range found.wrong() {
+		w.line("")
+		w.explain(asked)
+		w.line("  %s", asked.Fault)
+		missing = append(missing, asked.Key+"=…")
+	}
+	return errors.New("Answer this first: " + strings.Join(missing, " "))
 }
 
 func (w *walk) next(found *preparation) (*preparation, error) {
 	switch found.State {
 	case "ready":
-		w.check(found)
+		w.show(found)
 		return w.press(found)
 	case "blocked":
-		w.check(found)
+		w.show(found)
 		if len(found.Questions) == 0 {
 			return nil, found.Obstacle
 		}
-		w.lines(found.Obstacle.Error())
-		return w.change(found)
+		return w.unblock(found)
 	}
-	wrong := found.wrong()
-	if len(wrong) == 0 {
-		return nil, fmt.Errorf("%w in a way that the CLI knows", errNoAnswer)
-	}
-	return w.answer(wrong[0])
+	w.chosen(found)
+	return w.answer(found, found.wrong()[0])
 }
 
-func (w *walk) check(found *preparation) {
+func (w *walk) chosen(found *preparation) {
 	w.line("")
 	w.line("%s", found.Name)
 	var rows [][]string
 	for _, asked := range found.Questions {
-		rows = append(rows, []string{asked.Key + "=" + asked.Value.String(), sentenceOf(asked)})
+		value := asked.Value.String()
+		if asked.Fault == "" && w.told[asked.Key] != value {
+			w.told[asked.Key] = value
+			rows = append(rows, asked.row())
+		}
+	}
+	if len(rows) > 0 {
+		w.line("Already chosen for you:")
+		w.table("  ", rows)
+	}
+}
+
+func (w *walk) show(found *preparation) {
+	w.line("")
+	w.line("%s", found.Name)
+	var rows [][]string
+	for _, asked := range found.Questions {
+		rows = append(rows, asked.row())
 	}
 	w.table("  ", rows)
+	w.line("")
 	seen := found.Shown
 	if seen == nil {
 		return
 	}
-	w.line("")
 	w.line("%s", seen.Summary)
 	w.facts(seen.Changes)
 	for _, one := range seen.Checks {
@@ -169,19 +205,16 @@ func (w *walk) check(found *preparation) {
 	w.line("")
 }
 
-func sentenceOf(asked question) string {
+func (q question) row() []string {
 	var texts []string
-	for _, value := range asked.Value.texts {
-		for _, one := range asked.Choices {
+	for _, value := range q.Value.texts {
+		for _, one := range q.Choices {
 			if one.Value == value && one.Text != value {
 				texts = append(texts, one.Text)
 			}
 		}
 	}
-	if len(texts) == 0 {
-		return asked.Label
-	}
-	return labelled(asked.Label, strings.Join(texts, ", "))
+	return []string{q.Key + "=" + q.Value.String(), labelled(q.Label, strings.Join(texts, ", "))}
 }
 
 func (w *walk) explain(asked question) {
@@ -199,29 +232,34 @@ func (w *walk) explain(asked question) {
 func (w *walk) choices(all []choice) {
 	var rows [][]string
 	for _, one := range all {
-		link := ""
+		text, link := one.Text, ""
+		if text == one.Value {
+			text = ""
+		}
 		if one.Link != "" {
 			link = "https://" + one.Link
 		}
-		rows = append(rows, []string{one.Value, sentences(one.Text, one.Hint, one.Why, one.Cost) + strings.TrimRight(" "+link, " ")})
+		rows = append(rows, []string{one.Value, strings.TrimSpace(sentences(text, one.Hint, one.Why, one.Cost) + " " + link)})
 	}
 	w.table("  ", rows)
 }
 
-func (w *walk) read(prompt string) (string, error) {
-	w.write(printable(prompt) + " ")
-	if w.err != nil {
-		return "", w.err
+func (w *walk) goOn(err error) error {
+	if len(w.Answers) == 0 {
+		return err
 	}
-	text, err := w.typed.ReadString('\n')
-	if err != nil {
-		w.line("")
-		return "", errNothingChanged
-	}
-	return strings.TrimSpace(text), nil
+	return fmt.Errorf("%w\nGo on from here: %s", err, w.command())
 }
 
-func (w *walk) answer(asked question) (*preparation, error) {
+func (w *walk) prepareAgain() (*preparation, error) {
+	found, err := w.prepare()
+	if err != nil {
+		return nil, w.goOn(err)
+	}
+	return found, nil
+}
+
+func (w *walk) answer(found *preparation, asked question) (*preparation, error) {
 	w.line("")
 	w.explain(asked)
 	if asked.Several {
@@ -230,31 +268,57 @@ func (w *walk) answer(asked question) (*preparation, error) {
 	if asked.Given && asked.Fault != "" {
 		w.line("  %s", asked.Fault)
 	}
-	prompt := asked.Key + ":"
+	prompt := asked.Key + ": "
 	if asked.Fault == "" {
-		prompt = asked.Key + " [" + asked.Value.String() + "]:"
+		prompt = asked.Key + " [" + asked.Value.String() + "]: "
 	}
 	for {
-		typed, err := w.read(prompt)
+		typed, err := w.hear(prompt)
 		if err != nil {
-			return nil, err
+			return nil, w.goOn(err)
 		}
 		if typed != "" {
+			if key, _, isChange := strings.Cut(typed, "="); isChange && found.question(key) != nil {
+				now, _, err := w.changeAnswer(found, typed)
+				return now, err
+			}
 			w.Answers[asked.Key] = asked.meant(typed)
-		} else if asked.Fault != "" {
-			w.line("  %s", asked.Fault)
-			continue
-		} else {
-			w.Answers[asked.Key] = asked.Value
+			return w.prepareAgain()
 		}
-		w.hasChanged = true
-		return w.prepare()
+		if asked.Fault == "" {
+			return found, nil
+		}
+		w.line("  %s", asked.Fault)
 	}
+}
+
+func (w *walk) changeAnswer(found *preparation, typed string) (now *preparation, isUnderstood bool, err error) {
+	key, value, isChange := strings.Cut(typed, "=")
+	if !isChange {
+		w.line("To change an answer, type its word and =")
+		return nil, false, nil
+	}
+	asked := found.question(key)
+	_, isGiven := w.Answers[key]
+	switch {
+	case asked != nil && value == "":
+		now, err = w.answer(found, *asked)
+		return now, true, err
+	case asked != nil:
+		w.Answers[key] = asked.meant(value)
+	case isGiven && value == "":
+		delete(w.Answers, key)
+	default:
+		w.line("Nothing here is called %s", key)
+		return nil, false, nil
+	}
+	now, err = w.prepareAgain()
+	return now, true, err
 }
 
 func (q question) meant(typed string) words {
 	if !q.Several {
-		return one(q.choiceFor(typed))
+		return single(q.choiceFor(typed))
 	}
 	found := several(typed)
 	for index, item := range found.texts {
@@ -264,7 +328,6 @@ func (q question) meant(typed string) words {
 }
 
 func (q question) choiceFor(typed string) string {
-	all := slices.Concat(q.Choices, q.Refused)
 	matches := []func(choice) bool{
 		func(one choice) bool { return one.Value == typed },
 		func(one choice) bool {
@@ -274,7 +337,7 @@ func (q question) choiceFor(typed string) string {
 	}
 	for _, isMeant := range matches {
 		var found []string
-		for _, one := range all {
+		for _, one := range slices.Concat(q.Choices, q.Refused) {
 			if isMeant(one) {
 				found = append(found, one.Value)
 			}
@@ -286,76 +349,87 @@ func (q question) choiceFor(typed string) string {
 	return typed
 }
 
-func (w *walk) change(found *preparation) (*preparation, error) {
+func (w *walk) unblock(found *preparation) (*preparation, error) {
+	w.lines(found.Obstacle.Error())
+	for key := range w.Answers {
+		if found.question(key) == nil {
+			w.line("Type %s to leave it out", key+"=")
+		}
+	}
 	for {
-		typed, err := w.read("Type a word before = to change that answer, or nothing to stop:")
-		if err != nil {
-			return nil, err
+		typed, err := w.hear("Type a word and = (such as " + found.Questions[0].Key + "=) to change an answer, or nothing to stop: ")
+		if err != nil || typed == "" {
+			return nil, w.goOn(errNothingChanged)
 		}
-		if typed == "" {
-			return nil, errNothingChanged
-		}
-		if asked := found.question(typed); asked != nil {
-			return w.answer(*asked)
+		if now, isUnderstood, err := w.changeAnswer(found, typed); isUnderstood {
+			return now, err
 		}
 	}
 }
 
 func (w *walk) press(found *preparation) (*preparation, error) {
-	toType := found.Shown.ToType
-	word := toType
-	if word == "" {
+	word := found.Shown.ToType
+	hasName := word != ""
+	if !hasName {
 		word = "yes"
 	}
+	prompt := "Type " + word + " to go on, "
+	if len(found.Questions) > 0 {
+		prompt += "a word and = (such as " + found.Questions[0].Key + "=) to change an answer, "
+	}
+	prompt += "or nothing to stop: "
 	for {
-		typed, err := w.read("Type " + word + " to go on, a word before = to change that answer, or nothing to stop:")
-		if err != nil {
-			return nil, err
+		w.forgetWhatWasTyped()
+		typed, err := w.hear(prompt)
+		if err != nil || typed == "" {
+			return nil, w.goOn(errNothingChanged)
 		}
-		if typed == "" {
-			return nil, errNothingChanged
-		}
-		if typed != word {
-			if asked := found.question(typed); asked != nil {
-				return w.answer(*asked)
+		if typed != word && (!hasName || strings.Contains(typed, "=")) {
+			now, isUnderstood, err := w.changeAnswer(found, typed)
+			if isUnderstood {
+				return now, err
 			}
-			if toType == "" {
-				continue
-			}
+			continue
 		}
 		sent := pressing{Answers: w.Answers, Seen: found.Seen}
-		if toType != "" {
+		if hasName {
 			sent.Typed = typed
 		}
-		var answer pressAnswer
-		if err := w.post(w.address("press"), sent, &answer); err != nil {
-			return nil, w.lost(err)
+		w.line("Saving…")
+		now, err := w.send(sent)
+		var refused *obstacle
+		if hasName && typed != word && errors.As(err, &refused) && !refused.Silent {
+			w.lines(refused.Error())
+			continue
 		}
-		switch answer.Outcome {
-		case "saved":
-			w.line("")
-			w.line("Saved. You can stop looking at any moment, and follow it again: %s", followCommand(answer.Run))
-			return nil, w.follow(answer.Run)
-		case "look-again":
-			w.line("")
-			w.line("Something changed since you looked. Nothing of yours was saved. Look at it again.")
-			return answer.Preparation, nil
-		case "confirm":
-			return nil, fmt.Errorf("Nothing changed. This needs your passkey, and only a browser can use it. Press there:\n%s", w.page(w.url))
-		case "refused":
-			if typed == word {
-				return nil, answer.Obstacle
-			}
-			w.lines(answer.Obstacle.Error())
-		default:
-			return nil, w.lost(errNoAnswer)
-		}
+		return now, err
 	}
 }
 
-func (w *walk) lost(err error) error {
-	if !isSilent(err) {
-		return err
+func (w *walk) send(sent pressing) (*preparation, error) {
+	var answer pressAnswer
+	if err := w.post(w.address("press"), sent, &answer); err != nil {
+		if isSilent(err) {
+			return nil, w.lost()
+		}
+		return nil, w.goOn(err)
 	}
-	return errors.New("Atrium does not answer. It may be saved already. Look before you press again: atrium changes")
+	switch {
+	case answer.Outcome == "saved" && answer.Run != "":
+		w.saved = answer.Run
+		return nil, nil
+	case answer.Outcome == "look-again" && answer.Preparation != nil && answer.Preparation.isWhole():
+		w.line("")
+		w.line("Something changed since you looked. Nothing of yours was saved. Look at it again.")
+		return answer.Preparation, nil
+	case answer.Outcome == "confirm":
+		return nil, fmt.Errorf("Nothing changed. This needs your passkey, and only a browser can use it. Press there:\n%s", w.page(w.url))
+	case answer.Outcome == "refused" && answer.Obstacle != nil:
+		return nil, w.goOn(answer.Obstacle)
+	}
+	return nil, w.lost()
+}
+
+func (w *walk) lost() error {
+	return w.goOn(errors.New("Atrium does not answer. It may be saved already. Look before you press again: atrium changes"))
 }

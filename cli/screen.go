@@ -8,18 +8,39 @@ import (
 	"unicode"
 )
 
+const (
+	longestText = 600
+	mostRows    = 1000
+	blankSign   = '\u2800'
+)
+
 type screen struct {
 	out io.Writer
 	err error
 }
 
+type verbatim string
+
+func isVisible(sign rune) bool {
+	return unicode.IsPrint(sign) && sign != blankSign &&
+		!unicode.In(sign, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
+
 func printable(text string) string {
 	return strings.Map(func(sign rune) rune {
-		if unicode.IsPrint(sign) {
+		if isVisible(sign) {
 			return sign
 		}
 		return '?'
 	}, text)
+}
+
+func clean(text string) string {
+	signs := []rune(strings.Join(strings.Fields(printable(text)), " "))
+	if len(signs) > longestText {
+		return string(signs[:longestText]) + "…"
+	}
+	return string(signs)
 }
 
 func (s *screen) write(text string) {
@@ -29,26 +50,36 @@ func (s *screen) write(text string) {
 }
 
 func (s *screen) line(format string, args ...any) {
-	s.write(printable(fmt.Sprintf(format, args...)) + "\n")
+	for index, arg := range args {
+		if text, isText := arg.(string); isText {
+			args[index] = clean(text)
+		}
+	}
+	s.write(fmt.Sprintf(format, args...) + "\n")
 }
 
 func (s *screen) lines(text string) {
 	for line := range strings.SplitSeq(text, "\n") {
-		s.line("%s", line)
+		s.write(printable(line) + "\n")
 	}
 }
 
 func (s *screen) table(indent string, rows [][]string) {
 	var text strings.Builder
 	table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
-	for _, cells := range rows {
+	for _, cells := range rows[:min(len(rows), mostRows)] {
 		for index, cell := range cells {
-			cells[index] = printable(cell)
+			cells[index] = clean(cell)
 		}
 		_, _ = fmt.Fprintln(table, indent+strings.Join(cells, "\t"))
 	}
 	_ = table.Flush()
-	s.write(text.String())
+	for line := range strings.Lines(text.String()) {
+		s.write(strings.TrimRight(line, " \n") + "\n")
+	}
+	if len(rows) > mostRows {
+		s.line("%s%d more", verbatim(indent), len(rows)-mostRows)
+	}
 }
 
 func (s *screen) facts(all []row) {
@@ -77,8 +108,8 @@ func sentences(texts ...string) string {
 }
 
 func labelled(label, text string) string {
-	if strings.HasSuffix(label, "?") {
-		return label + " " + text
+	if text == "" || strings.HasSuffix(label, "?") {
+		return strings.TrimSpace(label + " " + text)
 	}
 	return label + ": " + text
 }

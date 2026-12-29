@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"maps"
 	"os"
 	"os/exec"
 	"strings"
@@ -13,7 +14,7 @@ func pretendAtrium(t *testing.T) string {
 	t.Helper()
 	server := exec.Command("node", "api/src/container.ts")
 	server.Dir = ".."
-	server.Env = append(os.Environ(), "PORT=0", "ATRIUM_HOST=127.0.0.1", "ATRIUM_PRETEND_PERSON=sam")
+	server.Env = append(os.Environ(), "PORT=0", "ATRIUM_HOST=127.0.0.1", "ATRIUM_PRETEND_PERSON=sam", "GITHUB_REPOSITORY=")
 	server.Stderr = os.Stderr
 	out, err := server.StdoutPipe()
 	if err != nil {
@@ -39,24 +40,36 @@ func pretendAtrium(t *testing.T) string {
 func TestEveryPathCanBeWalkedFromTheTerminal(t *testing.T) {
 	t.Parallel()
 	url := pretendAtrium(t)
-	for _, walked := range []struct{ typed, command, says string }{
-		{"garden\nyes\n", "paths project", "Start a project called garden"},
-		{"garden-site\ncode.example.com/sam/garden\nyes\n", "paths component project=garden", "Add a web app called garden-site to garden"},
-		{"use\ngarden-site\nyes\n", "paths resource project=garden what=database use=garden-site", "garden-site"},
-		{"yes\n", "paths endpoint what=garden-site", "Open garden-site.example.com"},
-		{"yes\n", "paths live what=storefront", "Put gift-cards live on storefront"},
-		{"yes\n", "paths back what=storefront", "Take storefront back to delivery-dates"},
-		{"sign-in\nyes\n", "paths reach what=garden-site.example.com", "Everyone who signs in"},
-		{"garden\n", "paths retire what=project:garden", "Retire"},
-		{"yes\n", "paths bring what=project:garden", "Bring"},
+	listed, walks := map[string]bool{}, map[string]bool{}
+	for _, walked := range []struct {
+		lines         typed
+		command, says string
+	}{
+		{typed{"garden", "yes"}, "paths project", "Start a project called garden"},
+		{typed{"garden-site", "code.example.com/sam/garden", "yes"}, "paths component project=garden", "Add a web app called garden-site to garden"},
+		{typed{"use=", "garden-site", "yes"}, "paths resource project=garden what=database use=garden-site", "garden-site"},
+		{typed{"yes"}, "paths endpoint what=garden-site", "Open garden-site.example.com"},
+		{typed{"yes"}, "paths live what=storefront", "Put gift-cards live on storefront"},
+		{typed{"yes"}, "paths back what=storefront", "Take storefront back to delivery-dates"},
+		{typed{"sign-in", "yes"}, "paths reach what=garden-site.example.com", "Everyone who signs in"},
+		{typed{"garden"}, "paths retire what=project:garden", "Retire"},
+		{typed{"yes"}, "paths bring what=project:garden", "Bring"},
 	} {
-		var out strings.Builder
-		one := newCLI(url, strings.NewReader(walked.typed), &out, true)
+		out, _ := inAScript(url, "paths")
+		for line := range strings.Lines(out) {
+			listed[strings.Fields(line)[0]] = true
+		}
+		someone := typing(walked.lines...)
+		one := cliFor(url, someone, someone, true)
 		one.patience = 0
 		if err := one.run(strings.Fields(walked.command)); err != nil {
-			t.Fatalf("%s: %v\n%s", walked.command, err, out.String())
+			t.Fatalf("%s: %v\n%s", walked.command, err, someone.saw())
 		}
-		says(t, out.String(), walked.says, "Saved", "Saved in Git")
+		says(t, someone.saw(), walked.says, "Saved", "Saved in Git")
+		walks[strings.Fields(walked.command)[1]] = true
+	}
+	if !maps.Equal(listed, walks) {
+		t.Errorf("walks %v, and Atrium has %v", walks, listed)
 	}
 	out, err := inAScript(url, "changes")
 	if err != nil {
@@ -69,11 +82,11 @@ func TestEveryPathCanBeWalkedFromTheTerminal(t *testing.T) {
 
 func TestAProjectIsStartedAndFollowedUntilItIsReady(t *testing.T) {
 	t.Parallel()
-	var out strings.Builder
-	one := newCLI(pretendAtrium(t), strings.NewReader("yes\n"), &out, true)
+	someone := typing("yes")
+	one := newCLI(pretendAtrium(t), someone, someone, true)
 	one.pause = func(time.Duration) { time.Sleep(time.Second) }
 	if err := one.run([]string{"paths", "project", "name=garden"}); err != nil {
 		t.Fatal(err)
 	}
-	says(t, out.String(), "Where it runs: Cloudflare", "Now      Its space on Cloudflare is prepared", "Now      garden is ready", "Done     garden is ready", "atrium paths retire what=project:garden")
+	says(t, someone.saw(), "Where it runs: Cloudflare", "Now      Its space on Cloudflare is prepared", "Now      garden is ready", "Done     garden is ready", "atrium paths retire what=project:garden")
 }

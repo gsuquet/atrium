@@ -2,24 +2,28 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
 
 const (
-	givesUpAfter  = 60 * time.Second
+	longestRead   = 15 * time.Second
+	longestPress  = 60 * time.Second
 	largestAnswer = 1 << 20
 )
 
 type api struct {
-	client *http.Client
-	url    string
+	client    *http.Client
+	url       string
+	readLimit time.Duration
 }
 
 type words struct {
@@ -130,7 +134,6 @@ type step struct {
 
 type change struct {
 	ID       string    `json:"id"`
-	Path     string    `json:"path"`
 	Summary  string    `json:"summary"`
 	By       string    `json:"by"`
 	At       time.Time `json:"at"`
@@ -141,10 +144,14 @@ type change struct {
 		Title string `json:"title"`
 		Rows  []row  `json:"rows"`
 	} `json:"done"`
+	Moves struct {
+		From string `json:"from"`
+	} `json:"moves"`
 	Stopped struct {
-		By    string `json:"by"`
-		Why   string `json:"why"`
-		Stays string `json:"stays"`
+		By        string `json:"by"`
+		Why       string `json:"why"`
+		Stays     string `json:"stays"`
+		StillRuns bool   `json:"stillRuns"`
 	} `json:"stopped"`
 	Undo  *undo `json:"undo"`
 	Again *way  `json:"again"`
@@ -160,7 +167,7 @@ func (w words) MarshalJSON() ([]byte, error) {
 func (w *words) UnmarshalJSON(data []byte) error {
 	var text string
 	if json.Unmarshal(data, &text) == nil {
-		*w = one(text)
+		*w = single(text)
 		return nil
 	}
 	w.isList = true
@@ -169,7 +176,7 @@ func (w *words) UnmarshalJSON(data []byte) error {
 
 func (w words) String() string { return strings.Join(w.texts, ",") }
 
-func one(text string) words { return words{texts: []string{text}} }
+func single(text string) words { return words{texts: []string{text}} }
 
 func several(text string) words {
 	found := words{isList: true}
@@ -181,19 +188,23 @@ func several(text string) words {
 	return found
 }
 
-var errNoAnswer = errors.New("Atrium does not answer")
+var (
+	errNoAnswer      = errors.New("Atrium does not answer")
+	errNotUnderstood = fmt.Errorf("%w in a way that the CLI understands", errNoAnswer)
+	errAddress       = errors.New("ATRIUM_URL has to be an address such as https://atrium.example.com, with no name or password in it")
+)
 
 type notThere struct{ text string }
 
 func (n notThere) Error() string { return n.text }
 
 func (o *obstacle) Error() string {
-	lines := []string{printable(o.Title), printable(o.Text)}
+	lines := []string{clean(o.Title), clean(o.Text)}
 	if o.Detail != "" {
-		lines = append(lines, printable(o.Detail))
+		lines = append(lines, clean(o.Detail))
 	}
 	if o.Way != nil {
-		lines = append(lines, printable(o.Way.Text+": "+o.Way.command()))
+		lines = append(lines, o.Way.suggestion())
 	}
 	return strings.Join(lines, "\n")
 }
@@ -205,16 +216,16 @@ func isSilent(err error) bool {
 
 func newAPI(address string) api {
 	return api{
-		url: strings.TrimRight(address, "/"),
+		url:       strings.TrimRight(address, "/"),
+		readLimit: longestRead,
 		client: &http.Client{
-			Timeout:       givesUpAfter,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
 }
 
 func (a api) get(address string, found any) error {
-	return a.ask(http.MethodGet, address, nil, found)
+	return a.ask(http.MethodGet, address, nil, a.readLimit, found)
 }
 
 func (a api) post(address string, sent, found any) error {
@@ -222,11 +233,17 @@ func (a api) post(address string, sent, found any) error {
 	if err != nil {
 		return err
 	}
-	return a.ask(http.MethodPost, address, body, found)
+	return a.ask(http.MethodPost, address, body, longestPress, found)
 }
 
-func (a api) ask(method, address string, body []byte, found any) error {
-	request, err := http.NewRequest(method, a.url+"/api/v1/"+address, bytes.NewReader(body))
+func (a api) ask(method, address string, body []byte, limit time.Duration, found any) error {
+	at, err := url.Parse(a.url)
+	if err != nil || at.User != nil || at.Host == "" || at.Scheme != "http" && at.Scheme != "https" {
+		return errAddress
+	}
+	patience, stop := context.WithTimeout(context.Background(), limit)
+	defer stop()
+	request, err := http.NewRequestWithContext(patience, method, a.url+"/api/v1/"+address, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -249,13 +266,13 @@ func (a api) read(response *http.Response, found any) error {
 	if code == http.StatusUnauthorized || code == http.StatusForbidden && !isJSON || code >= 300 && code < 400 {
 		return fmt.Errorf("This Atrium asks you to sign in, and the CLI cannot do that yet. Open %s in a browser", a.url)
 	}
+	if !isJSON && code < 500 {
+		return fmt.Errorf("%w: what %s sends does not come from Atrium", errNoAnswer, a.url)
+	}
 	body := json.NewDecoder(io.LimitReader(response.Body, largestAnswer))
 	if code == http.StatusOK {
-		if !isJSON {
-			return fmt.Errorf("%w: what %s sends does not come from Atrium", errNoAnswer, a.url)
-		}
 		if err := body.Decode(found); err != nil {
-			return fmt.Errorf("%w in a way that the CLI can read: %w", errNoAnswer, err)
+			return errNotUnderstood
 		}
 		return nil
 	}
@@ -268,10 +285,10 @@ func (a api) read(response *http.Response, found any) error {
 	case refusal.Obstacle != nil:
 		return refusal.Obstacle
 	case code == http.StatusNotFound:
-		return notThere{refusal.Error}
+		return notThere{clean(refusal.Error)}
 	case code >= 500:
 		return fmt.Errorf("%w (%s)", errNoAnswer, response.Status)
 	default:
-		return fmt.Errorf("Atrium refuses this: %s (%s)", refusal.Error, response.Status)
+		return fmt.Errorf("Atrium refuses this: %s (%s)", clean(refusal.Error), response.Status)
 	}
 }

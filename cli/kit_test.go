@@ -37,12 +37,15 @@ func (f *fakeAtrium) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	asked := r.Method + " " + strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/")
+	if r.Header.Get("X-Requested-With") != "XMLHttpRequest" {
+		http.Error(w, "a sign-in page answers here", http.StatusFound)
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	f.sent = append(f.sent, strings.TrimSpace(asked+" "+string(body)))
 	left := f.replies[asked]
 	if len(left) == 0 {
-		http.Error(w, `{"error":"No such address"}`, http.StatusNotFound)
-		return
+		left = []reply{{http.StatusNotFound, `{"error":"No such address"}`}}
 	}
 	if len(left) > 1 {
 		f.replies[asked] = left[1:]
@@ -64,21 +67,73 @@ func (f *fakeAtrium) sentTo(asked string) []string {
 	return found
 }
 
+type person struct {
+	mutex  sync.Mutex
+	asked  *sync.Cond
+	lines  []string
+	seen   strings.Builder
+	prompt bool
+}
+
+func typing(lines ...string) *person {
+	one := &person{lines: lines}
+	one.asked = sync.NewCond(&one.mutex)
+	return one
+}
+
+func (p *person) Write(text []byte) (int, error) {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	p.seen.Write(text)
+	if p.prompt = strings.HasSuffix(p.seen.String(), ": "); p.prompt {
+		p.asked.Signal()
+	}
+	return len(text), nil
+}
+
+func (p *person) Read(into []byte) (int, error) {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	for !p.prompt {
+		p.asked.Wait()
+	}
+	p.prompt = false
+	if len(p.lines) == 0 {
+		return 0, io.EOF
+	}
+	size := copy(into, p.lines[0]+"\n")
+	p.lines = p.lines[1:]
+	return size, nil
+}
+
+func (p *person) saw() string {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	return p.seen.String()
+}
+
+func cliFor(url string, in io.Reader, out io.Writer, isPerson bool) *cli {
+	clock := time.Date(2026, 12, 29, 21, 0, 0, 0, time.UTC)
+	one := newCLI(url, in, out, isPerson)
+	one.settle = time.Millisecond
+	one.now = func() time.Time { return clock }
+	one.pause = func(pause time.Duration) { clock = clock.Add(pause) }
+	return one
+}
+
 func inAScript(url string, args ...string) (string, error) {
 	var out strings.Builder
-	one := newCLI(url, strings.NewReader(""), &out, false)
-	one.pause = func(time.Duration) {}
-	err := one.run(args)
+	err := cliFor(url, strings.NewReader("yes\nyes\n"), &out, false).run(args)
 	return out.String(), err
 }
 
-func atATerminal(url, typed string, args ...string) (string, error) {
-	var out strings.Builder
-	one := newCLI(url, strings.NewReader(typed), &out, true)
-	one.pause = func(time.Duration) {}
-	err := one.run(args)
-	return out.String(), err
+func atATerminal(url string, typed []string, args ...string) (string, error) {
+	one := typing(typed...)
+	err := cliFor(url, one, one, true).run(args)
+	return one.saw(), err
 }
+
+type typed = []string
 
 func says(t *testing.T, text string, wanted ...string) {
 	t.Helper()

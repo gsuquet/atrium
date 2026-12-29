@@ -1,10 +1,10 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,14 +19,27 @@ const usage = `usage:
 type cli struct {
 	api
 	screen
-	typed    *bufio.Reader
+	in       io.Reader
+	typed    chan string
 	isPerson bool
-	pause    func(time.Duration)
+	settle   time.Duration
 	patience time.Duration
+	pause    func(time.Duration)
+	now      func() time.Time
 }
 
 func newCLI(url string, in io.Reader, out io.Writer, isPerson bool) *cli {
-	return &cli{api: newAPI(url), screen: screen{out: out}, typed: bufio.NewReader(in), isPerson: isPerson, pause: time.Sleep, patience: longestFollow}
+	return &cli{
+		api:      newAPI(url),
+		screen:   screen{out: out},
+		in:       in,
+		typed:    make(chan string),
+		isPerson: isPerson,
+		settle:   50 * time.Millisecond,
+		patience: longestFollow,
+		pause:    time.Sleep,
+		now:      time.Now,
+	}
 }
 
 func main() {
@@ -59,7 +72,7 @@ func (c *cli) run(args []string) error {
 
 func (c *cli) do(args []string) error {
 	switch {
-	case len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help"):
+	case len(args) == 1 && args[0] == "help", slices.Contains(args, "-h"), slices.Contains(args, "--help"):
 		c.write(usage + "\n")
 		return nil
 	case len(args) == 1 && args[0] == "status":
