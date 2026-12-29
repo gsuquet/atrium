@@ -1,36 +1,45 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"net/http"
 	"os"
+	"slices"
 	"strings"
-	"text/tabwriter"
 	"time"
-	"unicode"
 )
 
-type portStatus struct {
-	Port  string `json:"port"`
-	Tool  string `json:"tool"`
-	Works bool   `json:"works"`
+const usage = `usage:
+  atrium status                        which tool is behind each part of Atrium
+  atrium paths                         what you can do
+  atrium paths <path> [answer=value]   do it, for example: atrium paths project name=garden
+  atrium changes                       the last changes
+  atrium changes <id>                  follow one until it is done`
+
+type cli struct {
+	api
+	screen
+	in       io.Reader
+	typed    chan string
+	isPerson bool
+	settle   time.Duration
+	patience time.Duration
+	pause    func(time.Duration)
+	now      func() time.Time
 }
 
-const (
-	givesUpAfter  = 30 * time.Second
-	largestAnswer = 1 << 20
-)
-
-func printable(text string) string {
-	return strings.Map(func(sign rune) rune {
-		if unicode.IsPrint(sign) {
-			return sign
-		}
-		return '?'
-	}, text)
+func newCLI(url string, in io.Reader, out io.Writer, isPerson bool) *cli {
+	return &cli{
+		api:      newAPI(url),
+		screen:   screen{out: out},
+		in:       in,
+		typed:    make(chan string),
+		isPerson: isPerson,
+		settle:   50 * time.Millisecond,
+		patience: longestFollow,
+		pause:    time.Sleep,
+		now:      time.Now,
+	}
 }
 
 func main() {
@@ -38,43 +47,84 @@ func main() {
 	if url == "" {
 		url = "http://localhost:8787"
 	}
-	if err := run(os.Args[1:], url, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, printable(err.Error()))
+	err := newCLI(url, os.Stdin, os.Stdout, isTerminal(os.Stdin) && isTerminal(os.Stdout)).run(os.Args[1:])
+	if err != nil {
+		(&screen{out: os.Stderr}).lines(err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(args []string, url string, out io.Writer) error {
-	if len(args) != 1 || args[0] != "status" {
-		return errors.New("usage: atrium status")
+func isTerminal(file *os.File) bool {
+	found, err := file.Stat()
+	if err != nil || found.Mode()&os.ModeCharDevice == 0 {
+		return false
 	}
-	return status(&http.Client{Timeout: givesUpAfter}, url, out)
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(found, null)
 }
 
-func status(client *http.Client, url string, out io.Writer) error {
-	response, err := client.Get(url + "/api/v1/status")
-	if err != nil {
+func (c *cli) run(args []string) error {
+	if err := c.do(args); err != nil {
 		return err
 	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("Atrium answers %s", response.Status)
+	return c.err
+}
+
+func (c *cli) do(args []string) error {
+	switch {
+	case len(args) == 1 && args[0] == "help", slices.Contains(args, "-h"), slices.Contains(args, "--help"):
+		c.write(usage + "\n")
+		return nil
+	case len(args) == 1 && args[0] == "status":
+		return c.status()
+	case len(args) == 1 && args[0] == "paths":
+		return c.paths()
+	case len(args) == 1 && args[0] == "changes":
+		return c.changes()
+	case len(args) == 2 && args[0] == "changes" && args[1] != "":
+		return c.follow(args[1])
+	case len(args) > 1 && args[0] == "paths" && args[1] != "" && !strings.Contains(args[1], "="):
+		given, err := answersIn(args[2:])
+		if err != nil {
+			return err
+		}
+		return c.walk(args[1], given)
 	}
+	return errors.New(usage)
+}
+
+func (c *cli) status() error {
 	var answer struct {
 		Ports []portStatus `json:"ports"`
 	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, largestAnswer)).Decode(&answer); err != nil {
+	if err := c.get("status", &answer); err != nil {
 		return err
 	}
-	table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	for _, row := range answer.Ports {
+	var rows [][]string
+	for _, one := range answer.Ports {
 		state := "Failed"
-		if row.Works {
+		if one.Works {
 			state = "Works"
 		}
-		if _, err := fmt.Fprintf(table, "%s\t%s\t%s\n", printable(row.Port), printable(row.Tool), state); err != nil {
-			return err
-		}
+		rows = append(rows, []string{one.Port, one.Tool, state})
 	}
-	return table.Flush()
+	c.table("", rows)
+	return nil
+}
+
+func (c *cli) paths() error {
+	var found []pathAnswer
+	if err := c.get("paths", &found); err != nil {
+		return err
+	}
+	var rows [][]string
+	for _, path := range found {
+		gives := path.Gives
+		if path.Obstacle != nil {
+			gives = sentences("Not now", path.Obstacle.Title, path.Obstacle.Text)
+		}
+		rows = append(rows, []string{path.ID, path.Name, gives})
+	}
+	c.table("", rows)
+	return nil
 }

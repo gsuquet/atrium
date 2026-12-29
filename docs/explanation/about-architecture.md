@@ -137,6 +137,11 @@ flowchart LR
 * **Git says what is wanted, delivery says what runs.** While a change moves, or when it did not work, the core gives
   the version that still runs, and marks what the change touches as not settled. The website shows only that.
 
+The CLI shows these states in words, and holds no rule: it learns every question from `prepare`, so a new path needs no
+new CLI. It counts as a person only when it reads from a terminal and writes to one. Otherwise it stops after `prepare`,
+and gives the command and the page where a person can press. A terminal cannot use a passkey, so when a
+change needs one, the CLI gives the page instead of saving it.
+
 Eight paths exist: Start a project, Add a component, Add a resource, Open an endpoint, Put it live, Go back a version,
 Change who can reach it and Retire something. Bring it back is the undo of the last one, and is listed only when
 something can come back. Put it live and Go back a version work where each branch has a preview.

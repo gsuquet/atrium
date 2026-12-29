@@ -11,6 +11,7 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | Does it do the right thing? | Tests of the core, the adapters, the API and the CLI. The API runs on the Worker's own engine and on Node.js | `mise run test` |
 | | Main journeys in a browser, on the Worker and the container, with the keyboard | `mise run check:journeys` |
 | | The passkey of a real Chrome, from its first use to a risky change | `mise run check:journeys` |
+| | Every path from the CLI, against the API with the pretend tools | `mise run test` |
 | | Allowed imports, types and style | `mise run lint:code` |
 | Is the website good? | Lighthouse as a phone, on three pages, the middle of 5 runs | `mise run check:lighthouse` |
 | | Every page with axe, light and dark, on a phone and a laptop | `mise run check:journeys` |
