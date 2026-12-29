@@ -404,7 +404,7 @@ it("keeps showing a project whose retirement did not work", async () => {
   expect(root.textContent).not.toContain("Nothing of it runs");
   expect(texts(root, "a").filter((text) => text === "Bring it back")).toHaveLength(1);
   press(root, "Cost");
-  await see(root, "mailer", "€3", "does not count in your limit any more");
+  await see(root, "mailer", "€3", "so it does not count in your limit");
   expect(root.textContent).not.toContain("Nothing runs in it");
 });
 
@@ -464,6 +464,21 @@ it("tells retired storage from what runs, and forgets it once its data is delete
   await see(root, "What it goes to", "€9, until its data is deleted");
   expect(texts(sectionOf(root, "What it goes to"), "dd")).toContain("€3");
   expect(root.textContent).not.toContain("old-");
+});
+
+it("does not say what counts of a retired project that could not be read", async () => {
+  const retired = { since: "2000-01-01", until: "2099-12-31", by: "lea" };
+  const path = "projects/shop/project.yaml";
+  const files = filesOf({
+    [path]: { ...(documents[path] as { spec: object }).spec, retired },
+    "projects/shop/resources/shop-db.yaml": { type: "database" },
+  });
+  const all = { documents: { ...documents, ...files } };
+  const words =
+    "is retired in Git, and Atrium cannot tell if what it could not read still counts in";
+  await see(atrium(all).visit("/projects/shop/cost"), `shop ${words} your limit.`);
+  const other = atrium({ ...all, person: "sam" }).visit("/projects/shop/cost");
+  await see(other, `It ${words} the costs of lea.`);
 });
 
 it("does not speak of a limit for a retired project that keeps nothing paid", async () => {
