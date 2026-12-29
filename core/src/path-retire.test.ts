@@ -344,8 +344,12 @@ describe("Storage that is retired", () => {
   });
 
   it("does not make room for more", () => {
-    const changes = { [shopDb]: { ...paidDb, retired }, "people/lea.yaml": limited(5, 10) };
-    const more = { project: "shop", what: "database", place: "paid", use: ["storefront"] };
+    const changes = {
+      [shopDb]: { ...paidDb, retired },
+      "people/lea.yaml": limited(5, 10),
+      "platform.yaml": { ...documentOf("platform.yaml"), resources: { database: "paid" } },
+    };
+    const more = { project: "shop", what: "database", use: ["storefront"] };
     expect(prepareAs("lea", "resource", more, changes).obstacle?.title).toBe(
       "This is above your limit",
     );

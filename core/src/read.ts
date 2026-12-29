@@ -4,20 +4,23 @@ import type {
   Endpoint,
   Holder,
   Limits,
+  Offer,
   Place,
   Privacy,
   Project,
   Resource,
+  ResourceType,
   Retired,
   Type,
 } from "./description.ts";
+import { resourceTypes } from "./description.ts";
 import { lastChanges, latestRuns } from "./follow.ts";
 import { type Following, look, readVersions } from "./look.ts";
 import { isObstacle, type Obstacle, specAt } from "./path.ts";
 import { canComeBack, versionOf } from "./path-common.ts";
 import { canHaveEndpoint } from "./path-endpoint.ts";
 import { notReady, previewed } from "./path-versions.ts";
-import { costAt } from "./places.ts";
+import { costAt, keepsData, offerAt } from "./places.ts";
 import type { Adapters, Preview, Version } from "./ports.ts";
 import { onLive, type Unsettled, unsettled } from "./what-runs.ts";
 import { cents, typeNames } from "./words.ts";
@@ -49,7 +52,6 @@ interface PartSeen {
   name: string;
   path: string;
   typeName: string;
-  runs: Runs;
   cost: number;
   counts: boolean;
   retired?: RetiredSeen;
@@ -59,6 +61,7 @@ interface PartSeen {
 export interface ComponentSeen extends PartSeen {
   type: Component["type"];
   source: Component["source"];
+  runs: Runs;
   uses: string[];
   canHaveEndpoint: boolean;
   versions?: VersionsSeen | "unknown";
@@ -67,6 +70,7 @@ export interface ComponentSeen extends PartSeen {
 export interface ResourceSeen extends PartSeen {
   type: Resource["type"];
   gigabytes?: number;
+  speaks?: string;
   backups: boolean;
   usedBy: string[];
 }
@@ -122,13 +126,32 @@ export interface Me extends HolderSeen {
 export interface PlaceSeen extends Runs {
   previews: boolean;
   backups: boolean;
-  offers: { type: Type; name: string; cost: number }[];
+  offers: ({ type: Type; name: string } & Offer)[];
   components: number;
   resources: number;
 }
 
+export interface StorageSeen {
+  type: ResourceType;
+  name: string;
+  place?: Runs;
+}
+
+export interface KeptSeen {
+  name: string;
+  project: string;
+  type: ResourceType;
+  typeName: string;
+  gigabytes?: number;
+  cost: number;
+  runs: Runs;
+  retired?: true;
+}
+
 export interface PlatformSeen {
   places: PlaceSeen[];
+  storage: StorageSeen[];
+  resources: KeptSeen[];
   signIn: string;
   people: HolderSeen[];
   groups: HolderSeen[];
@@ -178,7 +201,6 @@ function partSeen(world: World, part: Component | Resource): PartSeen {
     name: part.name,
     path: part.path,
     typeName: typeNames[part.type],
-    runs: runsOf(world.place(part.runs)),
     cost: cents(costOf(world, part)),
     counts: counts(world, part),
     ...retiredSeen(world, part),
@@ -251,6 +273,21 @@ function gigabytesOf(world: World, { path }: Resource): { gigabytes?: number } {
   return typeof gigabytes === "number" ? { gigabytes } : {};
 }
 
+function keptSeen(world: World, resource: Resource): KeptSeen {
+  const { name, project, type, runs, retired } = resource;
+  const stops = retired ?? world.description.projects.get(project)?.retired;
+  return {
+    name,
+    project,
+    type,
+    typeName: typeNames[type],
+    ...gigabytesOf(world, resource),
+    cost: cents(costOf(world, resource)),
+    runs: runsOf(world.place(runs)),
+    ...(stops ? { retired: true } : {}),
+  };
+}
+
 const mayOf = (world: World, project: string): ProjectSeen["may"] => {
   if (world.mayRetire(project)) return "own";
   return world.mayChange(project) ? "change" : "look";
@@ -286,20 +323,25 @@ function projectSeen(
         ...partSeen(world, component),
         type: component.type,
         source: component.source,
+        runs: runsOf(world.place(component.runs)),
         uses: component.uses,
         canHaveEndpoint: canHaveEndpoint(component),
         ...(found ? { versions: found } : {}),
       };
     }),
-    resources: resources.map((resource) => ({
-      ...partSeen(world, resource),
-      type: resource.type,
-      ...gigabytesOf(world, resource),
-      backups: world.place(resource.runs).backups,
-      usedBy: components
-        .filter(({ uses, retired }) => !retired && uses.includes(resource.name))
-        .map((component) => component.name),
-    })),
+    resources: resources.map((resource) => {
+      const { speaks, backups } = offerAt(world.place(resource.runs), resource.type);
+      return {
+        ...partSeen(world, resource),
+        type: resource.type,
+        ...gigabytesOf(world, resource),
+        ...(speaks === undefined ? {} : { speaks }),
+        backups,
+        usedBy: components
+          .filter(({ uses, retired }) => !retired && uses.includes(resource.name))
+          .map((component) => component.name),
+      };
+    }),
     endpoints: inside(world.description.endpoints).map((endpoint) => ({
       address: endpoint.name,
       path: endpoint.path,
@@ -389,11 +431,19 @@ export async function platform(
     places: [...places.values()].map((place) => ({
       ...runsOf(place),
       previews: place.previews,
-      backups: place.backups,
-      offers: [...place.offers].map(([type, cost]) => ({ type, name: typeNames[type], cost })),
+      backups: [...place.offers].some(([type, offer]) => keepsData(type) && offer.backups),
+      offers: [...place.offers].map(([type, offer]) => ({ type, name: typeNames[type], ...offer })),
       components: counted(components, place.id),
       resources: counted(resources, place.id),
     })),
+    storage: resourceTypes.map((type) => {
+      const place = places.get(file.resources.get(type) ?? "");
+      return { type, name: typeNames[type], ...(place ? { place: runsOf(place) } : {}) };
+    }),
+    resources: [...resources.values()]
+      .filter((resource) => counts(looked.world, resource))
+      .sort(byName)
+      .map((resource) => keptSeen(looked.world, resource)),
     signIn: adapters["sign-in"].tool,
     people: holdersSeen(people),
     groups: holdersSeen(groups),

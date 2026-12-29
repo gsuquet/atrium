@@ -1,17 +1,10 @@
-import {
-  componentTypes,
-  type Project,
-  type ResourceType,
-  repositoryAt,
-  type Type,
-} from "./description.ts";
+import { componentTypes, type Project, type ResourceType, repositoryAt } from "./description.ts";
 import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
 import { isObstacle, ok, type Path, row, write } from "./path.ts";
 import {
   askPlace,
   askProject,
-  backupOf,
   costRow,
   noProject,
   retireWay,
@@ -20,6 +13,7 @@ import {
   takenName,
   versionOf,
 } from "./path-common.ts";
+import { askStorage, backupOf, speaksRows, storageSpec } from "./path-storage.ts";
 import { whereItRuns } from "./places.ts";
 import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
 import { claimsOn, type World } from "./world.ts";
@@ -131,10 +125,9 @@ export const component: Path = {
       ],
     });
     const stored: ResourceType | undefined = stores === "nothing" ? undefined : stores;
-    const types: Type[] = stored ? [type, stored] : [type];
     const chosen = askPlace(
       whereItRuns(platform, {
-        types,
+        types: [type],
         image: from === "image",
         stayHome: project.privacy === "home",
         beside: { place: project.runs, project: project.name },
@@ -143,13 +136,21 @@ export const component: Path = {
     );
     if (isObstacle(chosen)) return chosen;
 
-    const { place, cost } = chosen;
+    const { place } = chosen;
+    const storage =
+      stored &&
+      askStorage(world, ask, stored, {
+        project,
+        beside: place.id,
+        usual: stored === "file-storage" ? 10 : 1,
+      });
+    if (storage && isObstacle(storage)) return storage;
+    const cost = chosen.cost + (storage?.offer.cost ?? 0);
     const runsFrom = from === "repository" ? repositoryAt(source) : source;
     const store = stored && `${name}-${suffixes[stored]}`;
     const { check, obstacle } = costsOf(world, project.owner, cost);
     const storeTaken = store && takenName(world, store);
     const answers = type === "web-app" || type === "service";
-    const gigabytes = stored === "file-storage" ? 10 : 1;
     const live = place.previews && from === "repository";
     return {
       project: project.name,
@@ -159,12 +160,13 @@ export const component: Path = {
         row(`New ${lower(typeNames[type])}`, `${name}, in ${project.name}`),
         row(from === "repository" ? "The repository" : "The image", runsFrom),
         runsRow(chosen),
-        ...(store && stored
+        ...(store && storage
           ? [
               row(
-                `With it, ${lower(typeNames[stored])}`,
-                `${store}, ${gigabytes} GB. ${backupOf(place)}`,
+                `With it, ${lower(typeNames[storage.type])}`,
+                `${store}, ${storage.gigabytes} GB. ${backupOf(storage.offer)}`,
               ),
+              ...speaksRows(storage),
             ]
           : []),
         row(
@@ -190,13 +192,9 @@ export const component: Path = {
           runs: place.id,
           uses: store ? [store] : [],
         },
-        ...(store && stored
+        ...(store && storage
           ? {
-              [partPath(project.name, "resources", store)]: {
-                type: stored,
-                gigabytes,
-                runs: place.id,
-              },
+              [partPath(project.name, "resources", store)]: storageSpec(storage),
             }
           : {}),
       }),

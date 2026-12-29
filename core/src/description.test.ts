@@ -132,6 +132,29 @@ it.each([
     { places: { home: { name: "At home", home: "yes" } } },
     "spec.places.home.home must be true or false",
   ],
+  [
+    { resources: { database: "moon" } },
+    "spec.resources.database is “moon”, and the platform does not have it",
+  ],
+  [
+    {
+      places: { home: { name: "At home", offers: { queue: 0 } } },
+      resources: { database: "home" },
+    },
+    "spec.resources.database is “home”, and that place offers no database",
+  ],
+  [
+    { resources: { database_: "home" } },
+    "spec.resources.database_ is not a field here, it must be database",
+  ],
+  [
+    { places: { home: { name: "At home", offers: { database: { largest: 1 } } } } },
+    "spec.places.home.offers.database.cost is missing",
+  ],
+  [
+    { places: { home: { name: "At home", offers: { database: { cost: 0, largest: 0 } } } } },
+    "spec.places.home.offers.database.largest must be more than zero",
+  ],
 ])("finds the fault %j in the file of the platform", (wrong, text) => {
   const platform = { ...specIn(documents().get("platform.yaml")), ...wrong };
   const { faults } = read(documents({ "platform.yaml": platform }));
@@ -333,3 +356,24 @@ it.each(["yesterday", "2026-12-29T25:00:00Z", "2026-12-29 10:00"])(
     );
   },
 );
+
+it("reads an offer as its price, or with what else there is to know about it", () => {
+  const cloud = {
+    name: "Cloudflare",
+    backups: true,
+    offers: { queue: 2, database: { cost: 0, largest: 0.5, speaks: "SQLite", backups: false } },
+  };
+  const platform = {
+    ...specIn(documents().get("platform.yaml")),
+    places: { cloud },
+    resources: { database: "cloud" },
+  };
+  const found = read(documents({ "platform.yaml": platform })).platform;
+  expect(found?.places.get("cloud")?.offers).toEqual(
+    new Map([
+      ["database", { cost: 0, largest: 0.5, speaks: "SQLite", backups: false }],
+      ["queue", { cost: 2, backups: true }],
+    ]),
+  );
+  expect(found?.resources).toEqual(new Map([["database", "cloud"]]));
+});

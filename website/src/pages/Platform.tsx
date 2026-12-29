@@ -11,7 +11,8 @@ import { go, hrefs, type PlatformTab } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Column, Page, Section } from "../shell/Page.tsx";
 import { iconOfPlace } from "../states.ts";
-import { count, euros, list, onPlace, tabTitle } from "../words.ts";
+import { count, euros, list, onPlace, tabTitle, upper } from "../words.ts";
+import { Kept } from "./Kept.tsx";
 import { limitsInWords, whatRunsIn, whereItIs } from "./platformWords.ts";
 import "./Platform.css";
 
@@ -77,9 +78,30 @@ function typesIn(places: readonly PlaceSeen[]) {
 
 function Types(props: { seen: PlatformSeen }) {
   return (
-    <Section title="What a project can use" detail="Where each type can run, and its cost a month.">
-      <Facts facts={typesIn(props.seen.places)} />
-    </Section>
+    <Column>
+      <Section
+        title="Who provides new storage"
+        detail="To name one, write it under resources in platform.yaml, in Git. Otherwise Atrium takes one close to what uses it. A project does not see who it is, and what exists stays where it is."
+      >
+        <Facts
+          facts={props.seen.storage.map(({ name, place }) => ({
+            name,
+            value: place ? upper(onPlace(place)) : "Atrium chooses",
+          }))}
+        />
+      </Section>
+      <Section
+        title="What a project can use"
+        detail="Where each type can run, and its cost a month."
+      >
+        <Facts facts={typesIn(props.seen.places)} />
+      </Section>
+      <Section title="What is kept now" detail="Of all projects, and who provides it.">
+        <Show when={props.seen.resources.length > 0} fallback={<p>Nothing is kept yet.</p>}>
+          <Kept resources={props.seen.resources} saysWhere />
+        </Show>
+      </Section>
+    </Column>
   );
 }
 

@@ -297,3 +297,75 @@ it.each([
   expect(row(name)).toBe(value);
   expect(JSON.stringify(press?.edit)).toContain(value);
 });
+
+const sqlite = { cost: 0, largest: 0.5, speaks: "SQLite", backups: false };
+
+function platformWith(cloud: Document, paid: Document, resources: Document = {}) {
+  const platform = documentOf("platform.yaml");
+  const places = platform.places as Record<string, { offers: Document }>;
+  return {
+    "platform.yaml": {
+      ...platform,
+      resources,
+      places: {
+        ...places,
+        cloud: { ...places.cloud, offers: { ...places.cloud?.offers, ...cloud } },
+        paid: { ...places.paid, offers: { ...places.paid?.offers, ...paid } },
+      },
+    },
+  };
+}
+
+it("keeps its database where the platform says, and counts both costs", () => {
+  const { written, row, question } = prepareAs(
+    "lea",
+    "component",
+    { ...answers, stores: "database" },
+    platformWith({}, {}, { database: "paid" }),
+  );
+  expect(written).toMatchObject({
+    [file]: { runs: "cloud" },
+    [`${shop}/resources/gift-cards-db.yaml`]: { runs: "paid" },
+  });
+  expect(row("Runs on")).toBe("Cloudflare");
+  expect(row("Cost")).toBe("About €9 a month");
+  expect(question("place")?.choices?.[0]).toMatchObject({ value: "cloud", cost: "€0" });
+});
+
+it("keeps its database beside itself, and lets its code choose the language", () => {
+  const changes = platformWith(
+    { database: sqlite },
+    { database: { cost: 9, speaks: "PostgreSQL" } },
+  );
+  const asked = { ...answers, stores: "database" };
+  const beside = prepareAs("lea", "component", asked, changes);
+  expect(beside.question("speaks")?.value).toBe("SQLite");
+  expect(beside.row("With it, database")).toBe("gift-cards-db, 0.5 GB. No backup yet");
+  expect(beside.row("Your code needs")).toBe("SQLite");
+  const paid = prepareAs("lea", "component", { ...asked, place: "paid" }, changes);
+  expect(paid.question("speaks")?.value).toBe("PostgreSQL");
+  const other = prepareAs("lea", "component", { ...asked, speaks: "PostgreSQL" }, changes);
+  expect(other.written).toMatchObject({
+    [file]: { runs: "cloud" },
+    [`${shop}/resources/gift-cards-db.yaml`]: { gigabytes: 1, runs: "paid" },
+  });
+});
+
+it("runs where there is no database, when another place keeps it", () => {
+  const platform = documentOf("platform.yaml");
+  const places = platform.places as Record<string, Document>;
+  const cloud = { ...places.cloud, offers: { "web-app": 0 } };
+  const asked = { ...answers, stores: "database" };
+  const { written } = prepareAs("lea", "component", asked, {
+    "platform.yaml": { ...platform, places: { ...places, cloud } },
+  });
+  expect(written).toMatchObject({
+    [file]: { runs: "cloud" },
+    [`${shop}/resources/gift-cards-db.yaml`]: { runs: "paid" },
+  });
+  expect(
+    prepareAs("lea", "component", asked, {
+      "platform.yaml": { ...platform, places: { cloud } },
+    }).obstacle?.title,
+  ).toBe("Nothing can hold this yet");
+});

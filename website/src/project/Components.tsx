@@ -8,6 +8,7 @@ import { address, go, hrefs, searchFor } from "../router.ts";
 import { Section } from "../shell/Page.tsx";
 import { iconOfPath, iconOfType, statusOfEndpoint, statusOfThing } from "../states.ts";
 import {
+  detailOf,
   isComponent,
   isGone,
   isThere,
@@ -16,7 +17,7 @@ import {
   partsOf,
   type Part as Thing,
 } from "../things.ts";
-import { day, list, onPlace } from "../words.ts";
+import { day, list } from "../words.ts";
 import { Empty, isEmpty } from "./Empty.tsx";
 import { mapOf } from "./map.ts";
 import { PartlyRead } from "./PartlyRead.tsx";
@@ -51,7 +52,7 @@ function partSeen(project: ProjectSeen, part: Thing, changes: readonly Run[]): P
   return {
     name: part.name,
     icon: iconOfType(part.type),
-    detail: `${part.typeName}, ${onPlace(part.runs)}`,
+    detail: detailOf(part),
     ...known,
     status: statusOfThing(changes, project, part),
     ...(part.retired && isGone(part)

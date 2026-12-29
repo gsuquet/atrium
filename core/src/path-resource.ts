@@ -5,18 +5,16 @@ import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
 import { isObstacle, ok, type Path, type Plan, row, specAt, write } from "./path.ts";
 import {
-  askPlace,
   askProject,
-  backupOf,
   connection,
   costRow,
   namesOf,
   noProject,
   retireWay,
-  runsRow,
   suffixes,
 } from "./path-common.ts";
-import { keepsData, whereItRuns } from "./places.ts";
+import { askStorage, backupOf, besideOf, speaksRows, storageSpec } from "./path-storage.ts";
+import { keepsData } from "./places.ts";
 import { agree, list, lower, typeHints, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -118,57 +116,38 @@ export const resource: Path = {
         : "new";
     if (how !== "new") return connect(world, ask, project, how, components);
 
-    const gigabytes = keepsData(type)
-      ? ask.choice({
-          key: "size",
-          label: "Size",
-          hint: "The cost shown here does not count it yet.",
-          choices: ["1", "5", "20"].map((value) => ({ value, text: `${value} GB` })),
-        })
-      : undefined;
     const users = components.length > 0 ? askUsers(ask, components) : [];
-    const chosen = askPlace(
-      whereItRuns(world.description.platform, {
-        types: [type],
-        stayHome: project.privacy === "home",
-        beside: { place: project.runs, project: project.name },
-      }),
-      ask,
-    );
-    if (isObstacle(chosen)) return chosen;
+    const storage = askStorage(world, ask, type, { project, beside: besideOf(project, users) });
+    if (isObstacle(storage)) return storage;
 
     const name = freeName(world, project.name, type);
     const names = list(users.map((one) => one.name)) || "Nothing yet";
-    const { place, cost } = chosen;
-    const { check, obstacle } = costsOf(world, project.owner, cost);
+    const { offer, gigabytes } = storage;
+    const { check, obstacle } = costsOf(world, project.owner, offer.cost);
     return {
       project: project.name,
       things: [name],
       summary: `Add ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, gigabytes ? `${name}, ${gigabytes} GB` : name),
-        runsRow(chosen),
+        ...speaksRows(storage),
         ...(users.length > 0 ? restartRows(users) : [row("Used by", names)]),
-        row(place.previews ? "Previews and Live" : "Test and Live", "Separate data"),
+        row(storage.place.previews ? "Previews and Live" : "Test and Live", "Separate data"),
         row(
           "Backup",
           keepsData(type)
-            ? backupOf(place)
+            ? backupOf(offer)
             : type === "queue"
               ? "None. What waits in it can be lost"
               : "None. It can be lost",
         ),
-        costRow(cost),
+        costRow(offer.cost),
       ],
       checks: [check],
       warnings: [],
       obstacle,
       edit: write({
-        [partPath(project.name, "resources", name)]: {
-          type,
-          ...(gigabytes ? { gigabytes: Number(gigabytes) } : {}),
-          runs: place.id,
-        },
+        [partPath(project.name, "resources", name)]: storageSpec(storage),
         ...connected(world, users, name),
       }),
       steps: [`The ${lower(typeNames[type])} starts`, `${name} is ready`],

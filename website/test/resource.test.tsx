@@ -13,8 +13,9 @@ const noPress = (root: ParentNode, words: string) =>
 
 it("says what it is, its size, its backup, its cost and who uses it", async () => {
   const root = atrium().visit(database);
-  await see(root, "Database in shop, on Cloudflare", "1 GB", "Every night", "€0 a month");
+  await see(root, "Database in shop", "0.5 GB", "SQLite", "Every night", "€0 a month");
   expect(find(root, "h1").textContent).toBe("shop-db");
+  expect(find(root, "main").textContent).not.toContain("Cloudflare");
   expect(hrefOf(root, "Back to shop")).toBe("/projects/shop");
   expect(hrefOf(root, "ordersService")).toBe("/projects/shop/components/orders");
   expect(hrefOf(root, "storefrontWeb app")).toBe("/projects/shop/components/storefront");
@@ -31,13 +32,13 @@ it("connects another component of the project", async () => {
 
 it("offers no connection when every component uses it", async () => {
   const root = atrium({ person: "sam" }).visit("/projects/smart-home/resources/home-files");
-  await see(root, "File storage in smart-home, at home", "10 GB", "No backup yet");
+  await see(root, "File storage in smart-home", "10 GB", "No backup yet");
   noPress(root, "Connect a component");
 });
 
 it("does not promise a backup of what waits in a queue, nor a size it does not know", async () => {
   const root = atrium().visit("/projects/shop/resources/shop-queue");
-  await see(root, "Queue in shop, on Google Cloud", "None. What waits in it can be lost");
+  await see(root, "Queue in shop", "None. What waits in it can be lost");
   expect(root.textContent).not.toContain("GB");
 });
 

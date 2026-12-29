@@ -160,7 +160,7 @@ it("lists what is in the project, with what is known of it", async () => {
     expect(partOf(root, "storefront")).toContain(words);
   }
   expect(partOf(root, "mailer")).toContain("mailer:1.3.0");
-  expect(partOf(root, "shop-db")).toContain("1 GB");
+  expect(partOf(root, "shop-db")).toContain("0.5 GB");
   expect(partOf(root, "shop-db")).toContain("orders and storefront");
   expect(sectionOf(root, "Endpoints").textContent).toContain("Everyone on the internet");
   expect(root.textContent).not.toContain("Works");

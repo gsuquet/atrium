@@ -5,7 +5,7 @@ import type {
   ResourceSeen,
   Unsettled,
 } from "@atrium/core";
-import { aMonth, audienceWords, count, euros, list } from "./words.ts";
+import { aMonth, audienceWords, count, euros, list, onPlace } from "./words.ts";
 
 export type Part = ComponentSeen | ResourceSeen;
 
@@ -34,6 +34,9 @@ export function openedBy({ openTo, unsettled }: EndpointSeen, owner: string): st
 }
 
 export const isComponent = (part: Part): part is ComponentSeen => "uses" in part;
+
+export const detailOf = (part: Part) =>
+  isComponent(part) ? `${part.typeName}, ${onPlace(part.runs)}` : part.typeName;
 
 export const partsOf = ({ components, resources }: ProjectSeen): Part[] => [
   ...components,

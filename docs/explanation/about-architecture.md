@@ -56,6 +56,43 @@ service behind Access gives one.
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
 
+## Who keeps the data
+
+A project asks for a database, file storage, a queue or a cache, and never for a provider.
+[Decision 9](../decisions/0009-the-platform-chooses-the-provider.md) says why. Atrium takes the place in this order:
+
+1. At home, when the project stays at home.
+2. The place that `resources` names for this kind of storage.
+3. Otherwise the place where the components that use it run, or that of the project when they run in several, then the
+   cheapest one. Home comes last, unless `first` is `home`.
+
+It passes over a place that does not speak the language that the code needs, or cannot hold the size. All this is in
+`platform.yaml`. An offer is a price a month, or a price with what else there is to know:
+
+```yaml
+spec:
+  resources:
+    file-storage: cloudflare
+  places:
+    cloudflare:
+      name: Cloudflare
+      backups: true
+      offers:
+        web-app: 0
+        file-storage: { cost: 0, backups: false }
+        database: { cost: 0, largest: 0.5, speaks: SQLite }
+```
+
+| Field | What it says |
+|---|---|
+| `resources.<type>` | The place that keeps new storage of this type. Without it, Atrium chooses |
+| `cost` | The price of one, each month |
+| `largest` | The most gigabytes that one can hold. Without it, Atrium offers every size |
+| `speaks` | What the code needs to talk to it, such as `PostgreSQL`. A project sees this word |
+| `backups` | Whether this kind is backed up, when it differs from the place |
+
+`resources` counts for new storage only. What exists stays where its file says, in `runs`, because its data is there.
+
 ## The life of a path
 
 A path is one thing you want to get done, such as Start a project. The website, the CLI and an agent all go through
@@ -126,12 +163,12 @@ through Atrium once, to the secret store, and are never written to a commit or a
 
 | File in Git | What it holds |
 |---|---|
-| `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
+| `platform.yaml` | The places with what they offer and cost, and whether they make backups, who keeps new storage (`resources`), the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
 | `groups/<group>.yaml` | The limits of what the group owns together, and whether its people run the platform |
 | `people/<person>.yaml` | An exception: limits of their own, or that they run the platform |
 | `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs, when it started |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
-| `projects/<project>/resources/<resource>.yaml` | The type and the size |
+| `projects/<project>/resources/<resource>.yaml` | The type, the size, and who keeps it (`runs`), written by Atrium |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
 
 Each file has the shape of a Kubernetes resource, for example:

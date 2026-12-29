@@ -106,7 +106,7 @@ it("adds a web app with a database, and changes what was chosen", async () => {
   await see(root, "Made and connected with it.");
   press(root, "Check it");
   await titled(root, "Add a web app called gift-cards to shop");
-  await see(root, "gift-cards-db, 1 GB. Backed up every night");
+  await see(root, "gift-cards-db, 0.5 GB. Backed up every night");
   press(root, "Add it");
   await see(root, "gift-cards is live");
 });
