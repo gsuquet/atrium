@@ -297,3 +297,102 @@ it.each([
   expect(row(name)).toBe(value);
   expect(JSON.stringify(press?.edit)).toContain(value);
 });
+
+const sqlite = { cost: 0, largest: 0.5, speaks: "SQLite", backups: false };
+
+function platformWith(cloud: Document, paid: Document, resources: Document = {}) {
+  const platform = documentOf("platform.yaml");
+  const places = platform.places as Record<string, { offers: Document }>;
+  return {
+    "platform.yaml": {
+      ...platform,
+      resources,
+      places: {
+        ...places,
+        cloud: { ...places.cloud, offers: { ...places.cloud?.offers, ...cloud } },
+        paid: { ...places.paid, offers: { ...places.paid?.offers, ...paid } },
+      },
+    },
+  };
+}
+
+it("keeps its database where the platform says, and counts both costs", () => {
+  const { written, row, question } = prepareAs(
+    "lea",
+    "component",
+    { ...answers, stores: "database" },
+    platformWith({}, {}, { database: "paid" }),
+  );
+  expect(written).toMatchObject({
+    [file]: { runs: "cloud" },
+    [`${shop}/resources/gift-cards-db.yaml`]: { runs: "paid" },
+  });
+  expect(row("Runs on")).toBe("Cloudflare");
+  expect(row("Cost")).toBe("About €9 a month");
+  expect(question("place")?.choices?.[0]).toMatchObject({
+    value: "cloud",
+    cost: "About €9 a month",
+  });
+});
+
+it("keeps its database beside itself, when that speaks the language of its code", () => {
+  const { "platform.yaml": base } = platformWith(
+    { database: sqlite },
+    { database: { cost: 9, speaks: "PostgreSQL" } },
+  );
+  const { home: _, ...places } = base.places as Record<string, Document>;
+  const changes = { "platform.yaml": { ...base, places } };
+  const asked = { ...answers, stores: "database" };
+  expect(prepareAs("lea", "component", asked, changes).fault("speaks")).toBe(
+    "Choose what your code speaks.",
+  );
+  const beside = prepareAs("lea", "component", { ...asked, speaks: "SQLite" }, changes);
+  expect(beside.row("With it, database")).toBe("gift-cards-db, 0.5 GB. No backup yet");
+  expect(beside.row("Your code must speak")).toBe("SQLite");
+  const other = prepareAs("lea", "component", { ...asked, speaks: "PostgreSQL" }, changes);
+  expect(other.written).toMatchObject({
+    [file]: { runs: "cloud" },
+    [`${shop}/resources/gift-cards-db.yaml`]: { gigabytes: 1, runs: "paid" },
+  });
+});
+
+it("takes a place that holds the usual size before a smaller one beside it", () => {
+  const changes = platformWith({ database: { cost: 0, largest: 0.1 } }, {});
+  const asked = { ...answers, stores: "database" };
+  const { written, row, question } = prepareAs("lea", "component", asked, changes);
+  expect(written).toMatchObject({
+    [`${shop}/resources/gift-cards-db.yaml`]: { gigabytes: 1, runs: "paid" },
+  });
+  expect(row("Cost")).toBe("About €9 a month");
+  expect(question("place")?.choices?.[0]?.cost).toBe("About €9 a month");
+});
+
+it.each(["cloud", "paid", "home"])("shows the price in %s with its database", (place) => {
+  const { question, row } = prepareAs("lea", "component", {
+    ...answers,
+    stores: "database",
+    place,
+  });
+  const chosen = question("place")?.choices?.find(({ value }) => value === place);
+  expect(chosen?.cost).toBe(place === "paid" ? "About €12 a month" : "€0");
+  expect(row("Cost")).toBe(chosen?.cost);
+});
+
+it("runs where there is no database, when another place keeps it", () => {
+  const platform = documentOf("platform.yaml");
+  const places = platform.places as Record<string, Document>;
+  const cloud = { ...places.cloud, offers: { "web-app": 0 } };
+  const asked = { ...answers, stores: "database" };
+  const { written } = prepareAs("lea", "component", asked, {
+    "platform.yaml": { ...platform, places: { ...places, cloud } },
+  });
+  expect(written).toMatchObject({
+    [file]: { runs: "cloud" },
+    [`${shop}/resources/gift-cards-db.yaml`]: { runs: "paid" },
+  });
+  expect(
+    prepareAs("lea", "component", asked, {
+      "platform.yaml": { ...platform, places: { cloud } },
+    }).obstacle?.title,
+  ).toBe("Nothing can hold this yet");
+});

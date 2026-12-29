@@ -16,7 +16,7 @@ import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
 import { changesOf, iconOfType, statusOfThing } from "../states.ts";
 import { isGone } from "../things.ts";
-import { aMonth, onPlace } from "../words.ts";
+import { aMonth } from "../words.ts";
 
 function backupOf({ type, backups }: ResourceSeen): string {
   if (type === "queue") return "None. What waits in it can be lost";
@@ -28,6 +28,9 @@ const factsOf = (resource: ResourceSeen) => [
   ...(resource.gigabytes === undefined
     ? []
     : [{ name: "Size", value: `${resource.gigabytes} GB` }]),
+  ...(resource.speaks === undefined
+    ? []
+    : [{ name: "Your code must speak", value: resource.speaks }]),
   { name: "Backup", value: backupOf(resource) },
   { name: "Cost", value: aMonth(resource.cost) },
 ];
@@ -51,7 +54,7 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
       back={{ label: props.project.name, href: hrefs.project(props.project.name) }}
       icon={iconOfType(props.thing.type)}
       status={statusOfThing(runs(), props.project, props.thing)}
-      lead={`${props.thing.typeName} in ${props.project.name}, ${onPlace(props.thing.runs)}`}
+      lead={`${props.thing.typeName} in ${props.project.name}`}
     >
       <Columns>
         <Column>

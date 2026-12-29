@@ -1,12 +1,12 @@
 import { type Document, filesOf, type Versions } from "@atrium/core";
 import type { People } from "./sign-in.ts";
 
-const everythingFor = (component: number, resource: number) => ({
+const everythingFor = (component: number, resource: number, database: Document) => ({
   "web-app": component,
   service: component,
   "background-job": component,
   "scheduled-task": component,
-  database: resource,
+  database: { cost: resource, ...database },
   "file-storage": resource,
   queue: resource,
   cache: resource,
@@ -19,19 +19,25 @@ export const documents: Readonly<Record<string, Document>> = filesOf({
     limits: { projects: 5, cost: 25 },
     retiredDays: 30,
     notRetired: ["atrium"],
+    resources: { "file-storage": "cloudflare" },
     places: {
       cloudflare: {
         name: "Cloudflare",
         previews: true,
         backups: true,
-        offers: everythingFor(0, 0),
+        offers: everythingFor(0, 0, { largest: 0.5, speaks: "SQLite" }),
       },
-      home: { name: "At home", home: true, images: true, offers: everythingFor(0, 0) },
+      home: {
+        name: "At home",
+        home: true,
+        images: true,
+        offers: everythingFor(0, 0, { speaks: "PostgreSQL" }),
+      },
       "google-cloud": {
         name: "Google Cloud",
         images: true,
         backups: true,
-        offers: everythingFor(3, 9),
+        offers: everythingFor(3, 9, { speaks: "PostgreSQL" }),
       },
     },
   },
@@ -64,7 +70,7 @@ export const documents: Readonly<Record<string, Document>> = filesOf({
   },
   "projects/shop/resources/shop-db.yaml": {
     type: "database",
-    gigabytes: 1,
+    gigabytes: 0.5,
     runs: "cloudflare",
   },
   "projects/shop/resources/shop-queue.yaml": { type: "queue", runs: "google-cloud" },
