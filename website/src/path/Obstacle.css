@@ -1,0 +1,18 @@
+.technical {
+  border: solid var(--line);
+  border-width: 1px 0;
+
+  summary {
+    min-height: 48px;
+    padding: 11px 0;
+    border-radius: 8px;
+    color: var(--link);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  p {
+    padding-bottom: 12px;
+    overflow-wrap: anywhere;
+  }
+}

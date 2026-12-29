@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { open, pressable } from "../testing.ts";
+import { open, pressable, texts } from "../testing.ts";
 import { Preview } from "./Preview.tsx";
 
 it("opens the preview and its change", () => {
@@ -18,4 +18,16 @@ it("opens the preview and its change", () => {
   );
   expect(pressable(root, "Change 52").getAttribute("href")).toBe("https://example.com/52");
   expect(pressable(root, "Put it live").getAttribute("href")).toBe("/paths/put-it-live");
+});
+
+it("offers nothing to press when there is no address, action or change", () => {
+  const root = open(() => (
+    <Preview
+      branch="stock"
+      detail="Shows what is in stock"
+      status={{ state: "running", word: "Checking" }}
+    />
+  ));
+  expect(texts(root, "a, button")).toEqual([]);
+  expect(root.querySelector(".notice-actions")).toBeNull();
 });

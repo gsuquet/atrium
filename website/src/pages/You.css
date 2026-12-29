@@ -1,0 +1,37 @@
+.you-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 760px;
+
+  .look {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 8px 8px 16px;
+    border-radius: 8px;
+    background: var(--raised);
+
+    h2 {
+      font-size: 1.0625rem;
+    }
+
+    .switch {
+      background: var(--ground);
+    }
+  }
+
+  code {
+    font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (forced-colors: active) {
+  .you-page .look {
+    border: 1px solid;
+  }
+}

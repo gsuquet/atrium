@@ -1,6 +1,160 @@
+import type { PlaceSeen, PlatformSeen } from "@atrium/core";
+import { createMemo, For, Match, Show, Switch } from "solid-js";
+import { api } from "../api.ts";
+import { Facts } from "../components/Facts.tsx";
+import { Mistakes } from "../components/Mistakes.tsx";
+import { Row, Rows } from "../components/Row.tsx";
+import { Tabs } from "../components/Tabs.tsx";
+import { go, hrefs, type PlatformTab } from "../router.ts";
 import type { PageProps } from "../routes.ts";
-import { Page } from "../shell/Page.tsx";
+import { Column, Page, Section } from "../shell/Page.tsx";
+import { count, euros, list } from "../words.ts";
+import { iconOfPlace, limitsInWords, whatRunsIn, whereItIs } from "./platformWords.ts";
+import "./Platform.css";
 
-export function Platform(_props: PageProps) {
-  return <Page title="Platform" />;
+const tabs: Record<string, PlatformTab | undefined> = {
+  Infrastructure: undefined,
+  Types: "types",
+  Rules: "rules",
+  Access: "access",
+};
+
+const keeps = ({ previews, backups }: PlaceSeen) => {
+  const kept = [...(previews ? ["previews"] : []), ...(backups ? ["backups"] : [])];
+  return kept.length > 0 ? `Makes ${list(kept)}.` : "No previews and no backups.";
+};
+
+function Infrastructure(props: { seen: PlatformSeen }) {
+  return (
+    <Section title="Where projects run">
+      <Rows>
+        <For each={props.seen.places}>
+          {(place) => (
+            <Row
+              title={place.name}
+              detail={`${whatRunsIn(place)}. ${keeps(place)}`}
+              icon={iconOfPlace(place)}
+              end={place.home ? whereItIs(place) : undefined}
+              href={hrefs.place(place.id)}
+            />
+          )}
+        </For>
+      </Rows>
+    </Section>
+  );
+}
+
+const onPlace = ({ name, home }: PlaceSeen) =>
+  home ? name.charAt(0).toLowerCase() + name.slice(1) : `on ${name}`;
+
+function typesIn(places: readonly PlaceSeen[]) {
+  const types = new Map<string, Map<number, string[]>>();
+  for (const place of places) {
+    for (const { name, cost } of place.offers) {
+      const prices = types.get(name) ?? new Map<number, string[]>();
+      types.set(name, prices.set(cost, [...(prices.get(cost) ?? []), onPlace(place)]));
+    }
+  }
+  return [...types].map(([name, prices]) => ({
+    name,
+    value: [...prices]
+      .sort(([one], [other]) => one - other)
+      .map(([cost, where]) => `${euros(cost)} ${where.join(" or ")}`)
+      .join(", "),
+  }));
+}
+
+function Types(props: { seen: PlatformSeen }) {
+  return (
+    <Section title="What a project can use" detail="Where each type can run, and its cost a month.">
+      <Facts facts={typesIn(props.seen.places)} />
+    </Section>
+  );
+}
+
+function Rules(props: { seen: PlatformSeen }) {
+  return (
+    <Section
+      title="What everyone follows"
+      detail="These rules are written in platform.yaml. To change one, change that file in Git."
+    >
+      <Facts
+        facts={[
+          {
+            name: props.seen.domains.length === 1 ? "Domain" : "Domains",
+            value: list(props.seen.domains) || "None",
+          },
+          {
+            name: "Each person may use",
+            value: limitsInWords(props.seen.limits),
+          },
+          { name: "Retired data is kept", value: count(props.seen.retiredDays, "day") },
+          {
+            name: "Atrium tries first",
+            value: props.seen.first === "home" ? "A place at home" : "The cheapest place",
+          },
+        ]}
+      />
+    </Section>
+  );
+}
+
+function Access(props: { seen: PlatformSeen }) {
+  return (
+    <Column>
+      <Show when={props.seen.faults.length > 0}>
+        <Section title="Files with a mistake" detail="Correct them in Git.">
+          <Mistakes mistakes={props.seen.faults} />
+        </Section>
+      </Show>
+      <Section title="Who may come in" detail="Each person has a file in people, in Git.">
+        <Rows>
+          <For each={props.seen.people}>
+            {({ name, runsPlatform, limits }) => (
+              <Row
+                title={name}
+                detail={limitsInWords(limits)}
+                icon="user"
+                end={runsPlatform ? "Runs the platform" : undefined}
+                href={hrefs.person(name)}
+              />
+            )}
+          </For>
+        </Rows>
+      </Section>
+    </Column>
+  );
+}
+
+export function Platform(props: PageProps) {
+  const seen = createMemo(() => api.platform());
+  const chosen = () =>
+    Object.keys(tabs).find((name) => tabs[name] === props.tab) ?? "Infrastructure";
+  return (
+    <Page title="Platform">
+      <Tabs
+        label="Platform"
+        tabs={Object.keys(tabs).map((name) => ({
+          name,
+          needsALook: name === "Access" && seen().faults.length > 0,
+        }))}
+        chosen={chosen()}
+        onChoose={(name) => go(hrefs.platform(tabs[name]), { stay: true })}
+      >
+        <div class="platform">
+          <Switch fallback={<Infrastructure seen={seen()} />}>
+            <Match when={props.tab === "types"}>
+              <Types seen={seen()} />
+            </Match>
+            <Match when={props.tab === "rules"}>
+              <Rules seen={seen()} />
+            </Match>
+            <Match when={props.tab === "access"}>
+              <Access seen={seen()} />
+            </Match>
+          </Switch>
+        </div>
+      </Tabs>
+    </Page>
+  );
 }

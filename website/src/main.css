@@ -51,8 +51,7 @@
 }
 
 body {
-  max-width: 1200px;
-  margin: 0 auto;
+  margin: 0;
   padding: 24px 20px;
   background: var(--ground);
   color: var(--text);
@@ -164,7 +163,7 @@ img,
 
 @media (min-width: 768px) {
   body {
-    padding: 36px 5% 64px;
+    padding: 36px max(5%, calc((100% - 1200px) / 2)) 64px;
   }
 
   h1 {

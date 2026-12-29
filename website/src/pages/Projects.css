@@ -1,0 +1,40 @@
+.project-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 16px 20px;
+
+  .project-card ul {
+    grid-template-columns: 13fr 8fr 13fr;
+  }
+}
+
+.retired-projects {
+  border-top: 1px solid var(--line);
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+
+    + li {
+      border-top: 1px solid var(--line);
+    }
+
+    > div {
+      display: flex;
+      flex: 1 1 12rem;
+      flex-direction: column;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    > div > a {
+      align-self: flex-start;
+      color: var(--link);
+      font-weight: 600;
+    }
+  }
+}

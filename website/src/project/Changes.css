@@ -1,0 +1,14 @@
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  + .day {
+    margin-top: 12px;
+  }
+
+  h3 {
+    color: var(--soft);
+    font-size: 0.9375rem;
+  }
+}
