@@ -186,7 +186,12 @@ describe("who can see a run", () => {
     });
     const undoWith = async (older: string[], name = "lea") => {
       const live = { id: "r3", name: "r3", note: "" };
-      const held = { live, previews: [], older: older.map((id) => ({ id, name: id, note: "" })) };
+      const held = {
+        belongsTo: { projects: ["shop"], file: "names.yaml" },
+        live,
+        previews: [],
+        older: older.map((id) => ({ id, name: id, note: "" })),
+      };
       const versions = async () => new Map([["code.example.com/lea/storefront", held]]);
       const adapters = { ...tooled, code: { ...tooled.code, versions } };
       return follow(adapters, { who: { name, agent: false }, id: "1", now });

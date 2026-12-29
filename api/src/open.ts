@@ -5,7 +5,7 @@ import {
   createGitHub,
   isKey,
   type KeptKeys,
-  keyOf,
+  keysOf,
   type Told,
 } from "@atrium/adapters/github";
 import {
@@ -75,11 +75,14 @@ function indexOf(
   behind: Behind,
 ) {
   const fetch = given ? { fetch: given } : {};
-  const keyTo = (may: "read" | "write") =>
-    keyOf({ app, repository, may, kept: memory.keys, tell, ...fetch });
-  const { code, lately, appliedBy } = createGitHub({
-    token: keyTo("read"),
-    tokenToWrite: keyTo("write"),
+  const keyTo = keysOf({ app, kept: memory.keys, tell, ...fetch });
+  const { code, lately, readVersions, appliedBy } = createGitHub({
+    token: keyTo("read", repository),
+    tokenToWrite: keyTo("write", repository),
+    components: {
+      token: keyTo("read"),
+      tokenToWriteIn: (address) => keyTo("write", address),
+    },
     repository,
     tell,
     alone: true,
@@ -89,6 +92,7 @@ function indexOf(
     files: createIndexed({
       source: code,
       lately,
+      readVersions,
       kept: keptInD1(index, repository, tell),
       behind,
     }),
@@ -114,11 +118,13 @@ export async function refreshIndex(
   const { files, deliveries } = indexOf(alone, setting, tell, () => {});
   if (by === "page") return files.catchUp();
   if (by === "delivery") return deliveries.catchUp();
+  let isFirst = false;
   try {
-    const { tidy } = await files.refresh({ readsFiles: by === "timer" });
-    if (by === "timer") await tidy();
+    const found = await files.refresh({ readsFiles: by === "timer" });
+    isFirst = found.isFirst;
+    if (by === "timer") await found.tidy();
   } finally {
-    if (by === "timer") await deliveries.refresh();
+    if (by === "timer" && !isFirst) await deliveries.refresh();
   }
 }
 

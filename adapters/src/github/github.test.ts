@@ -550,12 +550,12 @@ describe("What GitHub lists", () => {
     expect(await code.changes(listed)).toEqual([]);
   });
 
-  it("knows no versions yet, so it puts nothing live", async () => {
+  it("knows no versions without a key to the repositories, and moves nothing", async () => {
     const { github, code } = connect();
     expect((await code.versions(["github.com/lea/shop"])).size).toBe(0);
     const { revision: base } = await code.read();
     const edit = { kind: "live", repository: "github.com/lea/shop", version: "1" } as const;
-    expect(await code.save({ edit, base, pressed })).toBe("moved");
+    expect(await code.save({ edit, base, pressed })).toBe("refused");
     expect(github.pulls).toEqual([]);
   });
 });

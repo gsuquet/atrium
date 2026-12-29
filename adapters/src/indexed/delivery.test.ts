@@ -49,7 +49,7 @@ async function start(...changes: Change[]) {
     now: () => clock,
   });
   await keptInD1(database.kept, place).keep({
-    ...{ askedAt: begins, works: true, isMoving: false, gone: [] },
+    ...{ askedAt: begins, isWhole: true, works: true, isMoving: false, gone: [] },
     changes: changes.map((change) => ({ change, isOpen: false })),
   });
   const page = async () => Object.fromEntries(await indexed.delivery.progress(changes as never));

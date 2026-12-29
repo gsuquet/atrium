@@ -1,4 +1,4 @@
-import type { Change, Pressed } from "@atrium/core";
+import { type Change, type Code, type Edit, type Pressed, unreadVersions } from "@atrium/core";
 import { describe, expect, it, vi } from "vitest";
 import {
   keepsTheContractOf,
@@ -10,9 +10,11 @@ import {
 } from "../contract.ts";
 import { exampleGitHub, type GitHubStart } from "../github/example-github.test-support.ts";
 import { createGitHub } from "../github/index.ts";
+import { versions } from "../pretend/example.ts";
 import { createPretend } from "../pretend/index.ts";
+import type { FoundChange } from "./d1.ts";
 import { exampleDatabase } from "./example-database.test-support.ts";
-import { createIndexed, keptInD1 } from "./index.ts";
+import { createIndexed, keptInD1, type Setting } from "./index.ts";
 
 const place = "example/projects";
 const minutes = (count: number) => count * 60_000;
@@ -67,9 +69,15 @@ keepsTheContractOfCode("the index of GitHub, with checks that take time", beginO
 keepsTheContractOfChecks("the index of GitHub", beginOnGitHub(waits));
 
 const beginOnPretend = (checks: "pass" | "wait") => async (): Promise<VersionsStart> => {
-  const { adapters, finishChecks } = createPretend({ checks });
-  const { code: source } = adapters;
   const repository = "code.example.com/lea/storefront";
+  const { [repository]: storefront, ...others } = versions;
+  if (!storefront) throw new Error("The example has no storefront");
+  const belongsTo = { ...storefront.belongsTo, projects: ["garden"] };
+  const { adapters, finishChecks } = createPretend({
+    checks,
+    versions: { ...others, [repository]: { ...storefront, belongsTo } },
+  });
+  const { code: source } = adapters;
   const another = "code.example.com/lea/orders";
   const everything = {
     by: "sam",
@@ -88,6 +96,7 @@ const beginOnPretend = (checks: "pass" | "wait") => async (): Promise<VersionsSt
         isOpen: change.state === "checking",
       })),
       gone: [],
+      unread: [],
       tidy: async () => {},
     }),
     kept: keptInD1(exampleDatabase().kept, place),
@@ -376,7 +385,7 @@ describe("A change", () => {
     await all.refresh();
     await press(all);
     const lately: typeof all.setting.lately = async () => ({
-      ...{ revision: "r", works: true, changes: [], gone: [] },
+      ...{ revision: "r", works: true, changes: [], gone: [], unread: [] },
       tidy: async () => {},
     });
     await createIndexed({ ...all.setting, lately }).refresh();
@@ -473,17 +482,18 @@ describe("What the index keeps", () => {
   const stopped: Change = { id: "7", pressed, state: "stopped", because: "stuck" };
   const merged: Change = { id: "7", pressed, state: "merged", at: pressed.at, revision: "r" };
   const refreshed = (askedAt: number, change?: Change) => ({
-    ...{ askedAt, works: true, isMoving: false, gone: [] },
+    ...{ askedAt, isWhole: true, works: true, isMoving: false, gone: [] },
     changes: change ? [{ change, isOpen: change.state !== "merged" }] : [],
   });
   const begin = () => keptInD1(exampleDatabase().kept, place);
+  const belongsTo = { projects: [], file: "atrium.yaml" };
 
   it("is not replaced by a refresh that began earlier", async () => {
     const kept = begin();
     const files = { revision: "new", documents: new Map(), repositories: [] };
-    const versions = new Map([["a", { previews: [], older: [] }]]);
+    const versions = new Map([["a", { belongsTo, previews: [], older: [] }]]);
     await kept.keep({ ...refreshed(5, checking), files, versions });
-    await kept.keep(refreshed(10));
+    await kept.keep({ ...refreshed(10), versions });
     await kept.keep({
       ...refreshed(7, stopped),
       files: { ...files, revision: "old" },
@@ -492,6 +502,51 @@ describe("What the index keeps", () => {
     expect(await kept.change("7")).toEqual(checking);
     expect((await kept.read()).snapshot?.revision).toBe("new");
     expect(await kept.versions(["a"])).toEqual(versions);
+  });
+
+  it("is replaced by an earlier refresh where a later one did not look", async () => {
+    const kept = begin();
+    const old = { belongsTo, previews: [], older: [] };
+    const live = { ...old, live: { id: "1", name: "photos", note: "" } };
+    const changes = [{ change: merged, isOpen: false, repository: "a" }];
+    await kept.keep({ ...refreshed(5), versions: new Map([["a", old]]) });
+    await kept.keep({ ...refreshed(10), isWhole: false, versions: new Map([["b", old]]) });
+    await kept.keep({ ...refreshed(7), changes, versions: new Map([["a", live]]) });
+    expect(await kept.versions(["a"])).toEqual(new Map([["a", live]]));
+    expect(await kept.change("7")).toEqual(merged);
+    expect((await kept.read()).state?.readAt).toBe(10);
+    await kept.keep({ ...refreshed(6), versions: new Map([["a", old]]) });
+    expect(await kept.versions(["a"])).toEqual(new Map([["a", live]]));
+  });
+
+  it("fills the tables of an Atrium from before again", async () => {
+    const { kept: database } = exampleDatabase();
+    await keptInD1(database, place).keep(refreshed(5, merged));
+    const old = ["state", "versions"].flatMap((name) => [
+      `DROP TABLE ${name}_2`,
+      `CREATE TABLE ${name}_1 (place TEXT PRIMARY KEY, another TEXT)`,
+    ]);
+    await database.batch(old.map((query) => database.prepare(query)));
+    const kept = keptInD1(database, place);
+    expect(await kept.change("7")).toEqual(merged);
+    await kept.keep(refreshed(6));
+    expect((await kept.read()).state?.readAt).toBe(6);
+  });
+
+  it("is closed once Git says so, also after the change was merged", async () => {
+    const kept = begin();
+    await kept.keep({ ...refreshed(5), changes: [{ change: merged, isOpen: true }] });
+    await kept.keep({ ...refreshed(6), changes: [{ change: merged, isOpen: false }] });
+    expect((await kept.before()).changes).toMatchObject([{ isOpen: false }]);
+  });
+
+  it("lists the others when one change is too long for the list", async () => {
+    const kept = begin();
+    const long = { ...merged, id: "8", pressed: { ...pressed, stays: "x".repeat(500_000) } };
+    const changes = [long, merged].map((change) => ({ change, isOpen: false }));
+    await kept.keep({ ...refreshed(5), changes });
+    expect(await kept.changes(mine)).toEqual([merged]);
+    expect(await kept.change("8")).toEqual(long);
   });
 
   it("does not bring back what is gone", async () => {
@@ -596,9 +651,9 @@ describe("What the index keeps", () => {
 
   it("is what the refresh found when a page asked for versions before it", async () => {
     const kept = begin();
-    const versions = new Map([["a", { previews: [], older: [] }]]);
+    const versions = new Map([["a", { belongsTo, previews: [], older: [] }]]);
     await kept.keep({ ...refreshed(5), versions });
-    await kept.keepVersions(new Map([["a", undefined]]));
+    await kept.keepVersions(new Map([["a", undefined]]), 4);
     expect(await kept.versions(["a"])).toEqual(versions);
   });
 });
@@ -691,5 +746,290 @@ spec: { type: web-app, repository: code.example.com/lea/storefront, runs: cloud 
     expect(asked).toEqual([[repository]]);
     expect(await code.versions([repository])).toEqual(await adapters.code.versions([repository]));
     expect(asked).toHaveLength(1);
+  });
+
+  it("are read again when a press found others, so that the person sees those", async () => {
+    const all = connect({ files });
+    const repository = "code.example.com/lea/storefront";
+    let asked = 0;
+    let isGone = false;
+    const source: Code = {
+      ...all.setting.source,
+      async versions(repositories) {
+        asked += 1;
+        return isGone ? new Map() : adapters.code.versions(repositories);
+      },
+      save: async () => "moved",
+    };
+    const { code, refresh } = createIndexed({ ...all.setting, source });
+    await refresh();
+    isGone = true;
+    asked = 0;
+    const itself = await code.toPress?.("sam");
+    if (!itself || itself === "too-many") throw new Error("Too many");
+    await itself.read();
+    expect((await itself.versions([repository])).size).toBe(1);
+    expect(asked).toBe(0);
+    const edit: Edit = { kind: "live", repository, version: "photos", live: "notes" };
+    expect(await itself.save({ edit, base: "", pressed })).toBe("moved");
+    expect((await itself.versions([repository])).size).toBe(0);
+    expect(asked).toBe(1);
+  });
+
+  it("are still followed after another press, while one of them moves", async () => {
+    const all = connect({ files });
+    await all.refresh();
+    const at = new Date(all.github.time()).toISOString();
+    const change: Change = {
+      id: "sam.site.4",
+      pressed: { ...pressed, at },
+      state: "checking",
+    };
+    await all.setting.kept.keepSaved({ change }, all.github.time());
+    const itself = await all.code.toPress?.("sam");
+    if (!itself || itself === "too-many") throw new Error("Too many");
+    all.calls.length = 0;
+    await itself.read();
+    expect(all.calls).toEqual(["list"]);
+    all.github.wait(11_000);
+    await all.code.read();
+    expect(all.behind).toHaveBeenCalled();
+  });
+
+  it("are read behind a page only where a change moves, and everywhere by the timer", async () => {
+    const all = connect({ files });
+    const one = "code.example.com/lea/storefront";
+    const moving = "code.example.com/lea/other";
+    const other = {
+      "projects/shop/components/other.yaml": files["projects/shop/components/site.yaml"].replace(
+        one,
+        moving,
+      ),
+    };
+    all.github.push(other);
+    const asked: string[][] = [];
+    const readVersions = async (repositories: readonly string[]) => {
+      asked.push([...repositories].sort());
+      return { found: new Map(), unread: [] };
+    };
+    const { catchUp, refresh } = createIndexed({ ...all.setting, readVersions });
+    await refresh();
+    const at = new Date(all.github.time()).toISOString();
+    const change: Change = { id: "sam.site.4", pressed: { ...pressed, at }, state: "checking" };
+    await all.setting.kept.keepSaved({ change, repository: moving }, all.github.time());
+    all.github.wait(11_000);
+    await catchUp();
+    await refresh();
+    expect(asked).toEqual([[moving, one], [moving], [moving, one]]);
+  });
+
+  it("stay as they were while GitHub does not give them, and the rest goes on", async () => {
+    const all = connect({ files });
+    let isAway = false;
+    const source = {
+      ...all.setting.source,
+      versions: async (repositories: readonly string[]) => {
+        if (isAway) throw new Error("away");
+        return adapters.code.versions(repositories);
+      },
+    };
+    const { code, refresh } = createIndexed({ ...all.setting, source });
+    await refresh();
+    isAway = true;
+    all.github.push(kim);
+    await refresh();
+    const repository = "code.example.com/lea/storefront";
+    expect(await code.versions([repository])).toEqual(await adapters.code.versions([repository]));
+    expect((await code.read()).documents.has("people/kim.yaml")).toBe(true);
+  });
+
+  it("keep the change that nobody could look at, and do not follow it forever", async () => {
+    const all = connect({ files });
+    await all.refresh();
+    const at = new Date(all.github.time()).toISOString();
+    const change: Change = { id: "sam.site.4", pressed: { ...pressed, at }, state: "checking" };
+    await all.setting.kept.keepSaved({ change }, all.github.time());
+    all.github.wait(minutes(5));
+    await all.refresh();
+    expect((await all.setting.kept.read()).state?.movedAt).toBeGreaterThan(0);
+    all.github.wait(minutes(15));
+    await all.refresh();
+    expect(await all.code.change("sam.site.4")).toMatchObject({ state: "checking" });
+    expect((await all.setting.kept.read()).state?.movedAt).toBe(0);
+    all.github.wait(minutes(30 * 24 * 60));
+    await all.refresh();
+    expect(await all.code.change("sam.site.4")).toBeUndefined();
+  });
+
+  it("keep the row of a repository that GitHub did not answer about", async () => {
+    const all = connect({ files });
+    const repository = "code.example.com/lea/storefront";
+    await createIndexed({ ...all.setting, source: adapters.code }).refresh();
+    const before = await all.setting.kept.versions([repository]);
+    const readVersions = async () => ({ found: new Map(), unread: [repository] });
+    await createIndexed({ ...all.setting, readVersions }).refresh();
+    expect(await all.setting.kept.versions([repository])).toEqual(before);
+  });
+});
+
+describe("A change of versions", () => {
+  const one = "code.example.com/lea/one";
+  const two = "code.example.com/lea/two";
+  const component = (name: string) => `apiVersion: atrium.gsuquet.com/v1alpha1
+kind: Component
+metadata: { name: ${name} }
+spec: { type: web-app, repository: code.example.com/lea/${name}, runs: cloud }
+`;
+  const files = {
+    "projects/shop/components/one.yaml": component("one"),
+    "projects/shop/components/two.yaml": component("two"),
+  };
+
+  function follow() {
+    const all = connect({ files });
+    const asked: string[][] = [];
+    const looked: (readonly string[] | undefined)[] = [];
+    const answer = { changes: [] as FoundChange[], isAway: false };
+    const lately: Setting["lately"] = async ({ repositories, waiting }) => {
+      const { revision } = await all.setting.source.read();
+      looked.push(repositories);
+      return {
+        ...{ revision, works: true, gone: [], tidy: async () => {} },
+        changes: repositories ? answer.changes : [],
+        unread: repositories ? [] : waiting,
+      };
+    };
+    const readVersions: Setting["readVersions"] = async (repositories) => {
+      asked.push([...repositories].sort());
+      if (answer.isAway) throw new Error("away");
+      return { found: new Map(), unread: [] };
+    };
+    const at = new Date(all.github.time()).toISOString();
+    const checking: Change = { id: "lea.two.4", pressed: { ...pressed, at }, state: "checking" };
+    const merged: Change = { ...checking, state: "merged", at, revision: "r", repository: two };
+    const indexed = createIndexed({ ...all.setting, lately, readVersions });
+    const isMoving = async () => ((await all.setting.kept.read()).state?.movedAt ?? 0) > 0;
+    const pageLater = () => {
+      all.github.wait(11_000);
+      return indexed.catchUp();
+    };
+    return { ...all, ...indexed, asked, looked, answer, checking, merged, isMoving, pageLater };
+  }
+
+  it("is followed in its repository, also when only a refresh found it", async () => {
+    const { refresh, answer, checking, merged, asked, code, pageLater } = follow();
+    await refresh();
+    answer.changes = [{ change: checking, isOpen: true, repository: two }];
+    await pageLater();
+    answer.changes = [{ change: merged, isOpen: false, repository: two }];
+    await pageLater();
+    expect(asked).toEqual([[one, two], [one, two], [two]]);
+    expect(await code.change("lea.two.4")).toEqual(merged);
+  });
+
+  it("is found by the first refresh of an empty index", async () => {
+    const { refresh, answer, merged, looked, code } = follow();
+    answer.changes = [{ change: merged, isOpen: false, repository: two }];
+    await refresh();
+    expect(looked).toEqual([[one, two]]);
+    expect(await code.change("lea.two.4")).toEqual(merged);
+  });
+
+  it("stays after a day when a press did not look at it", async () => {
+    const { refresh, answer, checking, code, github } = follow();
+    answer.changes = [{ change: checking, isOpen: true, repository: two }];
+    await refresh();
+    github.wait(minutes(25 * 60));
+    const itself = await code.toPress?.("sam");
+    if (!itself || itself === "too-many") throw new Error("Too many");
+    await itself.read();
+    expect(await code.change("lea.two.4")).toEqual(checking);
+  });
+
+  it("moves until its versions were read and Git closed it", async () => {
+    const { refresh, answer, checking, merged, isMoving, pageLater } = follow();
+    answer.changes = [{ change: checking, isOpen: true, repository: two }];
+    await refresh();
+    answer.changes = [{ change: merged, isOpen: true, repository: two }];
+    await pageLater();
+    expect(await isMoving()).toBe(true);
+    answer.changes = [{ change: merged, isOpen: false, repository: two }];
+    answer.isAway = true;
+    await pageLater();
+    expect(await isMoving()).toBe(true);
+    answer.isAway = false;
+    await pageLater();
+    expect(await isMoving()).toBe(false);
+  });
+
+  it("is still followed when a press comes before its versions were read", async () => {
+    const { refresh, answer, checking, merged, isMoving, pageLater, code } = follow();
+    answer.changes = [{ change: checking, isOpen: true, repository: two }];
+    await refresh();
+    answer.changes = [{ change: merged, isOpen: false, repository: two }];
+    answer.isAway = true;
+    await pageLater();
+    const itself = await code.toPress?.("sam");
+    if (!itself || itself === "too-many") throw new Error("Too many");
+    await itself.read();
+    expect(await isMoving()).toBe(true);
+  });
+
+  it("is followed under the name that the files give its repository", async () => {
+    const { refresh, answer, merged, asked, isMoving, pageLater, checking } = follow();
+    const capital = "code.example.com/Lea/Two";
+    answer.changes = [{ change: checking, isOpen: true, repository: capital }];
+    await refresh();
+    answer.changes = [
+      { change: { ...merged, repository: capital }, isOpen: false, repository: capital },
+    ];
+    await pageLater();
+    expect(asked).toEqual([[one, two], [two]]);
+    expect(await isMoving()).toBe(false);
+  });
+
+  it("is known to have ended, however many came later", async () => {
+    const all = follow();
+    await all.refresh();
+    const old = { ...all.merged, pressed: { ...pressed, at: "2026-01-01T12:00:00Z" } };
+    const later = Array.from({ length: 300 }, (_, index) => ({
+      ...all.merged,
+      id: `lea.one.${index}`,
+    }));
+    const changes = [old, ...later].map((change) => ({ change, isOpen: false }));
+    const askedAt = all.github.time();
+    await all.setting.kept.keep({
+      ...{ askedAt, isWhole: true, works: true, isMoving: false, gone: [] },
+      changes,
+    });
+    let ended: unknown;
+    const lately: Setting["lately"] = async ({ settled }) => {
+      ended = await settled(["lea.two.4", "lea.one.299", "lea.two.5"]);
+      const { revision } = await all.setting.source.read();
+      return { revision, works: true, changes: [], gone: [], unread: [], tidy: async () => {} };
+    };
+    await createIndexed({ ...all.setting, lately }).refresh();
+    expect(ended).toEqual([
+      { id: "lea.one.299", isMerged: true },
+      { id: "lea.two.4", isMerged: true },
+    ]);
+  });
+
+  it("does not make a page say that nobody has access when nobody answered", async () => {
+    const all = follow();
+    await all.refresh();
+    const readVersions = vi.fn(async () => ({
+      found: new Map(),
+      unread: ["code.example.com/new"],
+    }));
+    const { code } = createIndexed({ ...all.setting, readVersions });
+    const found = await code.versions([one, "code.example.com/new"]);
+    expect(found).toEqual(new Map([["code.example.com/new", unreadVersions]]));
+    expect(await code.versions([one, "code.example.com/new"])).toEqual(found);
+    expect(readVersions).toHaveBeenCalledOnce();
+    const read = { belongsTo: { projects: [], file: "" }, previews: [], older: [] };
+    const again = new Map([["code.example.com/new", read]]);
+    await all.setting.kept.keepVersions(again, all.github.time());
+    expect(await code.versions(["code.example.com/new"])).toEqual(again);
   });
 });

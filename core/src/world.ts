@@ -15,7 +15,7 @@ import { holderPath, projectPath } from "./files.ts";
 import type { Run } from "./follow.ts";
 import { asGroup, called, groupIn } from "./owners.ts";
 import { costAt, keepsData } from "./places.ts";
-import type { Versions } from "./ports.ts";
+import type { Held, Versions } from "./ports.ts";
 
 export interface Check {
   state: "ok" | "bad";
@@ -185,8 +185,40 @@ export const sharing = (world: World, component: Component): string[] => [
 export const runsNow = ({ description }: World, { project, runs }: Claim) =>
   runs && !description.projects.get(project)?.retired;
 
-export const versionsOf = (world: World, component: Component): Versions =>
-  world.versions.get(repositoryOf(component) ?? "") ?? { previews: [], older: [] };
+type Read = ReadonlyMap<string, Versions>;
+
+export const unreadVersions: Versions = {
+  belongsTo: { projects: [], file: "" },
+  previews: [],
+  older: [],
+  isUnread: true,
+};
+
+export function whyClosed(read: Read, component: Component): string | undefined {
+  const { name, project } = component;
+  const found = read.get(repositoryOf(component) ?? "");
+  if (!found) {
+    return `Atrium has no access to the repository of ${name}. Ask the people who run the platform if it can have it.`;
+  }
+  if (found.isUnread) {
+    return `Atrium could not read the repository of ${name} now. What runs is the same. Try again later.`;
+  }
+  const { projects, file } = found.belongsTo;
+  if (!projects.includes(project)) {
+    return `The repository of ${name} does not name ${project} as its project. Add ${project} to ${file} there first.`;
+  }
+  return found.isUnguarded
+    ? `The repository of ${name} does not hold every change to a check on an up-to-date branch. Ask the people who run the platform to set that.`
+    : undefined;
+}
+
+export function heldIn(read: Read, component: Component): Held {
+  const found = read.get(repositoryOf(component) ?? "");
+  return found && !whyClosed(read, component) ? found : { previews: [], older: [] };
+}
+
+export const versionsOf = ({ versions }: World, component: Component): Held =>
+  heldIn(versions, component);
 
 export const goesLive = (world: World, component: Component) =>
   world.place(component.runs).previews && repositoryOf(component) !== undefined;

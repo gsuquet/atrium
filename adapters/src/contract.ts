@@ -108,6 +108,12 @@ type Begin<S> = () => S | Promise<S>;
 
 const asked = { by: pressed.by, projects: [], last: 50 };
 
+const pressedFor = ({ kind }: Edit, things: readonly string[]): Pressed => ({
+  ...pressed,
+  things,
+  ...(kind === "write" ? {} : { path: kind }),
+});
+
 async function proposed(
   { adapters: { code } }: Start,
   edit: Edit,
@@ -115,7 +121,7 @@ async function proposed(
   things = pressed.things,
 ) {
   const revision = base ?? (await code.read()).revision;
-  return code.save({ edit, base: revision, pressed: { ...pressed, things } });
+  return code.save({ edit, base: revision, pressed: pressedFor(edit, things) });
 }
 
 async function settled({ adapters: { code }, settle }: Start, saved: Saved, failed?: string) {
@@ -154,7 +160,9 @@ async function versionsOf({ adapters: { code }, repository }: VersionsStart) {
 async function readyVersions(start: VersionsStart) {
   const versions = await versionsOf(start);
   const { live, previews, older } = versions;
-  const preview = previews.find(({ works, checks, fits }) => works && checks === "passed" && fits);
+  const preview = previews.find(
+    ({ works, checks, fits }) => works !== false && checks === "passed" && fits,
+  );
   const [before] = older;
   if (!live || !preview || !before) {
     throw new Error("It must start with a live version, an older one and a preview that is ready");
@@ -258,8 +266,9 @@ export function keepsTheContractOfVersions(tool: string, begin: Begin<VersionsSt
         version: preview.id,
         live: live.id,
       });
-      expect(change).toMatchObject({ pressed, repository });
+      expect(change).toMatchObject({ pressed: { ...pressed, path: "live" }, repository });
       expect(await versionsOf(start)).toEqual({
+        belongsTo: versions.belongsTo,
         live: preview,
         previews: versions.previews.filter(({ id }) => id !== preview.id).map(sameContent),
         older: expect.any(Array),
@@ -286,6 +295,7 @@ export function keepsTheContractOfVersions(tool: string, begin: Begin<VersionsSt
       const { versions, live, before } = await readyVersions(start);
       await merge(start, { kind: "back", repository, version: before.id, live: live.id });
       expect(await versionsOf(start)).toEqual({
+        belongsTo: versions.belongsTo,
         live: before,
         previews: versions.previews.map(sameContent),
         older: expect.any(Array),
@@ -309,6 +319,39 @@ export function keepsTheContractOfVersions(tool: string, begin: Begin<VersionsSt
       const { repository } = start;
       const edit: Edit = { kind, repository, version, live: live.id, ...stale };
       expect(wasLate(await settled(start, await proposed(start, edit)))).toBe(true);
+      expect(await versionsOf(start)).toEqual(versions);
+    });
+
+    it("puts nothing live that is not ready", async () => {
+      const start = await begin();
+      const { live, previews } = await versionsOf(start);
+      const { repository } = start;
+      const waiting = previews.filter((one) => one.checks !== "passed" || !one.fits);
+      expect(waiting).not.toEqual([]);
+      for (const { id } of waiting) {
+        const edit = { kind: "live", repository, version: id, live: live?.id ?? "" } as const;
+        expect(await proposed(start, edit)).toBe("moved");
+      }
+    });
+
+    it("says to which projects a repository belongs, and moves it for no other", async () => {
+      const start = await begin();
+      const { repository } = start;
+      const { versions, live, preview, before } = await readyVersions(start);
+      expect(versions.belongsTo).toEqual({
+        projects: expect.arrayContaining([pressed.project]),
+        file: expect.stringMatching(/./),
+      });
+      const { code } = start.adapters;
+      const { revision: base } = await code.read();
+      for (const [kind, version] of [
+        ["live", preview.id],
+        ["back", before.id],
+      ] as const) {
+        const edit: Edit = { kind, repository, version, live: live.id };
+        const strange = { ...pressed, project: "meadow" };
+        expect(await code.save({ edit, base, pressed: strange })).toBe("refused");
+      }
       expect(await versionsOf(start)).toEqual(versions);
     });
 

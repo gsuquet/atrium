@@ -1,15 +1,17 @@
 import type { Run } from "./follow.ts";
 import { versionOf } from "./path-common.ts";
-import type { Version, Versions } from "./ports.ts";
+import type { Held, Version } from "./ports.ts";
 
 export interface Unsettled {
   run: string;
   state: "moving" | "failed";
 }
 
+export type Next = Version & { state: Unsettled["state"]; noReport?: true };
+
 export interface OnLive {
   runs?: Version;
-  next?: Version & { state: Unsettled["state"] };
+  next?: Next;
   neverRan: ReadonlySet<string>;
 }
 
@@ -44,7 +46,7 @@ function idOnLive(events: readonly Run[], held: string): string | undefined {
     } else if (comesBack) {
       return undefined;
     } else if (works) {
-      return run.moves?.to ?? version;
+      return version;
     } else if (run.path === "component" || isLost(run)) {
       return undefined;
     } else if (run.path === "bring") {
@@ -59,7 +61,7 @@ function idOnLive(events: readonly Run[], held: string): string | undefined {
 const starts = ["component", "retire", "bring"];
 const moves = ["live", "back"];
 
-function neverRanIn(events: readonly Run[], { older }: Versions): ReadonlySet<string> {
+function neverRanIn(events: readonly Run[], { older }: Held): ReadonlySet<string> {
   const tried = events.flatMap(({ moves: move, state }) => (move ? [{ ...move, state }] : []));
   const ran = tried.flatMap(({ from, to, state }, index) => {
     const cameLive = tried.slice(index + 1).find((earlier) => earlier.to === from);
@@ -73,7 +75,7 @@ export function onLive(
   runs: readonly Run[],
   component: string,
   together: readonly string[],
-  versions: Versions,
+  versions: Held,
 ): OnLive {
   const { live, older } = versions;
   const events = runs.filter(
@@ -92,7 +94,11 @@ export function onLive(
   const known = older.find((version) => version.id === id);
   return {
     ...(id === undefined ? {} : { runs: known ?? { id, name: id, note: "" } }),
-    next: { ...live, state: stateOf(last) },
+    next: {
+      ...live,
+      state: stateOf(last),
+      ...(last.state === "running" && last.noReport ? { noReport: true } : {}),
+    },
     neverRan,
   };
 }

@@ -49,6 +49,7 @@ for (let project = 0; project < projects; project += 1) {
 
 const another = { ...answers, name: "meadow" };
 const endpoint = { what: "web-0-0", name: "web.example.com", who: "sign-in" };
+const component = { what: "web-0-0" };
 const pullRequestsOfOthers = 300;
 const changesOf = { "a GitHub key": 100, "its own key": 300 };
 
@@ -97,6 +98,28 @@ const waysIn = {
   "its own key": (fetch: Fetch, index: Database) => createAtrium(aloneWith(fetch, index), () => {}),
 };
 
+const landedInEach = 20;
+const openInEach = 10;
+
+function siteOf(project: number, author: string) {
+  const name = `web-${project}`;
+  const site = exampleGitHub({
+    address: `sam/${name}`,
+    checks: ["types"],
+    files: { ".github/atrium.yaml": file("Repository", name, `projects: [project-${project}]`) },
+  });
+  for (let made = 1; made <= landedInEach + openInEach; made += 1) {
+    const branch = `page-${made}`;
+    site.branch(branch);
+    site.push({ [`${branch}.html`]: branch }, `feat: add ${branch}`, branch);
+    const { number } = site.propose({ branch, title: `feat: add ${branch}`, author });
+    if (made <= landedInEach) site.mergeByHand(number);
+  }
+  site.updateBranch(String(landedInEach + openInEach));
+  site.finishChecks(String(landedInEach + openInEach));
+  return site;
+}
+
 type WayIn = keyof typeof waysIn;
 
 function sendBy(wayIn: WayIn, address: string, body?: object) {
@@ -108,7 +131,14 @@ function sendBy(wayIn: WayIn, address: string, body?: object) {
 
 async function busyGitHub(wayIn: WayIn) {
   const isAlone = wayIn === "its own key";
-  const github = exampleGitHub({ files, people, app, checks: isAlone ? ["files"] : [] });
+  const sites = Array.from({ length: projects }, (_, project) => siteOf(project, "lea"));
+  const github = exampleGitHub({
+    files,
+    people,
+    app,
+    checks: isAlone ? ["files"] : [],
+    beside: sites,
+  });
   const author = isAlone ? "atrium[bot]" : "sam";
   github.wait(Date.now() - github.time());
   const index = exampleDatabase().kept;
@@ -140,10 +170,13 @@ async function busyGitHub(wayIn: WayIn) {
 function recording<Asked extends unknown[]>(answers: string[], ask: (...asked: Asked) => unknown) {
   return async (...asked: Asked) => {
     const answer = await ask(...asked);
-    answers.push(answer instanceof Response ? await answer.clone().text() : JSON.stringify(answer));
+    answers.push(JSON.stringify(answer));
     return answer as never;
   };
 }
+
+const askedIn = (url: string, { body }: RequestInit) =>
+  `${url} ${String(body).split('","variables":', 1)}`;
 
 function replaying(answers: readonly string[]) {
   let next = 0;
@@ -156,17 +189,28 @@ function replaying(answers: readonly string[]) {
 function recordedBy({ github, index }: Awaited<ReturnType<typeof busyGitHub>>) {
   const answersOfGitHub: string[] = [];
   const answersOfIndex: string[] = [];
-  const fetch: Fetch = recording(answersOfGitHub, github.fetch);
+  const questionsToGitHub: string[] = [];
+  const fetch: Fetch = async (url, init) => {
+    const answer = await github.fetch(url, init);
+    questionsToGitHub.push(askedIn(url, init));
+    answersOfGitHub.push(await answer.clone().text());
+    return answer;
+  };
   const database: Database = { ...index, batch: recording(answersOfIndex, index.batch) };
   const forget = () => {
     answersOfGitHub.length = 0;
+    questionsToGitHub.length = 0;
     answersOfIndex.length = 0;
   };
   const replayed = (): [Fetch, Database] => {
-    const gitHub = replaying(answersOfGitHub);
+    const gitHub = new Map<string, () => string>();
+    for (const question of new Set(questionsToGitHub)) {
+      const isIt = (_: string, index: number) => questionsToGitHub[index] === question;
+      gitHub.set(question, replaying(answersOfGitHub.filter(isIt)));
+    }
     const kept = replaying(answersOfIndex);
     return [
-      async () => new Response(gitHub()),
+      async (url, init) => new Response(gitHub.get(askedIn(url, init))?.()),
       { ...index, batch: async () => JSON.parse(kept()) },
     ];
   };
@@ -186,13 +230,20 @@ async function middleTimeOf(prepare: () => Promise<() => Promise<void>>): Promis
   return times[(runs - 1) / 2] ?? Number.POSITIVE_INFINITY;
 }
 
+interface Prepared {
+  seen: string;
+  questions: { key: string; value?: string }[];
+}
+
 async function measured(wayIn: WayIn, address: string, asked?: Record<string, string>) {
   const { fetch, database, forget, replayed, calls } = recordedBy(await busyGitHub(wayIn));
   const atrium = () => waysIn[wayIn](fetch, database);
   const body = asked && { answers: asked, seen: "" };
   if (body && address.endsWith("press")) {
     const prepared = await atrium()(sendBy(wayIn, address.replace("press", "prepare"), body));
-    Object.assign(body, await prepared.json(), { answers: asked });
+    const { seen, questions } = (await prepared.json()) as Prepared;
+    const all = Object.fromEntries(questions.map(({ key, value }) => [key, value ?? ""]));
+    Object.assign(body, { seen, answers: { ...all, ...asked } });
   }
   forget();
   const first = await atrium()(sendBy(wayIn, address, body));
@@ -207,23 +258,34 @@ async function measured(wayIn: WayIn, address: string, asked?: Record<string, st
   return { calls: calls(), milliseconds };
 }
 
+const everyWay: [string, Record<string, string>?][] = [
+  ["status"],
+  ["me"],
+  ["projects"],
+  ["platform"],
+  ["paths"],
+  ["changes"],
+  ["changes/1"],
+  ["notices"],
+  ["paths/project/prepare", another],
+  ["paths/project/press", another],
+  ["paths/endpoint/prepare", endpoint],
+  ["paths/endpoint/press", endpoint],
+];
+const withItsKey: typeof everyWay = [
+  ["paths/live/prepare", component],
+  ["paths/live/press", component],
+  ["paths/back/prepare", component],
+  ["paths/back/press", component],
+];
+
 afterEach(() => vi.restoreAllMocks());
 
-describe.each(Object.keys(waysIn) as WayIn[])("With %s", (wayIn) => {
-  it.each([
-    ["status"],
-    ["me"],
-    ["projects"],
-    ["platform"],
-    ["paths"],
-    ["changes"],
-    ["changes/1"],
-    ["notices"],
-    ["paths/project/prepare", another],
-    ["paths/project/press", another],
-    ["paths/endpoint/prepare", endpoint],
-    ["paths/endpoint/press", endpoint],
-  ] as [string, Record<string, string>?][])("%s stays under the limits", async (...route) => {
+describe.each([
+  ["a GitHub key", everyWay],
+  ["its own key", [...everyWay, ...withItsKey]],
+] as const)("With %s", (wayIn, routes) => {
+  it.each(routes)("%s stays under the limits", async (...route) => {
     const { calls, milliseconds } = await measured(wayIn, ...route);
     console.log(`${wayIn}, ${route[0]}: ${calls} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
     const isPage = wayIn === "its own key" && !route[0].endsWith("press");

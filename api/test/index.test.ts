@@ -17,8 +17,8 @@ const tables = [
   "files_1",
   "changes_1",
   "lists_1",
-  "versions_1",
-  "state_1",
+  "versions_2",
+  "state_2",
   "presses_1",
   "delivery_1",
 ];
@@ -83,7 +83,10 @@ const manyChanges = Array.from(
   },
 );
 const manyRepositories = Array.from({ length: 40 }, (_, index) => `a.example/sam/web-${index}`);
-const versions = new Map(manyRepositories.map((name) => [name, { previews: [], older: [] }]));
+const belongsTo = { projects: [], file: "atrium.yaml" };
+const versions = new Map(
+  manyRepositories.map((name) => [name, { belongsTo, previews: [], older: [] }]),
+);
 
 function counting(database: Database) {
   const rows = { read: 0, written: 0 };
@@ -105,6 +108,7 @@ function counting(database: Database) {
 describe("The rows of the index", () => {
   const refreshed = (askedAt: number) => ({
     askedAt,
+    isWhole: true,
     works: true,
     isMoving: false,
     files: { revision: "r", documents: new Map(), repositories: manyRepositories },

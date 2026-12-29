@@ -30,15 +30,22 @@ export interface Version {
 
 export interface Preview extends Version {
   address?: string;
-  works: boolean;
+  works?: boolean;
   checks: "passed" | "running" | "failed";
   fits: boolean;
+  asksMore?: boolean;
 }
 
-export interface Versions {
+export interface Held {
   live?: Version;
   previews: Preview[];
   older: Version[];
+}
+
+export interface Versions extends Held {
+  belongsTo: { projects: readonly string[]; file: string };
+  isUnguarded?: boolean;
+  isUnread?: boolean;
 }
 
 export type Edit =

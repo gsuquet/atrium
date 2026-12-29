@@ -1,6 +1,7 @@
 import type { MergedChange, Pressed, Progress } from "@atrium/core";
 import { describe, expect, it } from "vitest";
 import { type DeliveryStart, keepsTheContractOf, keepsTheContractOfDelivery } from "../contract.ts";
+import { storefrontOfGarden, versionsOfGarden } from "../pretend/example-garden.test-support.ts";
 import { createPretend } from "../pretend/index.ts";
 import { account, exampleCloudflare, token } from "./example-cloudflare.test-support.ts";
 import { createCloudflareWorkers, type Setting } from "./index.ts";
@@ -39,14 +40,14 @@ const filesChange = (revision: string, id = "1"): MergedChange => {
 keepsTheContractOf("delivery", start().delivery);
 
 keepsTheContractOfDelivery("Cloudflare", (): DeliveryStart => {
-  const { adapters, finishChecks } = createPretend();
+  const { adapters, finishChecks } = createPretend({ versions: versionsOfGarden });
   const files = new Map<string, Progress>();
   const { cloudflare, delivery } = start({ files: async () => files });
   cloudflare.add("storefront");
   cloudflare.deploy("storefront", cloudflare.upload("storefront"));
   return {
     adapters: { code: adapters.code, delivery },
-    repository: "code.example.com/lea/storefront",
+    repository: storefrontOfGarden,
     another: "code.example.com/lea/orders",
     component: "storefront",
     settle: finishChecks,

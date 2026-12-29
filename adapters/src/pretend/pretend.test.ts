@@ -10,13 +10,14 @@ import {
   keepsTheContractOfVersions,
   keepsTheContractOfVersionsThatWait,
 } from "../contract.ts";
+import { storefrontOfGarden, versionsOfGarden } from "./example-garden.test-support.ts";
 import { createPretend, openPretend } from "./index.ts";
 
 const begin = (checks: "pass" | "wait") => (): DeliveryStart => {
-  const { adapters, finishChecks, deliver } = createPretend({ checks });
+  const { adapters, finishChecks, deliver } = createPretend({ checks, versions: versionsOfGarden });
   return {
     adapters,
-    repository: "code.example.com/lea/storefront",
+    repository: storefrontOfGarden,
     another: "code.example.com/lea/orders",
     component: "storefront",
     settle: finishChecks,

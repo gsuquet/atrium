@@ -21,7 +21,8 @@ While only some of the settings below are there, Atrium opens to nobody and says
 
 1. [Create a GitHub App](https://github.com/settings/apps/new). Name it, for example, `atrium-<your login>`, write the address of
    Atrium as its homepage, and switch off **Active** under **Webhook**.
-2. Under **Repository permissions**, choose these and nothing else:
+2. Under **Repository permissions**, choose these and nothing else. To put versions live, you
+   add one more later, to read only:
 
     | Permission | Access |
     |---|---|
@@ -130,6 +131,9 @@ says that Cloudflare does not work, and a version has no report.
 2. Start a project, then retire it. Atrium asks for the name of the project, and your passkey.
 3. Look in the repository: two pull requests by the App, each merged, and each saying that you pressed.
 
+To put the versions of a component live as well, go on with
+[How to let Atrium put a component live](how-to-put-a-component-live.md).
+
 ## When something goes wrong
 
 * **Somebody took over Atrium, or its private key.** [Suspend the App](https://github.com/settings/installations) on GitHub: this
@@ -146,7 +150,7 @@ says that Cloudflare does not work, and a version has no report.
   that does not answer, and the `fault` says why. On the free plan, all databases of the account together may read 5 million
   rows a day. After that, nothing works until midnight UTC.
 * **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_1; DROP TABLE changes_1; DROP
-  TABLE lists_1; DROP TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 200 pull
+  TABLE lists_1; DROP TABLE versions_2; DROP TABLE state_2; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 200 pull
   requests.
 * **A change has no report.** The status says whether Cloudflare works. The log of the Worker has a
   `fault` when Atrium could not read something: under `workers`, `builds`, `versions` or `deployments` for Cloudflare,
