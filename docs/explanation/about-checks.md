@@ -8,7 +8,7 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 
 | Question | Check | Command |
 |---|---|---|
-| Does it do the right thing? | Tests of the core, the adapters, the API and the CLI. The API runs on the Worker's own engine and on Node.js | `mise run test` |
+| Does it do the right thing? | Tests of the core, the adapters, the program that changes Cloudflare, the API and the CLI. The API runs on the Worker's own engine and on Node.js | `mise run test` |
 | | Main journeys in a browser, on the Worker and the container, with the keyboard | `mise run check:journeys` |
 | | The passkey of a real Chrome, from its first use to a risky change | `mise run check:journeys` |
 | | Allowed imports, types and style | `mise run lint:code` |

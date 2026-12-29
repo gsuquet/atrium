@@ -70,8 +70,7 @@ const isFree = (world: World, address: string, component: Component) =>
 const isShared = ({ domains }: Platform, address: string) =>
   domains.some((domain) => `.${atHome(domain)}`.endsWith(`.${address}`));
 
-function isKept(world: World, address: string): boolean {
-  const { platform } = world.description;
+export function isKept(platform: Platform, address: string): boolean {
   return (
     platform.domains.some((domain) => address === atHome(domain)) ||
     platform.reserved.some(
@@ -106,15 +105,13 @@ function freeAddress(world: World, component: Component, end: string): string {
   return address;
 }
 
-const underDomain = (world: World, address: string) =>
-  world.description.platform.domains.some(
-    (domain) => address === domain || address.endsWith(`.${domain}`),
-  );
+export const underDomain = ({ domains }: Platform, address: string) =>
+  domains.some((domain) => address === domain || address.endsWith(`.${domain}`));
 
 const canOpenAgain = (world: World, address: string, to: string) =>
   isAddress(address) &&
-  underDomain(world, address) &&
-  !isKept(world, address) &&
+  underDomain(world.description.platform, address) &&
+  !isKept(world.description.platform, address) &&
   answering(world).some(({ name }) => name === to);
 
 function addressFault(world: World, address: string, component: Component): string | undefined {
@@ -122,10 +119,10 @@ function addressFault(world: World, address: string, component: Component): stri
   if (!isAddress(address)) {
     return `Write a full address, for example ${component.name}.${domains[0]}.`;
   }
-  if (!underDomain(world, address)) {
+  if (!underDomain(world.description.platform, address)) {
     return `Atrium can only open addresses under ${domains.join(" or ")}.`;
   }
-  if (isKept(world, address)) {
+  if (isKept(world.description.platform, address)) {
     return `The platform keeps ${address} for itself. Choose another address.`;
   }
   const above = takenAbove(world, address, component.project);

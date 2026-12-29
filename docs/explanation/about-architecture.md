@@ -53,6 +53,11 @@ checks the pass that it gives to each request, and knows the name of each e-mail
 because the files in Git are public and an address is not. The groups come from the `groups` claim, when the sign-in
 service behind Access gives one.
 
+What the files ask for is made by a program of its own, [`apply/`](../../apply/src/main.ts), which GitHub Actions will
+run in `gitops-tenants`. The core tells it what Git wants on Cloudflare, with the same rules as the paths, and it alone
+holds the key that changes Cloudflare. No workflow runs it yet.
+[Decision 9](../decisions/0009-a-program-applies-the-files-to-cloudflare.md) says what it does and what it never does.
+
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
 

@@ -1,5 +1,5 @@
 export type { Choice, Question, Refused } from "./ask.ts";
-export type { Audience, Privacy, Type } from "./description.ts";
+export type { Audience, Fault, Privacy, ResourceType, Type } from "./description.ts";
 export type { Document, Documents, Json } from "./documents.ts";
 export { filesOf, specIn } from "./files.ts";
 export {
@@ -51,6 +51,14 @@ export {
   press,
 } from "./run.ts";
 export * from "./status.ts";
+export {
+  type Ended,
+  type Wanted,
+  type WantedComponent,
+  type WantedEndpoint,
+  type WantedResource,
+  wantedOn,
+} from "./wanted.ts";
 export type { Unsettled } from "./what-runs.ts";
 export { euros, list, lower, onPlace, peopleOf, privacyNames, upper } from "./words.ts";
 export type { Check } from "./world.ts";
