@@ -1,0 +1,104 @@
+import { expect, it } from "vitest";
+import { readDocuments as read } from "./description.ts";
+import { documents, shop } from "./example.test-support.ts";
+
+it("reads the projects, what they hold and the people from the documents of Git", () => {
+  const { projects, components, resources, endpoints, people, platform } = read(documents());
+  expect(projects.get("shop")).toMatchObject({ owner: "lea", privacy: "public", runs: "cloud" });
+  expect(projects.get("shop")?.members.get("sam")).toBe("change");
+  expect(components.get("orders")).toMatchObject({
+    project: "shop",
+    type: "service",
+    source: { repository: "code.example.com/lea/orders" },
+    uses: ["shop-db"],
+  });
+  expect(resources.get("shop-db")).toMatchObject({ project: "shop", type: "database" });
+  expect(endpoints.get("shop.example.com")).toMatchObject({ to: "storefront", openTo: "internet" });
+  expect(people.get("lea")).toMatchObject({
+    runsPlatform: false,
+    limits: { projects: 5, cost: 25 },
+  });
+  expect(platform?.places.get("home")).toMatchObject({ name: "At home", home: true });
+});
+
+it("gives the limits of the platform to a person without their own, and none to who runs it", () => {
+  const { people } = read(
+    documents({ "people/kim.yaml": {}, "people/sam.yaml": { "runs-platform": true } }),
+  );
+  expect(people.get("kim")?.limits).toEqual({ projects: 5, cost: 25 });
+  expect(people.get("sam")?.limits).toBeUndefined();
+});
+
+it("says which file cannot be read and why, and still reads the other projects", () => {
+  const { projects, faults } = read(
+    documents({ [`${shop}/components/orders.yaml`]: { type: "robot", runs: "cloud" } }),
+  );
+  expect(faults).toEqual([
+    {
+      path: `${shop}/components/orders.yaml`,
+      project: "shop",
+      text: "type must be one of web-app, service, background-job, scheduled-task",
+    },
+  ]);
+  expect(projects.has("blog")).toBe(true);
+});
+
+it.each([
+  ["project.yaml", { members: {}, privacy: "public", runs: "cloud" }, "owner is missing"],
+  [
+    "project.yaml",
+    { owner: "lea", privacy: "public", runs: "moon" },
+    "runs names a place that the platform does not have: moon",
+  ],
+  [
+    "project.yaml",
+    { owner: "lea", privacy: "public", runs: "cloud", members: { kim: "all" } },
+    "members.kim must be one of look, change",
+  ],
+  ["project.yaml", "a text", "it does not hold fields"],
+  ["components/orders.yaml", { type: "service", runs: "cloud" }, "repository or image is missing"],
+  [
+    "resources/shop-db.yaml",
+    { type: "database", runs: "cloud", retired: { on: "soon", until: "2026-12-31", by: "lea" } },
+    "retired.on must be a day, such as 2026-12-29",
+  ],
+  [
+    "components/shop-db.yaml",
+    { type: "service", runs: "cloud", image: "x.example/y:1" },
+    "the name shop-db is used twice",
+  ],
+])("finds the fault in %s", (file, document, text) => {
+  expect(
+    read(documents({ [`${shop}/${file}`]: document })).faults.map((fault) => fault.text),
+  ).toContain(text);
+});
+
+it("says that a project without its own file cannot be read", () => {
+  const { faults } = read(
+    documents({
+      "projects/lost/components/thing.yaml": {
+        type: "service",
+        runs: "cloud",
+        repository: "a.example/b/c",
+      },
+    }),
+  );
+  expect(faults).toContainEqual({
+    path: "projects/lost/project.yaml",
+    project: "lost",
+    text: "it is missing",
+  });
+});
+
+it("reads no platform when its file is missing", () => {
+  const { platform, faults } = read(new Map());
+  expect(platform).toBeUndefined();
+  expect(faults).toContainEqual({ path: "platform.yaml", text: "it is missing" });
+});
+
+it("leaves the files of other tools alone", () => {
+  const { faults } = read(
+    documents({ "clusters/kind-loc-01/example/demo/configmap-test.yaml": { kind: "ConfigMap" } }),
+  );
+  expect(faults).toEqual([]);
+});
