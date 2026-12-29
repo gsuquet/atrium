@@ -138,7 +138,7 @@ const mayLook = (world: World, change: Change) =>
 const repositoriesOf = (world: World) => [
   ...new Set(
     world.description.claims
-      .filter(({ project }) => world.mayLook(project))
+      .filter(({ project }) => world.mayLook(project) || !world.description.projects.has(project))
       .map(({ repository }) => repository),
   ),
 ];

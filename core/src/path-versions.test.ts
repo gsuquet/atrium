@@ -110,6 +110,22 @@ describe("Put it live", () => {
     }
   });
 
+  it("asks to correct a file rather than blame somebody else for it", () => {
+    const changes = {
+      "projects/garden/project.yaml": { owner: "lea", privacy: "none" },
+      "projects/garden/components/site.yaml": {
+        type: "web-app",
+        repository: storefront,
+        runs: "cloud",
+      },
+    };
+    for (const who of ["lea", "sam"]) {
+      expect(prepareAs(who, "live", {}, changes).obstacle?.text).toContain(
+        "A project with a mistake in its file uses the repository of storefront too.",
+      );
+    }
+  });
+
   it("says before the press that going back leaves the data", () => {
     const using = { [file]: { ...documentOf(file), uses: ["shop-db"] } };
     expect(prepareAs("lea", "live", {}, using).warnings).toEqual([

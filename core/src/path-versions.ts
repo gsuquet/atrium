@@ -20,6 +20,12 @@ function whyNoVersions(world: World, component: Component): string | undefined {
   if (!goesLive(world, component)) {
     return `${name} has no previews, so Atrium cannot change its versions yet.`;
   }
+  const unreadable = served(world, component).some(
+    ({ project }) => !world.description.projects.has(project),
+  );
+  if (unreadable) {
+    return `A project with a mistake in its file uses the repository of ${name} too. Correct that file in Git first.`;
+  }
   return sharesWithOthers(world, component)
     ? `A project of somebody else uses the repository of ${name} too. Change the version in Git.`
     : undefined;

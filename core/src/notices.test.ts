@@ -156,6 +156,20 @@ describe("what a person is told", () => {
     ]);
   });
 
+  it("still tells a person that their change was not made when somebody else made another one", async () => {
+    const close = {
+      things: ["shop.example.com"],
+      path: "reach",
+      summary: "Close shop.example.com",
+    };
+    const open = { ...close, by: "sam", summary: "Open shop.example.com to everyone who signs in" };
+    const works = { 2: { state: "works", at: asked.now } } as const;
+    const toldAfter = (later: Partial<Pressed>) =>
+      told({ changes: [change(merged, later, "2"), change(moved, close)], progress: works });
+    expect(await toldAfter(open)).toEqual([["needs-you", "Not done: Close shop.example.com"]]);
+    expect(await toldAfter({ ...close, by: "sam" })).toEqual([]);
+  });
+
   it("does not mourn the second of two equal presses", async () => {
     const twice = [change(moved, live, "2"), change(merged, live, "1")];
     const works = { 1: { state: "works", at: asked.now } } as const;

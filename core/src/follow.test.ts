@@ -220,6 +220,14 @@ describe("who can see a run", () => {
     ]);
   });
 
+  it("still asks about the repositories of a project whose file has a mistake", async () => {
+    const { adapters: asked, listed } = tools({
+      documents: documents({ "projects/shop/project.yaml": { owner: "lea", privacy: "pub" } }),
+    });
+    await runs(asked, { who: lea, now, last: 20 });
+    expect(listed[0]?.repositories).toContain("code.example.com/lea/storefront");
+  });
+
   it("follows only the merged changes that a person can see", async () => {
     const { adapters: tooled } = tools({
       changes: [

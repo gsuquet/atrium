@@ -81,7 +81,7 @@ function noWayBack(world: World, thing: Thing, parts: readonly Part[]): string[]
 function thingsOf(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const names = parts.map(({ name }) => name);
   const used = [...world.description.components.values()]
-    .filter(({ project }) => world.mayLook(project))
+    .filter(({ project }) => project === projectOf(thing))
     .flatMap(({ name, uses }) =>
       uses
         .filter((resource) => names.includes(name) || names.includes(resource))

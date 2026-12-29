@@ -76,7 +76,7 @@ export function wayBackFault(
   if (missing && (cost > 0 || world.unowned))
     return `You can bring it back only once this is corrected: ${missing}`;
   const above =
-    (cost > 0 && world.spent(owner) > limits.cost) ||
+    (cost > 0 && cents(world.spent(owner)) > limits.cost) ||
     (projects > 0 && world.owned(owner) > limits.projects);
   const who = owner === world.who ? "you are" : `${owner} is`;
   return above ? `You can bring it back only once ${who} within the limit again.` : undefined;
