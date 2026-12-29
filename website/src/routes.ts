@@ -1,6 +1,7 @@
 import { type Component, lazy } from "solid-js";
 import type { Section } from "./components/Navigation.tsx";
 import { Home } from "./pages/Home.tsx";
+import { Path } from "./pages/Path.tsx";
 import { match, type Params } from "./router.ts";
 
 export interface PageProps {
@@ -17,14 +18,13 @@ interface Route {
 }
 
 const Paths = lazy(async () => ({ default: (await import("./pages/Paths.tsx")).Paths }));
-
-import { Path } from "./pages/Path.tsx";
-
 const Change = lazy(async () => ({ default: (await import("./pages/Change.tsx")).Change }));
 const Projects = lazy(async () => ({ default: (await import("./pages/Projects.tsx")).Projects }));
-const Project = lazy(async () => ({ default: (await import("./pages/Project.tsx")).Project }));
+
+import { Project } from "./pages/Project.tsx";
+
 const Settings = lazy(async () => ({ default: (await import("./pages/Settings.tsx")).Settings }));
-const Component_ = lazy(async () => ({
+const OneComponent = lazy(async () => ({
   default: (await import("./pages/Component.tsx")).ComponentPage,
 }));
 const Resource = lazy(async () => ({ default: (await import("./pages/Resource.tsx")).Resource }));
@@ -58,7 +58,7 @@ export const routes: Route[] = [
     "changes",
   ),
   ...tabbed(
-    { pattern: component, page: Component_, ...projects },
+    { pattern: component, page: OneComponent, ...projects },
     "versions",
     "connections",
     "changes",

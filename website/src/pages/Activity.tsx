@@ -1,25 +1,17 @@
-import type { Run } from "@atrium/core";
+import { lastChanges, type Run } from "@atrium/core";
 import { createMemo, For, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Actions, Button } from "../components/Button.tsx";
+import { ChangeRows } from "../components/ChangeRows.tsx";
 import { Fold } from "../components/Fold.tsx";
-import { Row, Rows } from "../components/Row.tsx";
+import { RowList } from "../components/Row.tsx";
 import { Switch } from "../components/Switch.tsx";
 import { address, answersIn, go, hrefs } from "../router.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
-import {
-  iconOfPath,
-  iconOfType,
-  isMoving,
-  statusOfPreview,
-  statusOfRun,
-  type Waiting,
-  waitingIn,
-} from "../states.ts";
-import { by, daysAgo, hour, when } from "../words.ts";
+import { cannotRead, isMoving, isUnread, rowOfWaiting, waitingIn } from "../states.ts";
+import { daysAgo } from "../words.ts";
 
 const everything = "All";
-const kept = 100;
 const spans = ["Now", "Today", "Yesterday", "Last 7 days", "Earlier"] as const;
 
 function spanOf(run: Run): (typeof spans)[number] {
@@ -35,48 +27,6 @@ const spansOf = (runs: readonly Run[]) =>
     .map((name) => ({ name, runs: runs.filter((run) => spanOf(run) === name) }))
     .filter((span) => span.runs.length > 0);
 
-const moment = (at: string) => (daysAgo(at) > 0 ? when(at) : hour(at));
-
-function Runs(props: { runs: readonly Run[] }) {
-  const { me } = useAtrium();
-  return (
-    <Rows>
-      <For each={props.runs} keyed={({ id }) => id}>
-        {(run) => (
-          <Row
-            title={run().summary}
-            detail={`By ${by(run().by, me().name)}, ${moment(run().at)}`}
-            icon={iconOfPath(run().path)}
-            status={run().state === "done" ? undefined : statusOfRun(run())}
-            href={hrefs.change(run().id)}
-          />
-        )}
-      </For>
-    </Rows>
-  );
-}
-
-function WaitingRows(props: { waiting: readonly Waiting[] }) {
-  return (
-    <Rows>
-      <For
-        each={props.waiting}
-        keyed={({ component, preview }) => `${component.name} ${preview.id}`}
-      >
-        {(waiting) => (
-          <Row
-            title={waiting().preview.name}
-            detail={`${waiting().component.name} in ${waiting().project}`}
-            icon={iconOfType(waiting().component.type)}
-            status={statusOfPreview(waiting().preview)}
-            href={hrefs.component(waiting().project, waiting().component.name, "versions")}
-          />
-        )}
-      </For>
-    </Rows>
-  );
-}
-
 function Timeline(props: { runs: readonly Run[] }) {
   return (
     <For
@@ -89,12 +39,15 @@ function Timeline(props: { runs: readonly Run[] }) {
           when={span().name === "Earlier"}
           fallback={
             <Section title={span().name}>
-              <Runs runs={span().runs} />
+              <ChangeRows
+                changes={span().runs}
+                underItsDay={span().name === "Today" || span().name === "Yesterday"}
+              />
             </Section>
           }
         >
           <Fold title={`Earlier, ${span().runs.length}`}>
-            <Runs runs={span().runs} />
+            <ChangeRows changes={span().runs} />
           </Fold>
         </Show>
       )}
@@ -124,10 +77,7 @@ export function Activity() {
     ].sort(),
   ];
   const someUnread = () =>
-    projects().projects.some(
-      ({ name, components }) =>
-        isShown({ project: name }) && components.some(({ versions }) => versions === "unknown"),
-    );
+    isUnread(projects().projects.filter(({ name }) => isShown({ project: name })));
   const choose = (project: string) =>
     go(hrefs.activity(project === everything ? undefined : project), { replace: true, stay: true });
 
@@ -152,7 +102,7 @@ export function Activity() {
               listed here.
             </p>
             <Actions>
-              <Button href="/paths">Choose a path</Button>
+              <Button href={hrefs.paths()}>Choose a path</Button>
             </Actions>
           </>
         }
@@ -160,7 +110,7 @@ export function Activity() {
         <Columns>
           <Section title={waiting().length > 0 ? `Waiting, ${waiting().length}` : "Waiting"}>
             <Show when={someUnread()}>
-              <p>Atrium cannot read every version now. Look again in a moment.</p>
+              <p>{cannotRead}</p>
             </Show>
             <Show
               when={waiting().length > 0}
@@ -170,13 +120,13 @@ export function Activity() {
                 </Show>
               }
             >
-              <WaitingRows waiting={waiting()} />
+              <RowList rows={waiting().map((one) => rowOfWaiting(one))} />
             </Show>
           </Section>
           <Column>
             <Timeline runs={runs()} />
-            <Show when={changes().length >= kept}>
-              <p>These are the last {kept} changes. The older ones are in Git.</p>
+            <Show when={changes().length >= lastChanges}>
+              <p>These are the last {lastChanges} changes. The older ones are in Git.</p>
             </Show>
           </Column>
         </Columns>

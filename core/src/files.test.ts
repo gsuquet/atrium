@@ -148,6 +148,16 @@ it.each<[string, Json]>([
   expect(fault).not.toHaveProperty("owner");
 });
 
+it.each<[string, Json]>([
+  ["in spec", { spec: { members: { sam: "change", kim: "look" } } }],
+  ["outside spec", { members: { sam: "change", kim: "look" } }],
+])("still knows who may change a project when its file names them %s", (_, held) => {
+  const file = `${shop}/project.yaml`;
+  expect(read(withFile(held, file)).faults).toContainEqual(
+    expect.objectContaining({ path: file, changers: ["sam"] }),
+  );
+});
+
 it("does not choose between a field in spec and the same one beside it", () => {
   const limits = { projects: 1, cost: 0 };
   const lea = { apiVersion, kind: "Person", metadata: { name: "lea" }, limits };

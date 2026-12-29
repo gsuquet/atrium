@@ -1,6 +1,6 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import { TextButton } from "./Button.tsx";
-import { Row, type RowContent, Rows } from "./Row.tsx";
+import { type RowContent, RowList } from "./Row.tsx";
 
 const shown = 3;
 
@@ -12,11 +12,7 @@ export function WaitingChanges(props: {
   return (
     <div>
       <Show when={props.total > 0} fallback={<p>Nothing is waiting.</p>}>
-        <Rows>
-          <For each={props.changes.slice(0, shown)} keyed={({ title, href }) => `${href} ${title}`}>
-            {(change) => <Row {...change()} />}
-          </For>
-        </Rows>
+        <RowList rows={props.changes.slice(0, shown)} />
       </Show>
       <Show when={props.total > shown}>
         <TextButton href={props.allHref}>All {props.total} changes</TextButton>

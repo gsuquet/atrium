@@ -1,17 +1,26 @@
-import type { Run, Step } from "@atrium/core";
-import { Match, Show, Switch } from "solid-js";
+import {
+  type Answers,
+  concerns,
+  type PathAnswer,
+  type PathId,
+  type ProjectSeen,
+  type Run,
+  type Step,
+} from "@atrium/core";
+import { createMemo, Match, Show, Switch } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { DoneCard, StoppedCard } from "../change/Ended.tsx";
 import { createFollowed } from "../change/follow.ts";
 import { PathSteps } from "../components/PathSteps.tsx";
-import { Row, Rows } from "../components/Row.tsx";
+import { type RowContent, RowList } from "../components/Row.tsx";
 import { Stages } from "../components/Stages.tsx";
 import type { Status } from "../components/StatusMark.tsx";
 import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
 import { NothingHere } from "../shell/Problem.tsx";
-import { iconOfPath, isMoving, statusOfRun } from "../states.ts";
+import { iconOfPath, iconOfType, isMoving, statusOfRun } from "../states.ts";
+import { isKept, mayAdd } from "../things.ts";
 import { by, when } from "../words.ts";
 import "../change/Change.css";
 
@@ -43,32 +52,42 @@ function Steps(props: { run: Run }) {
   );
 }
 
+function nextOf(run: Run, projects: readonly ProjectSeen[], paths: readonly PathAnswer[]) {
+  const project = projects.find(({ name }) => name === run.project);
+  if (run.state !== "done" || !project || !mayAdd(project)) return [];
+  const pathTo = (id: PathId, answers: Answers): RowContent[] =>
+    paths
+      .filter((path) => path.id === id && !path.obstacle)
+      .map(({ name, gives }) => ({
+        icon: iconOfPath(id),
+        title: name,
+        detail: gives,
+        href: hrefs.path({ path: id, answers }),
+      }));
+  if (run.path === "project") return pathTo("component", { project: project.name });
+  const added = project.components.find(({ name }) => concerns(run, name));
+  if (run.path !== "component" || !added || !isKept(added)) return [];
+  const { name, type, typeName, canHaveEndpoint } = added;
+  const hasOne = project.endpoints.some(({ to }) => to === name);
+  return [
+    {
+      icon: iconOfType(type),
+      title: `Look at ${name}`,
+      detail: `${typeName} in ${project.name}`,
+      href: hrefs.component(project.name, name),
+    },
+    ...(canHaveEndpoint && !hasOne ? pathTo("endpoint", { what: name }) : []),
+  ];
+}
+
 function WhereNext(props: { run: Run }) {
   const { paths, projects } = useAtrium();
-  const path = () => {
-    const { run } = props;
-    if (run.state !== "done" || run.path !== "project") return undefined;
-    const isThere = projects().projects.some(
-      ({ name, may, retired }) => name === run.project && may !== "look" && !retired,
-    );
-    return isThere
-      ? paths().find(({ id, obstacle }) => id === "component" && !obstacle)
-      : undefined;
-  };
+  const rows = createMemo(() => nextOf(props.run, projects().projects, paths()));
   return (
-    <Show when={path()}>
-      {(next) => (
-        <Section title="Where next">
-          <Rows>
-            <Row
-              icon={iconOfPath(next().id)}
-              title={next().name}
-              detail={next().gives}
-              href={hrefs.path({ path: next().id, answers: { project: props.run.project } })}
-            />
-          </Rows>
-        </Section>
-      )}
+    <Show when={rows().length > 0}>
+      <Section title="Where next">
+        <RowList rows={rows()} />
+      </Section>
     </Show>
   );
 }
@@ -84,7 +103,7 @@ function Followed(props: { run: Run; end: string }) {
   return (
     <Page
       title={props.run.summary}
-      back={{ label: "Activity", href: "/activity" }}
+      back={{ label: "Activity", href: hrefs.activity() }}
       status={isMoving(props.run) ? statusOfRun(props.run) : undefined}
       lead={`By ${by(props.run.by, me().name)}, ${when(props.run.at)}`}
     >

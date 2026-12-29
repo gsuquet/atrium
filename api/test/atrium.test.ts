@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { timeCommit } from "../../checks/timed-commit.ts";
-import { key, start } from "./example-atrium.test-support.ts";
+import { files, key, start } from "./example-atrium.test-support.ts";
 
 it("makes one commit in the name of who asks, and times each part of it", async () => {
   const { github, press, ask } = start();
@@ -63,7 +63,9 @@ it("says that GitHub does not answer when nobody can sign in", async () => {
   github.goAway();
   const answer = await ask("status");
   expect(answer.status).toBe(503);
-  expect(await answer.json()).toEqual({ error: "GitHub does not answer. Try again in a moment" });
+  expect(await answer.json()).toMatchObject({
+    obstacle: { title: "GitHub does not answer", silent: true },
+  });
   expect(answer.headers.get("Cache-Control")).toBe("no-store");
   expect(lines.at(-1)).toContain("lost");
 });
@@ -91,7 +93,7 @@ it("is timed from outside, with one real commit", async () => {
 });
 
 it("says why there is nothing to time", async () => {
-  const { askAt } = start({ files: {} });
+  const { askAt } = start({ files: { "people/sam.yaml": files["people/sam.yaml"] ?? "" } });
   const time = (token: string) => timeCommit({ ask: askAt, key: token, name: "garden" });
   await expect(time(key)).rejects.toThrow("platform.yaml has a mistake");
   await expect(time("another-key")).rejects.toThrow("401");

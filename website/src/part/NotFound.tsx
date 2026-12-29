@@ -4,7 +4,8 @@ import { Card } from "../components/Card.tsx";
 import { hrefs } from "../router.ts";
 import { Page } from "../shell/Page.tsx";
 import { NothingHere } from "../shell/Problem.tsx";
-import { sentence } from "./things.ts";
+import { mistake } from "../states.ts";
+import { sentence } from "../words.ts";
 
 export function NotFound(props: {
   project: string;
@@ -25,7 +26,7 @@ export function NotFound(props: {
           title={props.name}
           back={{ label: props.project, href: hrefs.project(props.project) }}
         >
-          <Card title="Its file has a mistake" status={{ state: "failed", word: "Cannot be read" }}>
+          <Card title="Its file has a mistake" status={mistake}>
             {found().path}: {sentence(found().text)} Correct it in Git, and Atrium shows it again.
           </Card>
         </Page>

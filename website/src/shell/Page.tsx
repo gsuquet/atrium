@@ -3,11 +3,12 @@ import { TextButton } from "../components/Button.tsx";
 import { Icon } from "../components/Icon.tsx";
 import type { IconName } from "../components/icons.ts";
 import { type Status, StatusMark } from "../components/StatusMark.tsx";
-import { isFirstPage } from "../router.ts";
+import { mayTakeTheFocus } from "../router.ts";
 import "./Page.css";
 
 export function Page(props: {
   title: string;
+  tabTitle?: string;
   back?: { label: string; href: string };
   end?: Element;
   icon?: IconName;
@@ -17,13 +18,13 @@ export function Page(props: {
 }) {
   let heading!: HTMLHeadingElement;
   createEffect(
-    () => props.title,
+    () => props.tabTitle ?? props.title,
     (title) => {
       document.title = title === "Atrium" ? title : `${title}, Atrium`;
     },
   );
   onSettled(() => {
-    if (!isFirstPage()) heading.focus({ preventScroll: true });
+    if (mayTakeTheFocus()) heading.focus({ preventScroll: true });
   });
   return (
     <div class="page">

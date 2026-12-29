@@ -14,6 +14,7 @@ const assetsNamedIn = (file: string) =>
 const page = "index.html";
 const linked = assetsNamedIn(page);
 const fonts = linked.filter((file) => file.endsWith(".css")).flatMap(assetsNamedIn);
+if (fonts.length === 0) throw new Error(`${website}/${page} leads to no style and no font`);
 const all = readdirSync(join(website, "assets")).map((file) => join("assets", file));
 
 const sizes = [

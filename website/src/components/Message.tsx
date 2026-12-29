@@ -53,8 +53,8 @@ export function Warning(props: { children: Element }) {
 export function Offline(props: { since: string }) {
   return (
     <div class="offline" role="status">
-      <StatusMark state="slow" word="You are offline" />
-      <p>This is how it was at {props.since}. You can prepare a change, and start it later.</p>
+      <StatusMark state="slow" word="Atrium does not answer" />
+      <p>This is how it was at {props.since}.</p>
     </div>
   );
 }

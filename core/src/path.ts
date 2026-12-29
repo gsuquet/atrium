@@ -8,6 +8,7 @@ export interface Obstacle {
   text: string;
   detail?: string;
   way?: Way;
+  silent?: true;
 }
 
 export type Draft = Exclude<Edit, { kind: "write" }> | { kind: "write"; specs: Specs };
@@ -33,6 +34,7 @@ export interface Path {
   gives: string;
   group: "Create" | "Change" | "End";
   listedWhenPossible?: true;
+  readsRuns?: true;
   readsVersions?: true;
   missing(world: World): Obstacle | undefined;
   plan(world: World, ask: Ask): Plan | Obstacle;

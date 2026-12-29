@@ -1,10 +1,17 @@
 import type { Told } from "@atrium/adapters/github";
+import type { Obstacle } from "@atrium/core";
 import { createApp } from "./app.ts";
 import { type Setting as Opened, openWith } from "./open.ts";
 
 export interface Setting extends Opened {
   version?: string | undefined;
 }
+
+const noAnswer: Obstacle = {
+  title: "GitHub does not answer",
+  text: "Nothing changed. Try again in a moment.",
+  silent: true,
+};
 
 const nameOf = (doing: string) => doing.replaceAll(" ", "-");
 
@@ -19,8 +26,10 @@ export function createAtrium(
     app.onError((error, c) => {
       const isGitHub = told.at(-1)?.fault !== undefined;
       if (!isGitHub) log(JSON.stringify({ path: c.req.path, fault: String(error) }));
-      const why = isGitHub ? "GitHub does not answer. Try again in a moment" : "Atrium has a fault";
-      return c.json({ error: why }, isGitHub ? 503 : 500, { "Cache-Control": "no-store" });
+      const noStore = { "Cache-Control": "no-store" };
+      return isGitHub
+        ? c.json({ obstacle: noAnswer }, 503, noStore)
+        : c.json({ error: "Atrium has a fault" }, 500, noStore);
     });
     const found = await app.fetch(request);
     const answer = new Response(found.body, found);

@@ -150,7 +150,7 @@ describe("Put it live", () => {
       text: "dark-menu, of storefront: A check failed. Correct it on its branch.",
     });
     expect(prepareAs("lea", "live", {}, {}, { held: new Map() }).obstacle?.text).toBe(
-      "No preview is waiting to go live.",
+      "No preview is waiting to go live. Push a branch, and it gets its own preview.",
     );
   });
 

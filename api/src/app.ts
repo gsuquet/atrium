@@ -5,6 +5,7 @@ import {
   follow,
   isObstacle,
   isPath,
+  lastChanges,
   me,
   notices,
   type Obstacle,
@@ -27,13 +28,10 @@ export interface Visit {
 
 export type Open = (request: Request) => Visit | undefined | Promise<Visit | undefined>;
 
-const last = 100;
+const stop = (c: Context, obstacle: Obstacle) => c.json({ obstacle }, obstacle.silent ? 503 : 409);
 
-function answer(c: Context, found: object) {
-  return isObstacle(found)
-    ? c.json({ obstacle: found satisfies Obstacle }, 409)
-    : c.json(found, 200);
-}
+const answer = (c: Context, found: object) =>
+  isObstacle(found) ? stop(c, found) : c.json(found, 200);
 
 const isAnswers = (value: unknown): value is Answers =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -64,7 +62,10 @@ export function createApp(open: Open) {
     await next();
   });
 
-  app.get("/api/v1/status", async (c) => c.json({ ports: await status(c.var.adapters) }));
+  app.get("/api/v1/status", async (c) => {
+    const found = await status(c.var.adapters, c.var);
+    return answer(c, isObstacle(found) ? found : { ports: found });
+  });
   app.get("/api/v1/me", async (c) => answer(c, await me(c.var.adapters, c.var)));
   app.get("/api/v1/projects", async (c) => answer(c, await projects(c.var.adapters, c.var)));
   app.get("/api/v1/platform", async (c) => answer(c, await platform(c.var.adapters, c.var)));
@@ -72,7 +73,7 @@ export function createApp(open: Open) {
 
   app.get("/api/v1/changes", async (c) => {
     const { adapters, who, now } = c.var;
-    return answer(c, await runs(adapters, { who, now, last }));
+    return answer(c, await runs(adapters, { who, now, last: lastChanges }));
   });
 
   app.get("/api/v1/changes/:id", async (c) => {
@@ -83,7 +84,7 @@ export function createApp(open: Open) {
 
   app.get("/api/v1/notices", async (c) => {
     const { adapters, who, now } = c.var;
-    const found = await notices(adapters, { who, now, last });
+    const found = await notices(adapters, { who, now, last: lastChanges });
     return answer(c, isObstacle(found) ? found : bell(found, c.req.queries("muted") ?? []));
   });
 
@@ -93,7 +94,10 @@ export function createApp(open: Open) {
     if (!isPath(path)) return c.json({ error: "No such path" }, 404);
     const body = await bodyOf(c);
     if (!isAnswers(body?.answers)) return c.json({ error: "Send the answers" }, 400);
-    return c.json(await prepare(adapters, { who, now, path, answers: body.answers }));
+    const found = await prepare(adapters, { who, now, path, answers: body.answers });
+    return found.state === "blocked" && found.obstacle.silent
+      ? stop(c, found.obstacle)
+      : c.json(found);
   });
 
   app.post("/api/v1/paths/:path/press", async (c) => {
@@ -111,6 +115,8 @@ export function createApp(open: Open) {
     const pressed = { who, now, path, answers, seen };
     return c.json(await press(adapters, typed === undefined ? pressed : { ...pressed, typed }));
   });
+
+  app.all("/api/*", (c) => c.json({ error: "No such address" }, 404));
 
   return app;
 }

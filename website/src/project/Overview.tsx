@@ -1,27 +1,26 @@
 import type { ProjectSeen } from "@atrium/core";
-import { createMemo, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
-import { Button, TextButton } from "../components/Button.tsx";
-import { Card } from "../components/Card.tsx";
+import { StoppedChange } from "../change/StoppedChange.tsx";
+import { TextButton } from "../components/Button.tsx";
 import { Row, Rows } from "../components/Row.tsx";
-import { WaitingChanges } from "../components/WaitingChanges.tsx";
+import { WaitingSection } from "../components/WaitingSection.tsx";
 import { hrefs } from "../router.ts";
-import { Column, Columns, Section } from "../shell/Page.tsx";
-import { statusOfRun } from "../states.ts";
-import { list } from "../words.ts";
+import { Column, Columns } from "../shell/Page.tsx";
+import { cannotRead, isUnread, waitingIn, waitingInWords } from "../states.ts";
+import { costs, holds, isGone, isThere, partsOf } from "../things.ts";
+import { count, list, onPlace } from "../words.ts";
 import { openAddresses } from "./addresses.ts";
 import { Empty, isEmpty } from "./Empty.tsx";
-import { Faults } from "./Faults.tsx";
+import { PartlyRead } from "./PartlyRead.tsx";
 import { RetiredCard } from "./Retired.tsx";
-import { faultsOf, stoppedIn } from "./state.ts";
-import { cannotRead, isUnread, waitingDetail, waitingRows, waitingWords } from "./waiting.ts";
-import { aMonth, holds, isKept, partsOf, runsAt } from "./words.ts";
+import { stoppedIn } from "./state.ts";
 import "./Overview.css";
 
 function Addresses(props: { project: ProjectSeen }) {
   return (
     <Show when={openAddresses(props.project).length > 0}>
-      <ul class="addresses" aria-label="Addresses">
+      <ul class="addresses" aria-label="Endpoints">
         <For each={openAddresses(props.project)} keyed={({ address }) => address}>
           {(endpoint) => (
             <li>
@@ -39,70 +38,34 @@ function Addresses(props: { project: ProjectSeen }) {
   );
 }
 
-type Stopped = ReturnType<typeof stoppedIn>[number];
-
-function wayOutOf({ notice, run }: Stopped) {
-  if (run.undo && "path" in run.undo) return run.undo;
-  return notice.way;
-}
-
-function StoppedChanges(props: { stopped: readonly Stopped[] }) {
-  return (
-    <For each={props.stopped} keyed={({ run }) => run.id}>
-      {(one) => (
-        <Card
-          title={one().notice.title}
-          status={statusOfRun(one().run)}
-          actions={
-            <>
-              <Show when={wayOutOf(one())}>
-                {(way) => <Button href={hrefs.path(way())}>{way().text}</Button>}
-              </Show>
-              <Button kind="quiet" href={hrefs.change(one().run.id)}>
-                Look at it
-              </Button>
-            </>
-          }
-        >
-          {one().notice.text}
-        </Card>
-      )}
-    </For>
-  );
-}
-
 const places = (project: ProjectSeen) => {
-  if (project.retired) return "Nothing of it runs";
+  if (isGone(project)) return "Nothing of it runs";
   const found = new Set(
     partsOf(project)
-      .filter(isKept)
-      .map(({ runs }) => runsAt(runs)),
+      .filter(isThere)
+      .map(({ runs }) => onPlace(runs)),
   );
-  return found.size > 0 ? `Runs ${list([...found])}` : `It would run ${runsAt(project.runs)}`;
+  return found.size > 0 ? `Runs ${list([...found])}` : `It would run ${onPlace(project.runs)}`;
 };
 
 function costliest(project: ProjectSeen) {
-  if (project.cost === 0) return "Nothing of it costs anything";
+  if (project.cost === 0) {
+    return project.partlyRead ? "It can cost more" : "Nothing of it costs anything";
+  }
   const [first] = partsOf(project)
-    .filter(isKept)
+    .filter(isThere)
     .toSorted((one, other) => other.cost - one.cost);
   return first ? `Most goes to ${first.name}` : "";
 }
 
-function Waiting(props: { project: ProjectSeen }) {
-  const rows = createMemo(() => waitingRows(props.project));
-  return (
-    <Section title="Waiting">
-      <Show when={rows().length > 0 || !isUnread(props.project)} fallback={<p>{cannotRead}</p>}>
-        <WaitingChanges
-          changes={rows()}
-          total={rows().length}
-          allHref={hrefs.project(props.project.name, "changes")}
-        />
-      </Show>
-    </Section>
-  );
+function waitingWords(project: ProjectSeen) {
+  const waiting = waitingIn([project]);
+  if (waiting.length === 0) return isUnread([project]) ? "Not known now" : "No change waits";
+  return count(waiting.length, "change waits", "changes wait");
 }
+
+const waitingDetail = (project: ProjectSeen) =>
+  isUnread([project]) ? cannotRead : waitingInWords(waitingIn([project])) || "See what changed";
 
 export function Overview(props: { project: ProjectSeen }) {
   const atrium = useAtrium();
@@ -113,8 +76,10 @@ export function Overview(props: { project: ProjectSeen }) {
       <Columns>
         <Column>
           <RetiredCard project={props.project} />
-          <Faults faults={faultsOf(atrium, name())} />
-          <StoppedChanges stopped={stoppedIn(atrium, name())} />
+          <PartlyRead project={props.project} />
+          <For each={stoppedIn(atrium, props.project)} keyed={({ id }) => id}>
+            {(run) => <StoppedChange run={run()} />}
+          </For>
           <Show when={!isEmpty(props.project)} fallback={<Empty project={props.project} />}>
             <Rows>
               <Row
@@ -125,7 +90,7 @@ export function Overview(props: { project: ProjectSeen }) {
               />
               <Row
                 icon="wallet"
-                title={aMonth(props.project.cost)}
+                title={costs(props.project)}
                 detail={costliest(props.project)}
                 href={hrefs.project(name(), "cost")}
               />
@@ -140,7 +105,12 @@ export function Overview(props: { project: ProjectSeen }) {
         </Column>
         <Show when={!props.project.retired && !isEmpty(props.project)}>
           <div class="only-wide">
-            <Waiting project={props.project} />
+            <WaitingSection
+              title="Waiting"
+              projects={[props.project]}
+              from={name()}
+              allHref={hrefs.project(name(), "changes")}
+            />
           </div>
         </Show>
       </Columns>

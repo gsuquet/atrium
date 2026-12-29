@@ -79,6 +79,7 @@ it("shows what a project holds", async () => {
 it("says for each preview whether it is ready, still checked or stopped, and why", async () => {
   const { components } = await shopFor("kim");
   expect(partOf(components, "storefront")?.versions).toEqual({
+    mayMove: false,
     live: version("c3"),
     previews: [
       { ...version("c4"), state: "ready", address: "c4.example.com" },
@@ -154,6 +155,53 @@ it("names the files with a mistake to who can change them, and to nobody else", 
   expect(await faultsFor("kim")).toEqual([]);
 });
 
+it("tells who may only look that a project is partly read, without the file", async () => {
+  const broken = { [`${shop}/components/orders.yaml`]: { type: "shop" } };
+  for (const name of ["lea", "sam", "kim"]) {
+    expect(await shopFor(name)).toMatchObject({ partlyRead: false });
+    expect(await shopFor(name, broken)).toMatchObject({ partlyRead: true });
+  }
+});
+
+it("tells who may move a version of a component", async () => {
+  const mayMove = async (name: string, changes: Changes = {}) => {
+    const versionsFound = partOf((await shopFor(name, changes)).components, "storefront")?.versions;
+    return typeof versionsFound === "object" && versionsFound.mayMove;
+  };
+  expect(await mayMove("lea")).toBe(true);
+  expect(await mayMove("sam")).toBe(true);
+  expect(await mayMove("kim")).toBe(false);
+  expect(await mayMove("sam", { [`${shop}/components/orders.yaml`]: {} })).toBe(false);
+});
+
+it("tells which components can have an endpoint", async () => {
+  const { components } = await shopFor("lea", {
+    [`${shop}/components/mailer.yaml`]: {
+      type: "background-job",
+      image: "a.example/b:1",
+      runs: "paid",
+    },
+  });
+  expect(components.map(({ name, canHaveEndpoint }) => [name, canHaveEndpoint])).toEqual([
+    ["mailer", false],
+    ["orders", true],
+    ["storefront", true],
+  ]);
+});
+
+it("gives who runs the platform every fault, also of a project that nobody owns", async () => {
+  const seen = answer(
+    await platform(
+      example({ "projects/lost/project.yaml": { privacy: "public" }, "people/noa.yaml": "none" }),
+      as("sam"),
+    ),
+  );
+  expect(seen.faults).toEqual([
+    { path: "people/noa.yaml", text: expect.any(String) },
+    { path: "projects/lost/project.yaml", project: "lost", text: expect.any(String) },
+  ]);
+});
+
 it("tells people about themselves", async () => {
   const about = async (name: string, changes?: Changes) =>
     answer(await me(example(changes), as(name)));
@@ -197,9 +245,15 @@ it("shows the platform only to who runs it", async () => {
 });
 
 it("says why nothing can be read", async () => {
+  const changes = [{}, { "platform.yaml": "none" }];
   for (const read of [me, projects, platform]) {
-    expect(await read(example(), as("nobody"))).toMatchObject({
-      title: "nobody has no access yet",
+    for (const change of changes) {
+      const found = await read(example(change), as("nobody"));
+      expect(found).toMatchObject({ title: "nobody has no access yet" });
+      expect(found).not.toHaveProperty("detail");
+    }
+    expect(await read(example({ "platform.yaml": "none" }), as("lea"))).toMatchObject({
+      title: "platform.yaml has a mistake",
     });
   }
 });

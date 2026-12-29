@@ -3,9 +3,9 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { deploymentIn, whyNotLive } from "../../checks/deployment.ts";
-import settings from "../wrangler.jsonc?raw";
-import { start } from "./example-atrium.test-support.ts";
+import { deploymentIn, whyNotLive } from "../../../checks/deployment.ts";
+import settings from "../../wrangler.jsonc?raw";
+import { start } from "../example-atrium.test-support.ts";
 
 const line = (fields: object) => JSON.stringify(fields);
 const deployed = { type: "deploy", version_id: "version-1" };

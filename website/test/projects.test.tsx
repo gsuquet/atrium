@@ -127,3 +127,18 @@ it("does not offer what cannot come back, or is not mine", async () => {
   expect(() => pressable(root, "Bring blog back")).toThrow();
   await vi.waitFor(() => expect(root.textContent).toContain("You have no project"));
 });
+
+it("keeps a project among the cards until it is retired", async () => {
+  const started = atrium();
+  const id = await started.walk("retire", { what: "project:shop" });
+  for (const [progress, status] of [
+    [{ state: "building" }, "Changing"],
+    [{ state: "failed", while: "starting", error: "Refused", stillRuns: true }, "Change stopped"],
+  ] as const) {
+    started.deliver(id, progress);
+    const root = started.visit("/projects");
+    await see(root, status);
+    expect(cardOf(root, "shop").textContent).toContain("€12");
+    expect(root.textContent).not.toContain("Retired (");
+  }
+});

@@ -38,7 +38,8 @@ it.each([
   ["database", "gift-cards-db", 1],
   ["file-storage", "gift-cards-files", 10],
 ])("makes the %s with it, in the same change", (stores, name, gigabytes) => {
-  const { written, undo, shown } = prepareAs("lea", "component", { ...answers, stores });
+  const { written, undo, shown, press } = prepareAs("lea", "component", { ...answers, stores });
+  expect(press?.pressed.things).toContain(name);
   expect(shown?.changes.map(({ value }) => value)).toContain(
     `${name}, ${gigabytes} GB. Backed up every night`,
   );

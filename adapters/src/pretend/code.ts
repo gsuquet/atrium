@@ -1,13 +1,14 @@
-import type {
-  Change,
-  ChangeState,
-  Code,
-  Document,
-  Edit,
-  Json,
-  Proposal,
-  Version,
-  Versions,
+import {
+  type Change,
+  type ChangeState,
+  type Code,
+  type Document,
+  type Edit,
+  type Json,
+  type Proposal,
+  specIn,
+  type Version,
+  type Versions,
 } from "@atrium/core";
 
 export interface PretendStart {
@@ -42,11 +43,25 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
   const repositories = new Map(Object.entries(versions));
   const changes: { change: Change; proposal: Proposal }[] = [];
 
+  function buildFirst(document: Json) {
+    const { repository } = specIn(document);
+    if (typeof repository !== "string" || repositories.has(repository)) return;
+    const live = {
+      id: `first-${revision}`,
+      name: "first-version",
+      note: "What the main branch holds",
+    };
+    repositories.set(repository, { live, previews: [], older: [] });
+  }
+
   function merge({ edit, base, pressed: { at } }: Proposal): Merged | undefined {
     if (edit.kind === "write") {
       if (base !== String(revision)) return undefined;
       revision += 1;
-      for (const [path, document] of Object.entries(edit.documents)) files.set(path, document);
+      for (const [path, document] of Object.entries(edit.documents)) {
+        files.set(path, document);
+        buildFirst(document);
+      }
       return { state: "merged", at, revision: String(revision) };
     }
     const { repository, version } = edit;

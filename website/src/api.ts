@@ -21,22 +21,52 @@ export class Blocked extends Error {
   }
 }
 
+export class NotSignedIn extends Blocked {
+  constructor() {
+    super({
+      title: "You are not signed in",
+      text: "Load the page again to sign in. Your answers stay in its address.",
+    });
+  }
+}
+
+export class Silent extends Blocked {}
+
+export const isStopped = (error: unknown): error is Blocked =>
+  error instanceof Blocked && !(error instanceof Silent);
+
 export class NotThere extends Error {}
 
-async function ask<T>(address: string, init?: RequestInit): Promise<T> {
-  const answer = await fetch(`/api/v1/${address}`, init);
+const readLimit = 15_000;
+const pressLimit = 60_000;
+
+async function ask<T>(address: string, init?: RequestInit, limit = readLimit): Promise<T> {
+  const answer = await fetch(`/api/v1/${address}`, {
+    ...init,
+    signal: AbortSignal.timeout(limit),
+  });
   if (answer.ok) return answer.json();
+  if (answer.status === 401) throw new NotSignedIn();
   if (answer.status === 409) throw new Blocked((await answer.json()).obstacle);
   if (answer.status === 404) throw new NotThere();
+  const obstacle = await answer.json().then(
+    (found) => found?.obstacle,
+    () => undefined,
+  );
+  if (obstacle) throw new Silent(obstacle);
   throw new Error(`Atrium does not answer (${answer.status})`);
 }
 
-const send = <T>(address: string, body: object) =>
-  ask<T>(address, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+const send = <T>(address: string, body: object, limit?: number) =>
+  ask<T>(
+    address,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    limit,
+  );
 
 const pathAt = (path: string, step: "prepare" | "press") =>
   `paths/${encodeURIComponent(path)}/${step}`;
@@ -60,5 +90,5 @@ export const api = {
   prepare: (path: string, answers: Answers) =>
     send<Preparation>(pathAt(path, "prepare"), { answers }),
   press: (path: string, pressed: { answers: Answers; seen: string; typed?: string }) =>
-    send<PressAnswer>(pathAt(path, "press"), pressed),
+    send<PressAnswer>(pathAt(path, "press"), pressed, pressLimit),
 };

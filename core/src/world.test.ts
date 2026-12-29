@@ -90,6 +90,21 @@ it("tells a person only the faults of what they can change", () => {
   expect(paths("kim")).toEqual([]);
 });
 
+it("tells the members who can change a project that its own file has a mistake", () => {
+  const broken = {
+    [`${shop}/project.yaml`]: {
+      owner: "lea",
+      members: { sam: "change", kim: "look" },
+      privacy: "none",
+      runs: "cloud",
+    },
+  };
+  const paths = (who: string) => worldFor(who, broken).faults.map(({ path }) => path);
+  expect(paths("lea")).toEqual([`${shop}/project.yaml`]);
+  expect(paths("sam")).toEqual([`${shop}/project.yaml`]);
+  expect(paths("kim")).toEqual([]);
+});
+
 it("does not name a project that a person cannot look at", () => {
   const hidden = { "projects/hidden/project.yaml": { owner: "lea", privacy: "none" } };
   expect(worldFor("sam", hidden).uncounted("lea")).toBe("A file of lea has a mistake.");

@@ -1,48 +1,28 @@
-import type { FaultSeen, Me, ProjectSeen } from "@atrium/core";
+import type { Me, ProjectSeen } from "@atrium/core";
 import { For, Show } from "solid-js";
+import { useAtrium } from "../atrium.ts";
 import { Row, Rows } from "../components/Row.tsx";
-import type { Status } from "../components/StatusMark.tsx";
+import { stateOf } from "../project/state.ts";
 import { hrefs } from "../router.ts";
 import { Section } from "../shell/Page.tsx";
-import { retired } from "../states.ts";
-import { count, euros, list } from "../words.ts";
+import { costs, holds, isGone } from "../things.ts";
+import { by, euros, lower } from "../words.ts";
 
-const running = (things: readonly { retired?: unknown }[]) =>
-  things.filter((thing) => !thing.retired).length;
-
-function holds({ components, resources }: ProjectSeen) {
-  const parts = [
-    { amount: running(components), one: "component" },
-    { amount: running(resources), one: "resource" },
-  ].filter(({ amount }) => amount > 0);
-  return parts.length > 0 ? list(parts.map(({ amount, one }) => count(amount, one))) : "Empty";
-}
-
-function detailOf(project: ProjectSeen) {
-  if (project.retired) return `Retired by ${project.retired.by}`;
-  const detail = `${holds(project)}, ${euros(project.cost)} a month`;
+function detailOf(project: ProjectSeen, me: string) {
+  if (project.retired && isGone(project)) return `Retired by ${by(project.retired.by, me)}`;
+  const detail = `${holds(project)}, ${lower(costs(project))}`;
   return project.may === "look" ? `${detail}. You may only look` : detail;
 }
 
-function statusOf(project: ProjectSeen, faults: readonly FaultSeen[]): Status | undefined {
-  if (project.retired) return retired;
-  return faults.some((fault) => fault.project === project.name)
-    ? { state: "slow", word: "Mistake" }
-    : undefined;
-}
-
-const rank = ({ retired: gone, may }: ProjectSeen) => (gone ? 2 : Number(may === "look"));
+const rank = (project: ProjectSeen) => (isGone(project) ? 2 : Number(project.may === "look"));
 
 const spent = ({ cost, limits }: Me) =>
   cost === undefined || !limits
     ? undefined
     : `You use ${euros(cost)} of your ${euros(limits.cost)} a month`;
 
-export function YourProjects(props: {
-  me: Me;
-  projects: readonly ProjectSeen[];
-  faults: readonly FaultSeen[];
-}) {
+export function YourProjects(props: { me: Me; projects: readonly ProjectSeen[] }) {
+  const atrium = useAtrium();
   const sorted = () => [...props.projects].sort((one, other) => rank(one) - rank(other));
   return (
     <Section title="Your projects" detail={spent(props.me)}>
@@ -53,8 +33,8 @@ export function YourProjects(props: {
               <Row
                 icon="folder"
                 title={project().name}
-                detail={detailOf(project())}
-                status={statusOf(project(), props.faults)}
+                detail={detailOf(project(), props.me.name)}
+                status={stateOf(atrium, project()).status}
                 href={hrefs.project(project().name)}
               />
             )}

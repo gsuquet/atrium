@@ -21,7 +21,7 @@
     background: rgb(14 26 51 / 60%);
   }
 
-  > header {
+  > .sheet-top {
     position: sticky;
     top: 0;
     z-index: 1;
@@ -33,11 +33,11 @@
     background: var(--ground);
   }
 
-  > header button {
+  > .sheet-top button {
     flex: none;
   }
 
-  > header h2 {
+  > .sheet-top h2 {
     font-size: 1.25rem;
     line-height: 1.35;
   }

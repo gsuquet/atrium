@@ -8,11 +8,13 @@ import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
 import { NothingHere } from "../shell/Problem.tsx";
+import { iconOfPlace } from "../states.ts";
+import { isThere, partsOf } from "../things.ts";
 import { euros } from "../words.ts";
-import { iconOfPlace, whereItIs } from "./platformWords.ts";
+import { whereItIs } from "./platformWords.ts";
 
-const partsIn = ({ components, resources }: ProjectSeen, place: string) =>
-  [...components, ...resources].filter(({ runs, retired }) => runs.id === place && !retired);
+const partsIn = (project: ProjectSeen, place: string) =>
+  partsOf(project).filter((part) => part.runs.id === place && isThere(part));
 
 export function Place(props: PageProps) {
   const { projects } = useAtrium();
@@ -20,7 +22,7 @@ export function Place(props: PageProps) {
   const place = () => platform().places.find(({ id }) => id === props.params.id);
   const running = () =>
     projects()
-      .projects.filter(({ retired }) => !retired)
+      .projects.filter(isThere)
       .map((project) => ({ project, parts: partsIn(project, props.params.id ?? "") }))
       .filter(({ parts }) => parts.length > 0);
   return (

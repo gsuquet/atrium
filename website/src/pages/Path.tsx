@@ -1,24 +1,18 @@
-import { createMemo, Match, Show, Switch } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 import { NotThere } from "../api.ts";
 import { Skeleton } from "../components/Message.tsx";
 import { AskStep } from "../path/AskStep.tsx";
 import { CheckStep } from "../path/CheckStep.tsx";
 import { createWalk, shownIn } from "../path/walk.ts";
 import type { PageProps } from "../routes.ts";
-import { NothingHere } from "../shell/Problem.tsx";
+import { NothingHere, Problem } from "../shell/Problem.tsx";
 import "../path/Path.css";
 
 export function Path(props: PageProps) {
   const walk = createWalk(() => props.params.path ?? "");
-  const isUnknown = createMemo(() => {
-    const problem = walk.problem();
-    if (problem instanceof NotThere) return true;
-    if (problem && !walk.preparation()) throw problem;
-    return false;
-  });
   return (
     <Switch fallback={<Skeleton />}>
-      <Match when={isUnknown()}>
+      <Match when={walk.problem() instanceof NotThere}>
         <NothingHere what="This path" />
       </Match>
       <Match when={walk.preparation()}>
@@ -30,6 +24,9 @@ export function Path(props: PageProps) {
             {(shown) => <CheckStep walk={walk} preparation={preparation()} shown={shown()} />}
           </Show>
         )}
+      </Match>
+      <Match when={walk.problem()}>
+        {(problem) => <Problem error={problem()} onRetry={walk.readNow} />}
       </Match>
     </Switch>
   );

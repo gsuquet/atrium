@@ -1,3 +1,5 @@
+import { enter, type Following } from "./look.ts";
+import type { Obstacle } from "./path.ts";
 import { type Adapter, type Adapters, type Port, ports } from "./ports.ts";
 
 export interface PortStatus {
@@ -14,7 +16,12 @@ async function worksNow(adapter: Adapter): Promise<boolean> {
   }
 }
 
-export function status(adapters: Adapters): Promise<PortStatus[]> {
+export async function status(
+  adapters: Adapters,
+  { who }: Following,
+): Promise<PortStatus[] | Obstacle> {
+  const entered = await enter(adapters, who);
+  if ("obstacle" in entered) return entered.obstacle;
   return Promise.all(
     ports.map(async (port) => {
       const adapter = adapters[port];

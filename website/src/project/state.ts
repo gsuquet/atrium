@@ -1,42 +1,48 @@
 import type { ProjectSeen } from "@atrium/core";
-import { type Atrium, isAbout } from "../atrium.ts";
+import type { Atrium } from "../atrium.ts";
 import type { Status } from "../components/StatusMark.tsx";
-import { isMoving, retired } from "../states.ts";
+import {
+  changeStopped,
+  changing,
+  isMoving,
+  isStanding,
+  mistake,
+  retired,
+  type Stopped,
+} from "../states.ts";
+import { isGone } from "../things.ts";
 import { count } from "../words.ts";
-import { owning } from "./words.ts";
 
-export const mistake: Status = { state: "failed", word: "Mistake" };
-const changing: Status = { state: "running", word: "Changing" };
-const changeStopped: Status = { state: "failed", word: "Change stopped" };
+export const rights = { own: "own it", change: "may change it", look: "may look" };
+
+const owning = ({ owner, may }: ProjectSeen) =>
+  may === "own" ? "You own it" : `${owner} owns it, and you ${rights[may]}`;
 
 export const faultsOf = ({ projects }: Atrium, project: string) =>
   projects().faults.filter((fault) => fault.project === project);
 
-export const stoppedIn = ({ notices, changes }: Atrium, project: string) =>
-  notices()
-    .lines.filter((line) => line.project === project)
-    .flatMap((notice) => {
-      const run = changes().find(({ id }) => id === notice.run);
-      return run?.state === "stopped" ? [{ notice, run }] : [];
-    });
+const changesIn = ({ changes }: Atrium, project: string) =>
+  changes().filter((run) => run.project === project);
 
-export function stateOf(atrium: Atrium, project: ProjectSeen): { status?: Status; detail: string } {
-  if (project.retired) return { status: retired, detail: owning(project) };
-  const faults = faultsOf(atrium, project.name).length;
-  if (faults > 0) {
-    return { status: mistake, detail: `${count(faults, "file has", "files have")} a mistake` };
-  }
-  const [stopped] = stoppedIn(atrium, project.name);
-  if (stopped) return { status: changeStopped, detail: stopped.notice.title };
-  const moving = atrium.changes().find((run) => isMoving(run) && isAbout(run, project.name));
-  return moving ? { status: changing, detail: moving.summary } : { detail: owning(project) };
+export function stoppedIn(atrium: Atrium, project: ProjectSeen): Stopped[] {
+  const me = atrium.me().name;
+  return changesIn(atrium, project.name)
+    .filter(isStanding)
+    .filter((run) => run.by === me || run.stopped.by === "delivery");
 }
 
-export function statusOfPart(atrium: Atrium, project: string, name: string): Status | undefined {
-  const things = [name, `live:${name}`];
-  if (stoppedIn(atrium, project).some(({ run }) => isAbout(run, project, ...things))) {
-    return changeStopped;
+export function stateOf(atrium: Atrium, project: ProjectSeen): { status?: Status; detail: string } {
+  if (isGone(project)) return { status: retired, detail: owning(project) };
+  if (project.partlyRead) {
+    const faults = faultsOf(atrium, project.name).length;
+    const detail =
+      faults > 0
+        ? `${count(faults, "file has", "files have")} a mistake`
+        : "Not everything of it could be read";
+    return { status: mistake, detail };
   }
-  const moves = atrium.changes().some((run) => isMoving(run) && isAbout(run, project, ...things));
-  return moves ? changing : undefined;
+  const [stopped] = stoppedIn(atrium, project);
+  if (stopped) return { status: changeStopped, detail: `Not done: ${stopped.summary}` };
+  const moving = changesIn(atrium, project.name).find(isMoving);
+  return moving ? { status: changing, detail: moving.summary } : { detail: owning(project) };
 }

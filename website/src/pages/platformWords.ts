@@ -1,8 +1,5 @@
 import type { Me, PlaceSeen } from "@atrium/core";
-import type { IconName } from "../components/icons.ts";
 import { count, euros } from "../words.ts";
-
-export const iconOfPlace = ({ home }: PlaceSeen): IconName => (home ? "house" : "cloud");
 
 export const whereItIs = ({ home }: PlaceSeen) => (home ? "In your home" : "Outside your home");
 

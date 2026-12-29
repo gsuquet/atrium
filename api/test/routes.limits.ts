@@ -34,6 +34,7 @@ for (let project = 0; project < projects; project += 1) {
 }
 
 const another = { ...answers, name: "meadow" };
+const endpoint = { what: "web-0-0", name: "web.example.com", who: "internet" };
 const pullRequestsOfOthers = 300;
 const changes = 100;
 
@@ -57,7 +58,7 @@ async function busyGitHub() {
   return github;
 }
 
-async function measured(address: string, body?: (seen: string) => object) {
+async function measured(address: string, asked?: Record<string, string>) {
   const github = await busyGitHub();
   const answersOfGitHub: string[] = [];
   const recorded = createAtrium(
@@ -72,11 +73,15 @@ async function measured(address: string, body?: (seen: string) => object) {
     },
     () => {},
   );
-  const prepared = await recorded(send("paths/project/prepare", { answers: another }));
-  const { seen } = (await prepared.json()) as { seen: string };
+  const body = asked && { answers: asked, seen: "" };
+  if (body && address.endsWith("press")) {
+    const prepared = await recorded(send(address.replace("press", "prepare"), body));
+    Object.assign(body, await prepared.json(), { answers: asked });
+  }
   answersOfGitHub.length = 0;
-  const first = await recorded(send(address, body?.(seen)));
+  const first = await recorded(send(address, body));
   expect(first.status).toBe(200);
+  if (address.endsWith("press")) expect(await first.json()).toMatchObject({ outcome: "saved" });
   const calls = answersOfGitHub.length;
 
   let next = 0;
@@ -93,7 +98,7 @@ async function measured(address: string, body?: (seen: string) => object) {
   );
   const times: number[] = [];
   for (let run = 0; run < runs; run += 1) {
-    const request = send(address, body?.(seen));
+    const request = send(address, body);
     const start = process.cpuUsage();
     const answer = await replayed(request);
     const { user, system } = process.cpuUsage(start);
@@ -114,9 +119,11 @@ describe(`With ${projects} projects of ${componentsOfEach} components each`, () 
     ["changes"],
     ["changes/1"],
     ["notices"],
-    ["paths/project/prepare", () => ({ answers: another })],
-    ["paths/project/press", (seen: string) => ({ answers: another, seen })],
-  ] as [string, ((seen: string) => object)?][])("%s stays under the limits", async (...route) => {
+    ["paths/project/prepare", another],
+    ["paths/project/press", another],
+    ["paths/endpoint/prepare", endpoint],
+    ["paths/endpoint/press", endpoint],
+  ] as [string, Record<string, string>?][])("%s stays under the limits", async (...route) => {
     const { calls, milliseconds } = await measured(...route);
     console.log(`${route[0]}: ${calls} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
     expect(calls).toBeLessThanOrEqual(limits.routeCallsToGitHub);

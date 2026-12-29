@@ -81,7 +81,7 @@ it("tries again after a check that stopped it", async () => {
   const { visit, walk, finishChecks } = atrium({ checks: "wait" });
   finishChecks(await walk("project", { name: "garden" }), "names");
   const root = visit("/changes/1");
-  await see(root, "Stopped", "The check “names” failed", "Nothing of garden runs yet.");
+  await see(root, "Stopped", "The check “names” failed", "Nothing of garden started.");
   expect(at(root)).toBe("Follow");
   press(root, "Try again");
   await see(root, "What changes", "The name is free");
@@ -98,7 +98,13 @@ it("offers the way back when what was saved does not work", async () => {
     stillRuns: true,
   });
   const root = visit("/changes/1");
-  await see(root, "It did not work", "“No answer after 60 s”", "It is saved in Git", "Still runs");
+  await see(
+    root,
+    "It did not work",
+    "“No answer after 60 s”",
+    "It is saved in Git",
+    "Went on running",
+  );
   expect(() => pressable(root, "Try again")).toThrow();
   press(root, "Go back to delivery-dates");
   await see(root, "Take storefront back to delivery-dates", "What changes");
@@ -116,7 +122,12 @@ it("shows a change of somebody else to who may only look, and offers nothing", a
   if (preparation.state !== "ready") throw new Error("It is not ready");
   await pressAs(adapters, { ...sam, seen: preparation.seen });
   const root = visit("/changes/1");
-  await see(root, "notes.example.com is open", "By sam, 1 Dec", "You cannot undo this now.");
+  await see(
+    root,
+    "notes.example.com is open",
+    "By sam, 1 Dec",
+    "Only people who may change blog can undo it.",
+  );
   expect(() => pressable(root, "Close it again")).toThrow();
 });
 
@@ -131,4 +142,61 @@ it("leads to the first component of a new project", async () => {
 
 it("says so when there is no such change", async () => {
   await see(atrium().visit("/changes/99"), "Nothing here", "This change does not exist");
+});
+
+it("leads from a new component to its page and to an endpoint for it", async () => {
+  const { visit, walk } = atrium();
+  const source = "code.example.com/lea/window";
+  await walk("component", { project: "shop", what: "web-app", name: "window", source });
+  const root = visit("/changes/1");
+  await see(root, "Where next", "Look at window");
+  const links = [...root.querySelectorAll("a.row")].map((link) => link.getAttribute("href"));
+  expect(links).toEqual(["/projects/shop/components/window", "/paths/endpoint?what=window"]);
+});
+
+it("offers no endpoint for a new component that nobody can call", async () => {
+  const { visit, walk } = atrium();
+  const source = "code.example.com/lea/cleaner";
+  await walk("component", { project: "shop", what: "background-job", name: "cleaner", source });
+  const root = visit("/changes/1");
+  await see(root, "Look at cleaner");
+  expect(root.querySelector('a[href^="/paths/endpoint"]')).toBeNull();
+});
+
+it("does not say that something new still runs", async () => {
+  const { visit, walk, deliver } = atrium();
+  deliver(await walk("project", { name: "garden" }), {
+    state: "failed",
+    while: "starting",
+    error: "No answer",
+    stillRuns: true,
+  });
+  const root = visit("/changes/1");
+  await see(root, "It did not work", "“No answer”");
+  expect(root.textContent).not.toContain("What ran before");
+});
+
+it("does not say that an older version still runs, long after", async () => {
+  const { visit, walk, finishChecks } = atrium({ checks: "wait" });
+  finishChecks(await walk("live", { what: "storefront", version: "c4" }), "Tests");
+  finishChecks(await walk("live", { what: "storefront", version: "c4" }));
+  const root = visit("/changes/1");
+  await see(root, "Live went on running delivery-dates.");
+  expect(root.textContent).not.toContain("still runs");
+});
+
+it("offers no next path that is not possible now", async () => {
+  const { visit, walk, adapters } = atrium({ person: "ana" });
+  await walk("project", { name: "garden" });
+  const { read } = adapters.code;
+  adapters.code.read = async () => {
+    const found = await read();
+    const broken = new Map(found.documents).set("projects/garden/components/x.yaml", {
+      type: "robot",
+    });
+    return { ...found, documents: broken };
+  };
+  const root = visit("/changes/1");
+  await see(root, "garden is ready", "Open garden");
+  expect(root.querySelector('a[href^="/paths/component"]')).toBeNull();
 });

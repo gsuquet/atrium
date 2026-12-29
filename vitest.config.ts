@@ -7,14 +7,18 @@ export default defineConfig({
     projects: [
       { test: { name: "core", include: ["core/src/**/*.test.ts"] } },
       { test: { name: "adapters", include: ["adapters/src/**/*.test.ts"] } },
-      { test: { name: "api-container", include: ["api/test/{app,atrium,deployment}.test.ts"] } },
+      {
+        test: {
+          name: "api-container",
+          include: ["api/test/app.test.ts", "api/test/container/*.test.ts"],
+        },
+      },
       { test: { name: "limits", include: ["api/test/routes.limits.ts"] } },
       {
         plugins: [cloudflareTest({ wrangler: { configPath: "./api/wrangler.jsonc" } })],
         test: {
           name: "api-worker",
           include: ["api/test/*.test.ts"],
-          exclude: ["api/test/deployment.test.ts"],
         },
       },
       {

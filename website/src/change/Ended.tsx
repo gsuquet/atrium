@@ -3,25 +3,14 @@ import { Show } from "solid-js";
 import { Actions, Button } from "../components/Button.tsx";
 import { Card } from "../components/Card.tsx";
 import { Facts } from "../components/Facts.tsx";
-import { checkHref } from "../path/check.ts";
-import { statusOfRun } from "../states.ts";
-import { sentence } from "./follow.ts";
+import { type Stopped, statusOfRun } from "../states.ts";
+import { sentence } from "../words.ts";
+import { WayBack, WaysOn } from "./StoppedChange.tsx";
 
 type Done = Extract<Run, { state: "done" }>;
-type Halted = Extract<Run, { state: "stopped" }>;
 
-function WayBack(props: { undo?: Undo; kind: "main" | "quiet" }) {
-  const way = () => (props.undo && "path" in props.undo ? props.undo : undefined);
-  return (
-    <Show when={way()}>
-      {(found) => (
-        <Button kind={props.kind} href={checkHref(found())}>
-          {found().text}
-        </Button>
-      )}
-    </Show>
-  );
-}
+const replaces = ({ path, undo }: Stopped) =>
+  path === "back" || (path === "live" && undo !== undefined && "path" in undo);
 
 function NoWayBack(props: { undo?: Undo }) {
   const never = () => (props.undo && "never" in props.undo ? props.undo.never : undefined);
@@ -46,14 +35,18 @@ export function DoneCard(props: { run: Done; project?: string }) {
   );
 }
 
-export function StoppedCard(props: { run: Halted; project?: string }) {
+export function StoppedCard(props: { run: Stopped; project?: string }) {
   const stopped = () => props.run.stopped;
   const isMerged = () => stopped().by === "delivery";
   const facts = () => [
-    {
-      name: "What ran before",
-      value: stopped().stillRuns ? "Still runs" : "Does not run any more",
-    },
+    ...(replaces(props.run)
+      ? [
+          {
+            name: "What ran before",
+            value: stopped().stillRuns ? "Went on running" : "Stopped running",
+          },
+        ]
+      : []),
     { name: "Last error", value: `“${stopped().why}”` },
   ];
   return (
@@ -63,10 +56,7 @@ export function StoppedCard(props: { run: Halted; project?: string }) {
         status={statusOfRun(props.run)}
         actions={
           <>
-            <WayBack undo={props.run.undo} kind="main" />
-            <Show when={props.run.again}>
-              {(way) => <Button href={checkHref(way())}>{way().text}</Button>}
-            </Show>
+            <WaysOn run={props.run} />
             <Show when={props.project}>
               {(href) => (
                 <Button kind="quiet" href={href()}>
