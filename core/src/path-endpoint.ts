@@ -1,5 +1,11 @@
 import type { Choice, Refused } from "./ask.ts";
-import type { Audience, Component, Project } from "./description.ts";
+import {
+  type Audience,
+  type Component,
+  isAddress,
+  type Platform,
+  type Project,
+} from "./description.ts";
 import { partPath } from "./files.ts";
 import { ok, type Path, row, specAt, write } from "./path.ts";
 import { componentNamed, mistakeIn, namesOf, noProject, way } from "./path-common.ts";
@@ -46,10 +52,7 @@ export const canHaveEndpoint = ({ type }: Pick<Component, "type">) =>
 
 const answering = (world: World) => world.components.filter(canHaveEndpoint);
 
-const isAddress = (value: string) =>
-  value.length <= 253 &&
-  value.includes(".") &&
-  value.split(".").every((label) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(label));
+const atHome = (domain: string) => `home.${domain}`;
 
 function unusedHere(world: World, address: string, component: Component): boolean {
   const { endpoints, components } = world.description;
@@ -61,22 +64,31 @@ function unusedHere(world: World, address: string, component: Component): boolea
 const isFree = (world: World, address: string, component: Component) =>
   !world.description.taken.has(`endpoint ${address}`) || unusedHere(world, address, component);
 
+const sharedAddresses = ({ domains }: Platform) =>
+  domains.flatMap((domain) => [domain, atHome(domain)]);
+
 function isKept(world: World, address: string): boolean {
-  const { domains, reserved } = world.description.platform;
-  return reserved.some(
-    (kept) => address === kept || (!domains.includes(kept) && address.endsWith(`.${kept}`)),
+  const { platform } = world.description;
+  const shared = sharedAddresses(platform);
+  return (
+    platform.domains.some((domain) => address === atHome(domain)) ||
+    platform.reserved.some(
+      (kept) => address === kept || (!shared.includes(kept) && address.endsWith(`.${kept}`)),
+    )
   );
 }
 
 function takenAbove(world: World, address: string, project: string): string | undefined {
   const { endpoints, taken, platform } = world.description;
+  if (endpoints.get(address)?.project === project) return undefined;
+  const shared = sharedAddresses(platform);
   return address
     .split(".")
     .map((_, start, labels) => labels.slice(start).join("."))
     .slice(1)
     .find(
       (above) =>
-        !platform.domains.includes(above) &&
+        !shared.includes(above) &&
         taken.has(`endpoint ${above}`) &&
         endpoints.get(above)?.project !== project,
     );
@@ -85,7 +97,8 @@ function takenAbove(world: World, address: string, project: string): string | un
 function freeAddress(world: World, component: Component, end: string): string {
   let address = `${component.name}.${end}`;
   const { reserved } = world.description.platform;
-  const isOpen = () => isFree(world, address, component) && !reserved.includes(address);
+  const isOpen = () =>
+    isFree(world, address, component) && !reserved.includes(address) && address !== atHome(end);
   for (let number = 2; !isOpen(); number += 1) {
     address = `${component.name}-${number}.${end}`;
   }
@@ -167,7 +180,7 @@ export const endpoint: Path = {
       initial: freeAddress(
         world,
         component,
-        project.privacy === "home" ? `home.${domain}` : `${domain}`,
+        project.privacy === "home" ? atHome(`${domain}`) : `${domain}`,
       ),
       check: (value) => addressFault(world, value, component),
     });

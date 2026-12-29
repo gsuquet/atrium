@@ -127,6 +127,7 @@ it.each([
   [{ retiredDays: 1.5 }, "spec.retiredDays must be a whole number from 1 to 3650"],
   [{ limits: { projects: -1, cost: 25 } }, "spec.limits.projects must be a number, zero or more"],
   [{ domains: "example.com" }, "spec.domains must be a list of texts"],
+  [{ reserved: ["*.example.com"] }, "spec.reserved holds “*.example.com”, which is not an address"],
   [
     { places: { home: { name: "At home", home: "yes" } } },
     "spec.places.home.home must be true or false",
@@ -243,6 +244,8 @@ it.each([
   "code.example.com:443./lea/storefront",
   "code.example.com/lea/storefront.git/",
   "code.example.com/lea/storefront//",
+  "https://lea@code.example.com/lea/storefront",
+  "git://code.example.com/lea/storefront",
 ])("knows a repository by one address, also when it is written as %s", (address) => {
   expect(repositoryAt(address)).toBe("code.example.com/lea/storefront");
 });

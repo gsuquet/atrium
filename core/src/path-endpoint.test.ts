@@ -277,6 +277,30 @@ describe("An address that is not free to take", () => {
     expect(open("lea", "storefront", "pay.shop.example.com").state).toBe("ready");
   });
 
+  it("stays yours when another project has the one above it", () => {
+    const own = {
+      "projects/atrium/endpoints/pay.shop.example.com.yaml": { to: "atrium", openTo: "nobody" },
+    };
+    const again = { what: "atrium", name: "pay.shop.example.com", who: "platform" };
+    expect(prepareAs("sam", "endpoint", again, own).state).toBe("ready");
+  });
+
+  it("is the one that projects at home share, and not what is under it", () => {
+    expect(open("lea", "storefront", "home.example.com").fault("name")).toBe(
+      "The platform keeps home.example.com for itself. Choose another address.",
+    );
+    const held = { "projects/atrium/endpoints/home.example.com.yaml": openTo("nobody") };
+    const reserved = { ...documentOf("platform.yaml"), reserved: ["home.example.com"] };
+    const changes = {
+      ...held,
+      "platform.yaml": reserved,
+      [`${shop}/project.yaml`]: homeShop,
+    };
+    const { question } = prepareAs("lea", "endpoint", { what: "orders" }, changes);
+    expect(question("name")).toMatchObject({ value: "orders.home.example.com" });
+    expect(question("name")?.fault).toBeUndefined();
+  });
+
   it("does not stop the others when a project has the domain itself", () => {
     const own = { [`${shop}/endpoints/example.com.yaml`]: openTo("internet") };
     expect(prepareAs("sam", "endpoint", { what: "atrium", name: "a.example.com" }, own).state).toBe(

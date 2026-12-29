@@ -125,6 +125,20 @@ const limitsOf = (fields: Fields): Limits => ({
   cost: fields.number("cost"),
 });
 
+export const isAddress = (value: string) =>
+  value.length <= 253 &&
+  value.includes(".") &&
+  value.split(".").every((label) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(label));
+
+function reservedIn(fields: Fields): string[] {
+  const reserved = fields.texts("reserved").map((address) => address.toLowerCase());
+  const wrong = reserved.find((address) => !isAddress(address));
+  if (wrong !== undefined) {
+    throw new Unreadable(`spec.reserved holds “${wrong}”, which is not an address`);
+  }
+  return reserved;
+}
+
 function platformOf(fields: Fields): Platform {
   const places = fields.section("places");
   return {
@@ -133,7 +147,7 @@ function platformOf(fields: Fields): Platform {
     limits: limitsOf(fields.section("limits")),
     retiredDays: fields.whole("retiredDays", 3650),
     notRetired: fields.texts("notRetired"),
-    reserved: fields.texts("reserved").map((address) => address.toLowerCase()),
+    reserved: reservedIn(fields),
     places: new Map(
       places.keys().map((id) => {
         const place = places.section(id);
@@ -205,7 +219,8 @@ export function repositoryAt(address: string): string {
   const [host = "", ...path] = address
     .trim()
     .replace(/^git@([^:/]+):/i, "$1/")
-    .replace(/^(https?|ssh):\/\/(git@)?/i, "")
+    .replace(/^[a-z+]+:\/\//i, "")
+    .replace(/^[^/@]*@/, "")
     .split("/");
   return `${hostIn(host)}/${nameIn(path.join("/"))}`;
 }
@@ -340,11 +355,14 @@ export function readDocuments(documents: Documents): Description {
         ...retiredOf(fields),
       }));
     } else {
-      add(endpoints, (fields) => ({
-        ...part,
-        to: componentIn(owner, fields.text("to")),
-        openTo: fields.oneOf("openTo", audiences),
-      }));
+      add(endpoints, (fields) => {
+        if (!isAddress(name)) throw new Unreadable(`${name} is not an address`);
+        return {
+          ...part,
+          to: componentIn(owner, fields.text("to")),
+          openTo: fields.oneOf("openTo", audiences),
+        };
+      });
     }
   }
 
