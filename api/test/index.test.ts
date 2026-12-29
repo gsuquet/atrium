@@ -16,10 +16,10 @@ const place = "example/projects";
 const tables = [
   "files_1",
   "changes_1",
+  "lists_1",
   "versions_1",
   "state_1",
   "presses_1",
-  "delivered_1",
   "delivery_1",
 ];
 
@@ -71,11 +71,17 @@ const pressedAt = (at: string, project: string): Pressed => ({
 });
 
 const start = Date.parse("2026-12-29T12:00:00Z");
-const manyChanges = Array.from({ length: 1000 }, (_, index): { change: Change } => {
-  const at = new Date(start + index * 1000).toISOString();
-  const pressed = pressedAt(at, `project-${index % 10}`);
-  return { change: { id: String(index + 1), pressed, state: "merged", at, revision: "r" } };
-});
+const manyChanges = Array.from(
+  { length: 1000 },
+  (_, index): { change: Change; isOpen: boolean } => {
+    const at = new Date(start + index * 1000).toISOString();
+    const pressed = pressedAt(at, `project-${index % 10}`);
+    return {
+      change: { id: String(index + 1), pressed, state: "merged", at, revision: "r" },
+      isOpen: false,
+    };
+  },
+);
 const manyRepositories = Array.from({ length: 40 }, (_, index) => `a.example/sam/web-${index}`);
 const versions = new Map(manyRepositories.map((name) => [name, { previews: [], older: [] }]));
 
@@ -101,40 +107,30 @@ describe("The rows of the index", () => {
     askedAt,
     works: true,
     isMoving: false,
-    files: { revision: "r", documents: new Map(), repositories: manyRepositories, askedAt },
+    files: { revision: "r", documents: new Map(), repositories: manyRepositories },
     changes: manyChanges.slice(-100),
     gone: [],
     versions,
   });
 
-  const failed = {
-    state: "failed",
-    while: "building",
-    error: "It did not build",
-    stillRuns: true,
-  } as const;
   const works = { state: "works", at: "2026-12-29T12:03:00Z" } as const;
-  const delivered = (state: "works" | "failed") => ({
-    told: manyChanges.map(({ change: { id } }) => ({
-      id,
-      progress: state === "works" ? works : failed,
-    })),
-    works: true,
-  });
+  const told = new Map(
+    manyChanges.slice(-300).map(({ change }) => [change.id, { progress: works, toldAt: 1 }]),
+  );
+  const delivered = { told, works: true };
 
   it("that a page reads stay under the limit, however many changes there are", async () => {
     const { rows, counted } = counting(env.INDEX);
     const kept = keptInD1(counted, place);
     const delivery = keptDeliveryInD1(counted, place);
     await kept.keep({ ...refreshed(1), changes: manyChanges });
-    await delivery.keep({ ...delivered("works"), askedAt: 1 });
+    await delivery.keep({ ...delivered, askedAt: 1 });
     rows.read = 0;
     await kept.read();
     await kept.versions(manyRepositories);
     const listed = { by: "lea", projects: ["project-1"], repositories: [], last: 100 };
     expect(await kept.changes(listed)).toHaveLength(30);
-    const ids = manyChanges.slice(-30).map(({ change }) => change.id);
-    expect((await delivery.told(ids)).told).toHaveLength(30);
+    expect((await delivery.read()).told.size).toBe(300);
     console.log(`A page reads ${rows.read} rows`);
     expect(rows.read).toBeLessThanOrEqual(limits.routeRowsReadFromIndex);
   });
@@ -144,13 +140,13 @@ describe("The rows of the index", () => {
     const kept = keptInD1(counted, place);
     const delivery = keptDeliveryInD1(counted, place);
     await kept.keep({ ...refreshed(1), changes: manyChanges });
-    await delivery.keep({ ...delivered("failed"), askedAt: 1 });
+    await delivery.keep({ ...delivered, askedAt: 1 });
     Object.assign(rows, { read: 0, written: 0 });
     await kept.before();
-    await kept.keep(refreshed(2));
-    expect(await delivery.unfinished(new Date(start).toISOString())).toHaveLength(100);
-    await delivery.keep({ ...delivered("failed"), askedAt: 2 });
-    console.log(`A refresh reads ${rows.read} rows and writes ${rows.written}`);
+    await kept.keep({ ...refreshed(2), changes: [] });
+    await delivery.before();
+    await delivery.keep({ ...delivered, askedAt: 2 });
+    console.log(`A refresh with nothing new reads ${rows.read} rows, writes ${rows.written}`);
     expect(rows.written).toBeLessThanOrEqual(limits.timerRowsWritten);
   });
 });

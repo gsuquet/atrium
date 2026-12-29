@@ -140,6 +140,8 @@ async function toPress(
   { name }: Who,
 ): Promise<Adapters | { obstacle: Obstacle }> {
   if (!adapters.code.toPress) return adapters;
+  const known = await answered(adapters["sign-in"].groupsOf(name));
+  if (!known?.value) return adapters;
   const found = await answered(adapters.code.toPress(name));
   if (!found) return { obstacle: silent(adapters, unchanged) };
   if (found.value !== "too-many") return { ...adapters, code: found.value };

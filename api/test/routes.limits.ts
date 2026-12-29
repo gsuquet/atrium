@@ -117,6 +117,13 @@ async function busyGitHub(wayIn: WayIn) {
   const { seen } = (await prepared.json()) as { seen: string };
   await atrium(sendBy(wayIn, "paths/project/press", { answers, seen }));
   if (isAlone) github.finishChecks("1");
+  const proposeByHand = (count: number) => {
+    github.branch("by-hand");
+    for (let made = 0; made < count; made += 1) {
+      github.propose({ branch: "by-hand", body: "A long story. ".repeat(500) });
+    }
+  };
+  if (isAlone) proposeByHand(pullRequestsOfOthers - changes);
   const [first] = github.pulls;
   const record = github.head()?.message ?? "";
   for (let made = 1; made < changes; made += 1) {
@@ -124,10 +131,7 @@ async function busyGitHub(wayIn: WayIn) {
     github.push({}, record, `atrium/${made}`);
     github.propose({ branch: `atrium/${made}`, author }).state = first?.state ?? "OPEN";
   }
-  github.branch("by-hand");
-  for (let made = 0; made < pullRequestsOfOthers; made += 1) {
-    github.propose({ branch: "by-hand", body: "A long story. ".repeat(500) });
-  }
+  proposeByHand(isAlone ? 1 : pullRequestsOfOthers);
   if (isAlone) await createRefresh(aloneWith(github.fetch, index), () => {})("timer");
   return { github, index };
 }
@@ -243,6 +247,20 @@ describe("The timer", () => {
     console.log(`The timer, ${when}: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
     expect(lines.join()).not.toContain("fault");
     expect(calls()).toBeLessThanOrEqual(limits.timerCallsToGitHub);
+    expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
+  });
+
+  it("fills an empty index under the limits", async () => {
+    const { github } = await busyGitHub("its own key");
+    const busy = { github, index: exampleDatabase().kept };
+    const { fetch, database, replayed, calls } = recordedBy(busy);
+    await createRefresh(aloneWith(fetch, database), () => {})("timer");
+    const milliseconds = await middleTimeOf(async () => {
+      const refresh = createRefresh(aloneWith(...replayed()), () => {});
+      return () => refresh("timer");
+    });
+    console.log(`The first time: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    expect(calls()).toBeLessThanOrEqual(limits.firstTimerCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
   });
 });

@@ -60,6 +60,8 @@ const noSignIn = (error: unknown): SignIn => ({
 });
 
 type Tell = (told: Told) => void;
+export type By = "timer" | "page" | "press" | "delivery";
+type Behind = (by: Exclude<By, "timer">) => void;
 
 const applying = {
   name: "cloudflare",
@@ -70,7 +72,7 @@ function indexOf(
   { app, index, memory, cloudflare }: Alone,
   { repository = "", fetch: given }: Setting,
   tell: Tell,
-  behind: () => void,
+  behind: Behind,
 ) {
   const fetch = given ? { fetch: given } : {};
   const keyTo = (may: "read" | "write") =>
@@ -98,7 +100,7 @@ function indexOf(
         ...fetch,
       }),
       kept: keptDeliveryInD1(index, repository, tell),
-      behind,
+      behind: () => behind("delivery"),
     }),
   };
 }
@@ -107,19 +109,20 @@ export async function refreshIndex(
   alone: Alone,
   setting: Setting,
   tell: Tell,
-  by: "timer" | "page",
+  by: By,
 ): Promise<void> {
   const { files, deliveries } = indexOf(alone, setting, tell, () => {});
-  const isPage = by === "page";
+  if (by === "page") return files.catchUp();
+  if (by === "delivery") return deliveries.catchUp();
   try {
-    if (isPage) await files.catchUp();
-    else await (await files.refresh()).tidy();
+    const { tidy } = await files.refresh({ readsFiles: by === "timer" });
+    if (by === "timer") await tidy();
   } finally {
-    await (isPage ? deliveries.catchUp() : deliveries.refresh());
+    if (by === "timer") await deliveries.refresh();
   }
 }
 
-function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: () => void): Open {
+function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: Behind): Open {
   const { app, access, passkeys, memory } = alone;
   const { pretend, fetch } = setting;
   const { visitor } = createAccess({
@@ -169,7 +172,7 @@ function toldWhenAway(kept: KeptPasskeys, tell: Tell): KeptPasskeys {
   };
 }
 
-export function openWith(setting: Setting, behind: () => void) {
+export function openWith(setting: Setting, behind: Behind) {
   const { alone, repository, pretend, fetch } = setting;
   return (tell: Tell): Open => {
     if (alone && "missing" in alone) return () => undefined;

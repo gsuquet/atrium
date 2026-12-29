@@ -1,5 +1,5 @@
 import { componentsServed, type Delivery, type MergedChange, type Progress } from "@atrium/core";
-import { type Ask, type Connection, connectTo } from "./client.ts";
+import { type Ask, type Connection, connectTo, listOf } from "./client.ts";
 
 type Reports = (revisions: readonly string[]) => Promise<ReadonlyMap<string, Progress>>;
 
@@ -80,17 +80,20 @@ function createWorker(ask: Ask, { id, tag }: Script) {
   const script = `workers/scripts/${encodeURIComponent(id)}`;
   const readBuilds = kept(async () => {
     const path = `builds/workers/${encodeURIComponent(tag)}/builds?${last}`;
-    const builds = (await ask<Build[]>("builds", path)) ?? [];
+    const builds = (await ask("builds", path, listOf<Build>)) ?? [];
     return builds.filter(({ build_trigger_metadata: of }) => of?.branch === productionBranch);
   });
   const readVersions = kept(
     async () =>
-      (await ask<{ items: Version[] }>("versions", `${script}/versions?${last}`))?.items ?? [],
+      (await ask("versions", `${script}/versions?${last}`, (found) =>
+        listOf<Version>((found as { items?: unknown } | null)?.items),
+      )) ?? [],
   );
   const readDeployments = kept(
     async () =>
-      (await ask<{ deployments: Deployment[] }>("deployments", `${script}/deployments?${last}`))
-        ?.deployments ?? [],
+      (await ask("deployments", `${script}/deployments?${last}`, (found) =>
+        listOf<Deployment>((found as { deployments?: unknown } | null)?.deployments),
+      )) ?? [],
   );
 
   async function ofBuilds(builds: readonly Build[]): Promise<Progress | undefined> {
@@ -145,7 +148,10 @@ function createWorker(ask: Ask, { id, tag }: Script) {
           : [];
       const built = await ofBuilds(own);
       if (built?.state === "works" || built?.state === "building") return built;
-      const tagged = await ofTag(change);
+      const tagged = await ofTag(change).catch((error: unknown) => {
+        if (built) return undefined;
+        throw error;
+      });
       const found = tagged?.state === "works" ? tagged : (built ?? tagged);
       if (!found && builds.status === "rejected") throw builds.reason;
       return found;
@@ -178,7 +184,7 @@ const startsComponents = ({ pressed }: MergedChange) =>
 
 function workersOf(ask: Ask, changes: readonly MergedChange[]) {
   const read = kept(async () => {
-    const scripts = (await ask<Script[]>("workers", "workers/scripts")) ?? [];
+    const scripts = (await ask("workers", "workers/scripts", listOf<Script>)) ?? [];
     const known = new Map(scripts.map((one) => [one.id, one]));
     const found = [...new Set(changes.flatMap(served))].flatMap((name) => known.get(name) ?? []);
     return new Map(found.slice(0, mostWorkers).map((one) => [one.id, createWorker(ask, one)]));
@@ -221,7 +227,11 @@ export function createCloudflareWorkers({ files, ...connection }: Setting): Deli
   return {
     tool: "Cloudflare",
     async works() {
-      return (await ask("workers", "workers/scripts")) !== undefined;
+      const found = await ask("workers", "workers/scripts", listOf<Script>);
+      if (found) return true;
+      const fault = "Cloudflare does not know this account";
+      connection.tell?.({ doing: "workers", milliseconds: 0, fault });
+      return false;
     },
     async progress(changes) {
       const versions = changes.filter(({ repository }) => repository !== undefined);

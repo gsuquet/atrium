@@ -139,13 +139,18 @@ says that Cloudflare does not work, and a version has no report.
 * **Atrium cannot save.** The log of the Worker says why. If it says that the repository must merge by itself, a rule is
   missing.
 * **A page shows something old.** The timer refreshes the index every 5 minutes. If the log of the Worker has a line
-  with `"refresh":"timer"` and a `fault`, it says why it could not. If it has none, look under **Settings**, then **Trigger Events**, whether
-  the timer is there.
+  with `"refresh":"timer"` and a `fault`, it says why it could not. If it has none, look under **Settings**, then
+  **Trigger Events**: the timer must be there, and **View events** says how its last runs ended. A new timer can take 15
+  minutes to start.
+* **Every page says that GitHub does not answer.** If the log of the Worker has `"doing":"index"`, it is the database
+  that does not answer, and the `fault` says why. On the free plan, all databases of the account together may read 5 million
+  rows a day. After that, nothing works until midnight UTC.
 * **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_1; DROP TABLE changes_1; DROP
-  TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1; DROP TABLE delivered_1; DROP TABLE delivery_1;`. The next page builds it again, with the changes in the last 300 pull
+  TABLE lists_1; DROP TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1; DROP TABLE delivery_1;`. The next page builds it again, with the changes in the last 300 pull
   requests.
-* **A change has no report.** The status says whether Cloudflare works. If it does not, the log of the Worker says why,
-  under `"doing":"workers"`. If it does, nothing on Cloudflare has the commit of that version. A change of the files has a
+* **A change has no report.** The status says whether Cloudflare works. The log of the Worker has a
+  `fault` when Atrium could not read something: under `workers`, `builds`, `versions` or `deployments` for Cloudflare,
+  and under `applied` for GitHub. Without one, nothing on Cloudflare has the commit of that version. A change of the files has a
   report only when the repository of the projects has a job called `cloudflare`, which applies them.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.

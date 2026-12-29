@@ -161,6 +161,31 @@ describe("A Worker that Cloudflare builds", () => {
     expect(found).toMatchObject({ state: "works" });
   });
 
+  it("still tells that a build failed when the versions do not answer", async () => {
+    const found = await progressOf((one) => {
+      one.build("shop", "c1", "fail");
+      one.breakAt("versions");
+    });
+    expect(found).toMatchObject({ state: "failed" });
+  });
+
+  it("does not hide that the builds did not answer", async () => {
+    await expect(progressOf((one) => one.breakAt("builds"))).rejects.toThrow("answered 500");
+  });
+
+  it("does not say that what ran before still runs when a part is already new", async () => {
+    const found = await progressOf(
+      (one) => {
+        one.add("admin");
+        for (const name of ["shop", "admin"]) one.deploy(name, one.upload(name));
+        one.build("shop", "c1", "success");
+        one.build("admin", "c1", "fail");
+      },
+      ["live:shop", "live:admin"],
+    );
+    expect(found).toMatchObject({ state: "failed", stillRuns: false });
+  });
+
   it("allows for clocks that differ by less than a minute", async () => {
     const { cloudflare, delivery } = start();
     cloudflare.add("shop");
@@ -363,6 +388,20 @@ describe("What it asks", () => {
     await expect(start({ fetch }).delivery.works()).rejects.toThrow("Cloudflare gave no result");
   });
 
+  it("says so in the log when an answer has another shape", async () => {
+    const { cloudflare } = start();
+    cloudflare.add("shop");
+    const fetch = (url: string, init: RequestInit) =>
+      url.endsWith("/scripts")
+        ? cloudflare.fetch(url, init)
+        : Promise.resolve(Response.json({ success: true, result: { others: [] } }));
+    const { delivery, told } = start({ fetch });
+    await expect(delivery.progress([versionChange("c1")])).rejects.toThrow("gave no list");
+    for (const doing of ["builds", "versions"]) {
+      expect(told).toContain(`${doing}: Cloudflare gave no list`);
+    }
+  });
+
   it("gives up when Cloudflare never answers", async () => {
     const fetch = (_: string, { signal }: RequestInit) =>
       new Promise<Response>((_resolve, reject) =>
@@ -431,6 +470,8 @@ describe("The key of Cloudflare", () => {
   });
 
   it("does not work for an account that is not there", async () => {
-    expect(await start({ account: "f".repeat(32) }).delivery.works()).toBe(false);
+    const { delivery, told } = start({ account: "f".repeat(32) });
+    expect(await delivery.works()).toBe(false);
+    expect(told).toContain("workers: Cloudflare does not know this account");
   });
 });

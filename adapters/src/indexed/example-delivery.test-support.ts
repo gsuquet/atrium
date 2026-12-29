@@ -27,8 +27,8 @@ export function exampleDelivery(database: Database): DeliveryStart {
       if (change?.state !== "merged") throw new Error(`Change ${id} is not merged`);
       clock = Date.parse(change.at);
       await keptInD1(database, place).keep({
-        ...{ askedAt: clock, works: true, isMoving: false, gone: [], files: undefined },
-        ...{ changes: [{ change }], versions: new Map() },
+        ...{ askedAt: clock, works: true, isMoving: false, gone: [] },
+        ...{ changes: [{ change, isOpen: false }] },
       });
       await refresh();
     },

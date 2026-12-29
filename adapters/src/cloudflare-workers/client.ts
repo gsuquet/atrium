@@ -12,7 +12,16 @@ export interface Connection {
   patience?: number;
 }
 
-export type Ask = <Data>(doing: string, path: string) => Promise<Data | undefined>;
+export type Ask = <Data>(
+  doing: string,
+  path: string,
+  read: (result: unknown) => Data,
+) => Promise<Data | undefined>;
+
+export function listOf<One>(found: unknown): One[] {
+  if (!Array.isArray(found)) throw new Error("Cloudflare gave no list");
+  return found;
+}
 
 interface Answer {
   success?: boolean;
@@ -26,7 +35,7 @@ export function connectTo({
   tell,
   patience = 10_000,
 }: Connection): Ask {
-  async function ask<Data>(path: string): Promise<Data | undefined> {
+  async function ask(path: string): Promise<{ result: unknown } | undefined> {
     if (account === "") throw new Error("Atrium has no account for Cloudflare");
     if (token === "") throw new Error("Atrium has no key for Cloudflare");
     if (!/^[\w.-]+$/.test(token)) throw new Error("The key of Cloudflare cannot be read");
@@ -44,14 +53,15 @@ export function connectTo({
     }
     const { success, result } = (await response.json()) as Answer;
     if (success !== true) throw new Error("Cloudflare gave no result");
-    return (result ?? undefined) as Data | undefined;
+    return { result };
   }
 
-  return async (doing, path) => {
+  return async (doing, path, read) => {
     const start = performance.now();
     const passed = () => Math.round(performance.now() - start);
     try {
-      const found = await ask<never>(path);
+      const answer = await ask(path);
+      const found = answer && read(answer.result);
       tell?.({ doing, milliseconds: passed() });
       return found;
     } catch (error) {

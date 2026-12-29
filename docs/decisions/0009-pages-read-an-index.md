@@ -11,10 +11,16 @@ everything on it.
 open tab, or one person who reloads, could use them up for everyone. A page also waited for GitHub, and did not open
 when GitHub was away.
 
-**What is kept.** One row for all files, one for each change, one for how far each merged change is, one for the versions of each repository, and one with
-the time of the last refresh. The files are in one row because every page needs all of them, and because one row is
-always whole. A row is written only when it changed: Cloudflare counts rows. An answer that was asked for earlier
-never replaces a later one, and a change that is in Git stays so.
+**What is kept.** One row for all files, one for each change, one for the versions of each repository, one for
+how far all merged changes are, and one with the time of the last refresh. The files are in one row because every page needs all of them, and because one row is
+always whole. The last 300 changes are also together in one row, because Cloudflare counts every row that is read, for
+everybody together: a page that looked through them one by one could use up a day for all. For the same reason a row is
+written only when it changed. A refresh that began earlier never replaces what a later one kept, and a change that is
+in Git stays so.
+
+**What is asked.** Only the pull requests of Atrium are read in full, and only until they ended, so a refresh stays
+short whatever else is in the repository. A change that did not end is followed until it does, however many came after
+it.
 
 **The limit for each person.** Only a press costs calls, so only presses are counted, 60 an hour. The count is in the
 same database. When nobody can count, nobody can press.
@@ -25,7 +31,8 @@ to write that it makes when there is something to close.
 
 **The price.** What somebody changes in Git by hand, also a right that they take away, shows after 5 minutes at most.
 A press sees it at once. A row in D1 holds 2 MB, so all files together may not be larger. If the tables get another
-shape, their names get the next number, and Atrium fills them again.
+shape, their names get the next number, and Atrium fills them again. The timer reads the files each time, also when Git
+did not change, so that a new Atrium that reads them differently does not stay with the old copy.
 
 **What can come later.** GitHub can tell Atrium at once that something changed. It would start the same refresh, and
 the timer would stay for what gets lost.

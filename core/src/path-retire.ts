@@ -63,9 +63,12 @@ const openTo = ({ description }: World, parts: readonly Part[]): Endpoint[] =>
     (one) => one.openTo !== "nobody" && parts.some(({ name }) => name === one.to),
   );
 
-function leftAlone(world: World, parts: readonly Part[]): string[] {
+const componentsBeside = ({ description }: World, thing: Thing) =>
+  [...description.components.values()].filter(({ project }) => project === projectOf(thing));
+
+function leftAlone(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const names = parts.map(({ name }) => name);
-  const users = [...world.description.components.values()].filter(
+  const users = componentsBeside(world, thing).filter(
     ({ name, uses, retired }) =>
       !retired && !names.includes(name) && uses.some((used) => names.includes(used)),
   );
@@ -90,7 +93,7 @@ function noWayBack(world: World, thing: Thing, parts: readonly Part[]): string[]
 
 function thingsOf(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const names = parts.map(({ name }) => name);
-  const used = [...world.description.components.values()].flatMap(({ name, uses }) =>
+  const used = componentsBeside(world, thing).flatMap(({ name, uses }) =>
     uses
       .filter((resource) => names.includes(name) || names.includes(resource))
       .map((resource) => connection(name, resource)),
@@ -115,7 +118,7 @@ function warningsOf(world: World, thing: Thing, parts: readonly Part[]): string[
   return [
     ...unsure.map(({ name }) => `${name} stops for whoever can still open it.`),
     ...openTo(world, parts).map((one) => `${one.name} stops for ${peopleOf(one.openTo, owner)}.`),
-    ...leftAlone(world, parts),
+    ...leftAlone(world, thing, parts),
     ...noWayBack(world, thing, parts),
   ];
 }

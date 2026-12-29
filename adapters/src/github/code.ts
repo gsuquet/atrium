@@ -1,11 +1,12 @@
 import type { Change, Code, Pressed, Proposal, Saved } from "@atrium/core";
-import { type Ask, GitHubFault, isForbidden, isMissing, type Told } from "./client.ts";
+import { type Ask, GitHubFault, isForbidden, isMissing, pullName, type Told } from "./client.ts";
 import { documentsIn, type Entry, fileOf, isWritten } from "./files.ts";
 import {
   branchPrefix,
   cameLate,
   changeIn,
   isCameLate,
+  isOfAtrium,
   type Landed,
   type Main,
   notMerged,
@@ -97,6 +98,20 @@ const listPulls = inRepository(
   ", $after: String",
 );
 const mostPages = 3;
+const listNumbers = inRepository(
+  `pullRequests(first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
+    pageInfo { hasNextPage endCursor }
+    nodes { number state headRefName isCrossRepository viewerDidAuthor }
+  }`,
+  ", $after: String",
+);
+const mostAtOnce = 100;
+const readPulls = (numbers: readonly number[]) =>
+  `${inRepository(
+    `${numbers.map((number) => `${pullName}${number}: pullRequest(number: ${number}) { ...pull }`).join(" ")}
+    ${newest}`,
+  )}
+  fragment pull on PullRequest { ${pull} }`;
 
 const propose = `mutation(
   $ref: CreateRefInput!, $commit: CreateCommitOnBranchInput!, $pull: CreatePullRequestInput!
@@ -130,14 +145,30 @@ interface Newest {
   newest: { target: { history: { nodes: Landed[] } } };
 }
 
+interface Found {
+  pull: Pull;
+  change: Change;
+}
+
+interface Numbered extends Pick<Page, "pageInfo"> {
+  nodes: Pick<Pull, "number" | "state" | "headRefName" | "isCrossRepository" | "viewerDidAuthor">[];
+}
+
 export interface Lately {
   revision: string;
   works: boolean;
-  changes: Change[];
+  changes: { change: Change; isOpen: boolean }[];
   gone: string[];
   tidy(): Promise<void>;
 }
 
+export interface Asked {
+  isFirst: boolean;
+  waiting: readonly string[];
+  settled: readonly string[];
+}
+
+const isNumber = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 const longestSave = 120_000;
 const mostTidied = 10;
 
@@ -163,7 +194,7 @@ export function createCode({
   const [owner, name] = repository.split("/");
   const here = { owner, name };
   let known: Place | undefined;
-  const isOurs = ({ viewerDidAuthor }: Pull) => !alone || viewerDidAuthor;
+  const isOurs = ({ viewerDidAuthor }: Pick<Pull, "viewerDidAuthor">) => !alone || viewerDidAuthor;
 
   function placeOf({ id, autoMergeAllowed, defaultBranchRef }: Repository): Place {
     if (!defaultBranchRef) throw new GitHubFault(`${repository} has no commit yet`);
@@ -356,7 +387,39 @@ export function createCode({
     }
   }
 
-  async function tidy(all: readonly { pull: Pull; change: Change }[]) {
+  async function lastNumbers(most: number, settled: ReadonlySet<string>): Promise<number[]> {
+    const numbers: number[] = [];
+    let after: string | null = null;
+    for (let read = 0; read < most; read += 1) {
+      const variables: { after: string | null } = { after };
+      const { found } = await inPlace<{ pullRequests: Numbered }>("list", listNumbers, variables);
+      const { nodes, pageInfo } = found.pullRequests;
+      for (const one of nodes) {
+        const isSettled = one.state !== "OPEN" && settled.has(String(one.number));
+        if (isOurs(one) && isOfAtrium(one) && !isSettled) numbers.push(one.number);
+      }
+      if (!pageInfo.hasNextPage) break;
+      after = pageInfo.endCursor;
+    }
+    return numbers;
+  }
+
+  async function lookAtAll(numbers: readonly number[]): Promise<Found[]> {
+    const { found, main } = await inPlace<Record<string, Pull | null> & Newest>(
+      "follow",
+      readPulls(numbers),
+    );
+    const landed = found.newest.target.history.nodes;
+    return numbers.flatMap((number) => {
+      const one = found[`${pullName}${number}`];
+      if (!one || !isOurs(one)) return [];
+      const pull = withItsCommit(one, landed);
+      const change = changeIn(pull, main, now());
+      return change ? [{ pull, change }] : [];
+    });
+  }
+
+  async function tidy(all: readonly Found[]) {
     const left = all.filter(
       ({ pull: { state }, change: { pressed } }) =>
         state === "OPEN" && now() - Date.parse(pressed.at) > longestSave,
@@ -370,18 +433,22 @@ export function createCode({
     }
   }
 
-  async function lately({ isFirst }: { isFirst: boolean }): Promise<Lately> {
-    const found: { pull: Pull; change: Change }[] = [];
-    const gone: string[] = [];
-    for await (const one of lastPulls(isFirst ? mostPages : 1)) {
-      if (isCameLate(one.pull)) gone.push(one.change.id);
-      else found.push(one);
-    }
+  async function lately({ isFirst, waiting, settled }: Asked): Promise<Lately> {
+    const last = await lastNumbers(isFirst ? mostPages : 1, new Set(settled));
+    const numbers = [...new Set([...last, ...waiting.filter(isNumber).map(Number)])];
+    const parts = Array.from({ length: Math.ceil(numbers.length / mostAtOnce) }, (_, part) =>
+      numbers.slice(part * mostAtOnce, (part + 1) * mostAtOnce),
+    );
+    const all = (await Promise.all(parts.map(lookAtAll))).flat();
+    const [late, found] = [
+      all.filter(({ pull }) => isCameLate(pull)),
+      all.filter(({ pull }) => !isCameLate(pull)),
+    ];
     return {
       revision: known?.head ?? "",
       works: known?.oneByOne ?? false,
-      changes: found.map(({ change }) => change),
-      gone,
+      changes: found.map(({ pull, change }) => ({ change, isOpen: pull.state === "OPEN" })),
+      gone: late.map(({ change }) => change.id),
       tidy: () => tidy(found),
     };
   }
@@ -399,7 +466,7 @@ export function createCode({
     versions: async () => new Map(),
     save,
     async change(id) {
-      if (!/^\d{1,9}$/.test(id)) return undefined;
+      if (!isNumber(id)) return undefined;
       try {
         const { pull, main } = await lookAt(Number(id));
         return isOurs(pull) ? changeIn(pull, main, now()) : undefined;

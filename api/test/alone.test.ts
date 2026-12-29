@@ -38,10 +38,10 @@ beforeEach(async () => {
   const tables = [
     "files_1",
     "changes_1",
+    "lists_1",
     "versions_1",
     "state_1",
     "presses_1",
-    "delivered_1",
     "delivery_1",
   ];
   await env.INDEX.batch(tables.map((name) => env.INDEX.prepare(`DROP TABLE IF EXISTS ${name}`)));
@@ -156,6 +156,16 @@ describe("Whether a change is live", () => {
     expect(await atrium.jsonAs("lea", "status")).toMatchObject({
       ports: expect.arrayContaining([{ port: "delivery", tool: "Cloudflare", works: false }]),
     });
+  });
+
+  it("follows a new change behind the page, without the timer", async () => {
+    const atrium = await start();
+    await atrium.walk("lea", "project", answers);
+    await env.INDEX.batch([env.INDEX.prepare("DROP TABLE delivery_1")]);
+    atrium.github.runJob("cloudflare", "SUCCESS");
+    expect(await stateOf(atrium)).toBe("running");
+    await Promise.all(atrium.later);
+    expect(await stateOf(atrium)).toBe("done");
   });
 
   it("still asks Cloudflare when GitHub is away", async () => {
@@ -323,6 +333,30 @@ describe("The index of Atrium", () => {
     vi.restoreAllMocks();
     expect(github.pulls).toMatchObject([{ state: "CLOSED" }]);
     expect(await jsonAs("lea", "changes/1")).toMatchObject({ state: "stopped" });
+  });
+
+  it("closes nothing behind a page, which has no time for it", async () => {
+    const { github, jsonAs, later } = await start();
+    const { seen } = await jsonAs("lea", "paths/project/prepare", { answers });
+    await jsonAs("lea", "paths/project/press", { answers, seen });
+    github.finishChecks("1", "files");
+    github.wait(300_000);
+    const time = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => time + 300_000);
+    await jsonAs("lea", "changes/1");
+    expect(later).toHaveLength(1);
+    await Promise.all(later);
+    vi.restoreAllMocks();
+    expect(github.pulls).toMatchObject([{ state: "OPEN" }]);
+    expect(await jsonAs("lea", "changes/1")).toMatchObject({ state: "stopped" });
+  });
+
+  it("reads the files each time with the timer, also when Git did not change", async () => {
+    const { timer, lines } = await start();
+    await timer();
+    lines.length = 0;
+    await timer();
+    expect(lines.join()).toContain('"doing":"read"');
   });
 
   it("says in the log why the timer did not work, and tells no secret", async () => {

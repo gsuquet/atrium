@@ -332,7 +332,7 @@ export function readDocuments(documents: Documents): Description {
     const missing = names.find(
       (name) =>
         !documents.has(partPath(project, "resources", name)) ||
-        (resources.get(name)?.project ?? project) !== project,
+        ((components.get(name) ?? resources.get(name))?.project ?? project) !== project,
     );
     if (missing === undefined) return [...names];
     throw new Unreadable(`spec.uses names “${missing}”, and ${project} has no such resource`);

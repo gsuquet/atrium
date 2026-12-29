@@ -50,7 +50,7 @@ async function start(...changes: Change[]) {
   });
   await keptInD1(database.kept, place).keep({
     ...{ askedAt: begins, works: true, isMoving: false, gone: [] },
-    changes: changes.map((change) => ({ change })),
+    changes: changes.map((change) => ({ change, isOpen: false })),
   });
   const page = async () => Object.fromEntries(await indexed.delivery.progress(changes as never));
   return {
@@ -131,10 +131,16 @@ describe("What a page knows about delivery", () => {
   });
 
   it("does not say that a tool works when nobody asked it for long", async () => {
-    const { delivery, refresh, wait } = await start();
+    const { delivery, refresh, wait, database } = await start();
+    const kept = keptDeliveryInD1(database.kept, place);
     await refresh();
     expect(await delivery.works()).toBe(true);
-    wait(16 * minute);
+    wait(14 * minute);
+    await refresh();
+    wait(14 * minute);
+    expect(await delivery.works()).toBe(true);
+    wait(2 * minute);
+    await kept.claim(begins + 30 * minute, 0);
     expect(await delivery.works()).toBe(false);
   });
 
@@ -143,7 +149,7 @@ describe("What a page knows about delivery", () => {
     told.set("1", works);
     await refresh();
     const other = keptDeliveryInD1(database.kept, "another/place");
-    expect(await other.told(["1"])).toEqual({ told: [], works: false, triedAt: 0 });
+    expect(await other.before()).toEqual({ told: new Map(), merged: [] });
   });
 });
 
@@ -164,15 +170,11 @@ describe("The refresh of delivery", () => {
   });
 
   it("never takes back that a change works", async () => {
-    const { told, refresh, page, database } = await start(merged("1"));
+    const { told, refresh, page } = await start(merged("1"));
     told.set("1", works);
     await refresh();
-    const kept = keptDeliveryInD1(database.kept, place);
-    await kept.keep({
-      told: [{ id: "1", progress: failed }],
-      works: true,
-      askedAt: begins + minute,
-    });
+    told.set("1", failed);
+    await refresh();
     expect(await page()).toEqual({ "1": works });
   });
 
@@ -180,10 +182,33 @@ describe("The refresh of delivery", () => {
     const { page, database } = await start(merged("1"));
     const kept = keptDeliveryInD1(database.kept, place);
     const keep = (progress: Progress, askedAt: number) =>
-      kept.keep({ told: [{ id: "1", progress }], works: true, askedAt });
+      kept.keep({ told: new Map([["1", { progress, toldAt: askedAt }]]), works: true, askedAt });
     await keep(failed, begins + 2);
     await keep(building, begins + 1);
     expect(await page()).toEqual({ "1": failed });
+  });
+
+  it("does not grow for ever", async () => {
+    const { told, refresh, database } = await start(merged("1"));
+    const kept = keptDeliveryInD1(database.kept, place);
+    const many = Array.from({ length: 600 }, (_, made) => [`old-${made}`, works] as const);
+    await kept.keep({
+      told: new Map(many.map(([id, progress]) => [id, { progress, toldAt: 1 }])),
+      ...{ works: true, askedAt: 1 },
+    });
+    told.set("1", building);
+    await refresh();
+    const ids = [...(await kept.read()).told.keys()];
+    expect(ids).toHaveLength(500);
+    expect(ids.at(-1)).toBe("1");
+  });
+
+  it("tells the log when the database does not answer", async () => {
+    const faults: string[] = [];
+    const away = { ...exampleDatabase().kept, batch: () => Promise.reject(new Error("Away")) };
+    const kept = keptDeliveryInD1(away, place, ({ fault }) => void faults.push(fault));
+    await expect(kept.read()).rejects.toThrow("Away");
+    expect(faults).toEqual(["Error: Away"]);
   });
 
   it("keeps what it knew when the tool does not answer, and says that it does not work", async () => {

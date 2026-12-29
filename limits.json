@@ -2,6 +2,7 @@
   "cliCompressedKilobytes": 15000,
   "deliveryCallsToCloudflare": 17,
   "deliveryProcessorMilliseconds": 6,
+  "firstTimerCallsToGitHub": 6,
   "lighthouse": {
     "accessibility": 100,
     "best-practices": 100,
@@ -9,7 +10,7 @@
   },
   "routeCallsToGitHub": 8,
   "routeProcessorMilliseconds": 10,
-  "routeRowsReadFromIndex": 550,
+  "routeRowsReadFromIndex": 60,
   "timerCallsToGitHub": 4,
   "timerProcessorMilliseconds": 10,
   "timerRowsWritten": 2,

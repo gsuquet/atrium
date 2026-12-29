@@ -8,7 +8,7 @@ import {
   type Snapshot,
   type Versions,
 } from "@atrium/core";
-import type { Kept, KeptFiles, State } from "./d1.ts";
+import type { FoundChange, Kept, KeptFiles, State } from "./d1.ts";
 
 export type { Database } from "../database.ts";
 export { keptInD1 } from "./d1.ts";
@@ -17,16 +17,21 @@ export { createIndexedDelivery, keptDeliveryInD1 } from "./delivery.ts";
 export interface Lately {
   revision: string;
   works: boolean;
-  changes: readonly Change[];
+  changes: readonly FoundChange[];
   gone: readonly string[];
   tidy(): Promise<void>;
 }
 
 export interface Setting {
   source: Code;
-  lately(asked: { isFirst: boolean; repositories: readonly string[] }): Promise<Lately>;
+  lately(asked: {
+    isFirst: boolean;
+    waiting: readonly string[];
+    settled: readonly string[];
+    repositories: readonly string[];
+  }): Promise<Lately>;
   kept: Kept;
-  behind(): void;
+  behind(by: "page" | "press"): void;
   now?: () => number;
   pause?: (milliseconds: number) => Promise<void>;
 }
@@ -38,13 +43,24 @@ const longest = 10 * minute;
 const longestMoving = 15 * minute;
 const notWorkingAfter = 15 * minute;
 const pressesAnHour = 60;
-const mostMissed = 10;
+const longestUnlisted = 2 * minute;
 const waits = [500, 1000, 2000];
 
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 
 const repositoryOf = (edit: Edit) => (edit.kind === "write" ? {} : { repository: edit.repository });
+
+function newIn(found: readonly FoundChange[], known: readonly FoundChange[]): FoundChange[] {
+  const before = new Map(known.map((one) => [one.change.id, one]));
+  return found.flatMap(({ change, isOpen }) => {
+    const old = before.get(change.id);
+    const isOnlyClosed = change.state === "stopped" && change.because === "closed";
+    const kept = isOnlyClosed && old?.change.state === "stopped" ? old.change : change;
+    const isSame = isOpen === old?.isOpen && JSON.stringify(kept) === JSON.stringify(old.change);
+    return isSame ? [] : [{ change: kept, isOpen }];
+  });
+}
 
 export function createIndexed({
   source,
@@ -58,9 +74,8 @@ export function createIndexed({
     now() - triedAt > shortest && (movedAt > 0 || now() - readAt > longest);
 
   async function readFiles(): Promise<KeptFiles> {
-    const askedAt = now();
     const { revision, documents } = await source.read();
-    return { revision, documents, repositories: repositoriesIn(documents), askedAt };
+    return { revision, documents, repositories: repositoriesIn(documents) };
   }
 
   async function versionsOf(repositories: readonly string[]) {
@@ -68,35 +83,38 @@ export function createIndexed({
     return new Map(repositories.map((repository) => [repository, found.get(repository)]));
   }
 
-  async function missedOf(waiting: readonly string[], { changes, gone }: Lately) {
-    const listed = new Set([...changes.map(({ id }) => id), ...gone]);
-    const missed = waiting.filter((id) => !listed.has(id)).slice(0, mostMissed);
-    const found = await Promise.all(missed.map((id) => source.change(id)));
-    return found.filter((change) => change !== undefined);
-  }
-
-  async function refresh(): Promise<Lately> {
+  async function refresh({ readsFiles = false } = {}): Promise<Lately> {
     const askedAt = now();
-    const { revision, repositories: known, waiting } = await kept.before();
-    const found = await lately({ isFirst: revision === undefined, repositories: known });
-    const files = found.revision === revision ? undefined : await readFiles();
-    const repositories = files?.repositories ?? known;
-    const [missed, versions] = await Promise.all([
-      missedOf(waiting, found),
-      repositories.length > 0 ? versionsOf(repositories) : new Map(),
-    ]);
-    const changes = [...found.changes, ...missed];
-    const isMoving = changes.some(
-      ({ state, pressed: { at } }) =>
-        state === "checking" && askedAt - Date.parse(at) < longestMoving,
-    );
+    const before = await kept.before();
+    const { revision, changes: known } = before;
+    const waiting = known.filter(({ isOpen }) => isOpen);
+    const found = await lately({
+      isFirst: revision === undefined,
+      waiting: waiting.map(({ change }) => change.id),
+      settled: known.flatMap(({ change, isOpen }) => (isOpen ? [] : [change.id])),
+      repositories: before.repositories,
+    });
+    const files = !readsFiles && found.revision === revision ? undefined : await readFiles();
+    const { repositories } = files ?? before;
+    const versions = repositories.length > 0 ? await versionsOf(repositories) : new Map();
+    const isYoung = (longest: number, { pressed: { at } }: Change) =>
+      askedAt - Date.parse(at) < longest;
+    const listed = new Set([...found.changes.map(({ change }) => change.id), ...found.gone]);
+    const unlisted = waiting.flatMap(({ change }) => (listed.has(change.id) ? [] : [change]));
+    const lost = unlisted.filter((change) => !isYoung(longestUnlisted, change));
+    const isMoving =
+      lost.length < unlisted.length ||
+      found.changes.some(
+        ({ change }) => change.state === "checking" && isYoung(longestMoving, change),
+      );
+    const gone = new Set([...found.gone, ...lost.map(({ id }) => id)]);
     await kept.keep({
       askedAt,
       works: found.works,
       isMoving,
       files,
-      changes: changes.map((change) => ({ change })),
-      gone: found.gone,
+      changes: newIn(found.changes, known),
+      gone: known.flatMap(({ change: { id } }) => (gone.has(id) ? [id] : [])),
       versions,
     });
     return found;
@@ -124,11 +142,14 @@ export function createIndexed({
   }
 
   async function save(proposal: Proposal): Promise<Saved> {
-    const saved = await source.save(proposal);
+    const saved = await source.save(proposal).catch(async (error: unknown) => {
+      await kept.keepMoving(now()).catch(() => undefined);
+      throw error;
+    });
     if (typeof saved === "string") return saved;
     const { edit, pressed } = proposal;
     const change: Change = { id: saved.id, pressed, state: "checking" };
-    await kept.keepSaved({ change, ...repositoryOf(edit) }, now()).catch(behind);
+    await kept.keepSaved({ change, ...repositoryOf(edit) }, now()).catch(() => behind("press"));
     return saved;
   }
 
@@ -141,16 +162,15 @@ export function createIndexed({
     async read() {
       const { snapshot, state } = await kept.read();
       if (!snapshot || !state) return firstRead();
-      if (isDue(state)) behind();
+      if (isDue(state)) behind("page");
       return snapshot;
     },
     async versions(repositories) {
       const found = await kept.versions(repositories);
       const missing = repositories.filter((repository) => !found.has(repository));
       if (missing.length > 0) {
-        const askedAt = now();
         const more = await versionsOf(missing);
-        await kept.keepVersions(more, askedAt);
+        await kept.keepVersions(more);
         for (const [repository, versions] of more) found.set(repository, versions);
       }
       const known = [...found].filter((one): one is [string, Versions] => one[1] !== undefined);

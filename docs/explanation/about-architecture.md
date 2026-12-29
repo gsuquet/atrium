@@ -156,8 +156,10 @@ flowchart LR
   change goes in only if Git is still the same.
 * **A page still opens when GitHub is away.** After 15 minutes without a refresh, the status says that GitHub does not
   work.
-* **One person cannot use up what GitHub allows.** Pages cost nothing, and a person can press 60 times an hour. They
-  then wait, and nobody else does.
+* **One person cannot use up what GitHub allows.** A page asks GitHub nothing, and a person can press 60 times an hour.
+  They then wait, and nobody else does. Somebody without access to Atrium causes no call at all.
+* **A page reads few rows.** Cloudflare allows 5 million rows a day for everybody together. The newest changes are kept
+  in one row, so a page reads a few rows, and one more for each repository.
 * **The timer tidies up.** It closes a pull request of Atrium that stopped, so that it cannot go in later, after the person
   was told that it did not.
 
@@ -213,7 +215,8 @@ a retired resource in Git, take its name out of `uses`, or its project stops.
 
 A project started with Atrium has the moment it began in `started`. When the files of an older project were deleted in
 Git, somebody else can take its name, and the changes from before `started` are not shown any more, not even to who
-made them. Only a start that did not happen stays visible to who tried it. The project of a file written by hand without `started` has every change that was ever made under its name.
+made them. Only a start that did not happen stays visible to who tried it. A project without `started`, because its file
+was written by hand, shows every change that was ever made under its name.
 
 A repository serves the projects of one owner. When a file written by hand uses it in the project of somebody else too,
 Atrium leaves its versions to Git.
