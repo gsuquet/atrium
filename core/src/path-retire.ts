@@ -101,7 +101,12 @@ function thingsOf(world: World, thing: Thing, parts: readonly Part[]): string[] 
 
 function warningsOf(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const { owner } = world.project(projectOf(thing));
+  const names = parts.map(({ name }) => name);
+  const unsure = [...world.description.endpoints.values()].filter(
+    (one) => one.openTo === "nobody" && names.includes(one.to) && unsettled(world.runs, one.name),
+  );
   return [
+    ...unsure.map(({ name }) => `${name} stops for whoever can still open it.`),
     ...openTo(world, parts).map((one) => `${one.name} stops for ${peopleOf(one.openTo, owner)}.`),
     ...leftAlone(world, parts),
     ...noWayBack(world, thing, parts),

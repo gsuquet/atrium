@@ -182,6 +182,15 @@ describe("the version that runs", () => {
       { live: "c9", next: undefined, older: ["c4 never ran", "c3"] },
     ],
     [
+      "never was the one that failed after the way back was pressed",
+      [
+        [works, goes("back", "c3", "c4")],
+        [failed, up],
+      ],
+      held("c3", "c4"),
+      { live: "c3", next: undefined, older: ["c4 never ran"] },
+    ],
+    [
       "does not forget that a version ran once",
       [
         [works, up],
@@ -335,15 +344,15 @@ describe("what a path says after a change that did not work", () => {
   const asked = (
     told: Told[],
     files: Parameters<typeof documents>[0],
-    path: "reach" | "bring" | "retire",
+    path: "reach" | "bring" | "retire" | "endpoint",
     answers: Answers,
   ) => prepare(after(told, held("c3"), files), { ...as, path, answers });
   const shown = async (...given: Parameters<typeof asked>) => {
     const found = await asked(...given);
     if (found.state !== "ready") throw new Error(JSON.stringify(found));
-    const { undo, changes } = found.shown;
+    const { undo, changes, warnings, checks } = found.shown;
     const row = (name: string) => changes.find((one) => one.name === name)?.value;
-    return { undo, row, stays: JSON.parse(found.seen).stays };
+    return { undo, row, warnings, checks, stays: JSON.parse(found.seen).stays };
   };
 
   it("does not take an address for closed when closing it failed", async () => {
@@ -367,6 +376,24 @@ describe("what a path says after a change that did not work", () => {
     expect(row("Open to")).toBe("Everyone on the internet");
     expect(stays).toBe(`${address} stayed as it was`);
     expect(undo).toMatchObject({ text: "Close it again", path: "reach" });
+  });
+
+  it("does not say that nothing uses what an address may still lead to", async () => {
+    const { warnings, checks } = await shown([[failed, reaching]], endpoint("nobody"), "retire", {
+      what: "storefront",
+    });
+    expect(warnings).toEqual([`${address} stops for whoever can still open it.`]);
+    expect(checks).toEqual([]);
+  });
+
+  it("does not open an address again that may never have closed", async () => {
+    const { row, stays } = await shown([[failed, reaching]], endpoint("nobody"), "endpoint", {
+      what: "storefront",
+      name: address,
+    });
+    expect(row("Opens again")).toBeUndefined();
+    expect(row("Address")).toBe(address);
+    expect(stays).toBe(`${address} stayed as it was`);
   });
 
   it("does not say who an address is open to while that changes", async () => {

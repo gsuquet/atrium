@@ -61,7 +61,10 @@ const moves = ["live", "back"];
 
 function neverRanIn(events: readonly Run[], { older }: Versions): ReadonlySet<string> {
   const tried = events.flatMap(({ moves: move, state }) => (move ? [{ ...move, state }] : []));
-  const ran = tried.flatMap(({ from, to, state }) => (state === "stopped" ? [from] : [from, to]));
+  const ran = tried.flatMap(({ from, to, state }, index) => {
+    const cameLive = tried.slice(index + 1).find((earlier) => earlier.to === from);
+    return [...(cameLive?.state === "stopped" ? [] : [from]), ...(state === "stopped" ? [] : [to])];
+  });
   const failed = tried.map(({ to }) => to).filter((id) => !ran.includes(id));
   return new Set(older.map(({ id }) => id).filter((id) => failed.includes(id)));
 }

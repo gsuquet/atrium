@@ -95,6 +95,7 @@ export const endpoint: Path = {
   name: "Open an endpoint",
   gives: "An address others can use",
   group: "Create",
+  readsRuns: true,
   missing(world) {
     const none = noProject(world);
     if (none) return none;
@@ -141,14 +142,16 @@ export const endpoint: Path = {
 
     const path = partPath(component.project, "endpoints", address);
     const before = world.description.endpoints.get(address);
+    const isUnsure = unsettled(world.runs, address) !== undefined;
     const led = before && world.description.components.get(before.to);
     const people = peopleOf(audience, project.owner);
+    const opens = before ? "Opens again" : "New address";
     return {
       project: component.project,
       things: [address],
       summary: `Open ${address} to ${people}`,
       changes: [
-        row(before ? "Opens again" : "New address", address),
+        row(isUnsure ? "Address" : opens, address),
         ...(before && before.to !== component.name ? [row("Led before to", before.to)] : []),
         row("Leads to", goesLive(world, component) ? component.name : `${component.name}, on Test`),
         row("Open to", upper(people)),
@@ -168,7 +171,9 @@ export const endpoint: Path = {
       }),
       steps: ["The address is made safe", `${address} answers`],
       done: { title: `${address} is open`, rows: [row("Open to", upper(people))] },
-      stays: `${component.name} went on running, without this address`,
+      stays: isUnsure
+        ? `${address} stayed as it was`
+        : `${component.name} went on running, without this address`,
       undo: way("Close it again", "reach", { what: address, who: "nobody" }),
     };
   },
