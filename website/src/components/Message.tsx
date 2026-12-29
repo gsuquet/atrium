@@ -15,7 +15,10 @@ export function Result(props: { text?: string; action: Action; onClose: () => vo
   createEffect(
     () => props.text,
     (text) => {
-      if (!text && document.activeElement === document.body) {
+      if (text) {
+        return;
+      }
+      if (document.activeElement === document.body) {
         before?.focus({ preventScroll: true });
       }
       before = undefined;

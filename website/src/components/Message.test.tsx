@@ -71,3 +71,23 @@ it("gives the focus back when what you can do closes it", () => {
   press(root, "Undo");
   expect(document.activeElement).toBe(pressable(root, "Before"));
 });
+
+it("still knows where the focus was when a second result came", () => {
+  const [text, setText] = createSignal<string | undefined>("first done");
+  const root = open(() => (
+    <>
+      <button type="button">Before</button>
+      <Result
+        text={text()}
+        action={{ label: "See it", href: "/" }}
+        onClose={() => setText(undefined)}
+      />
+    </>
+  ));
+  pressable(root, "Before").focus();
+  pressable(root, "Close").focus();
+  setText("second done");
+  flush();
+  press(root, "Close");
+  expect(document.activeElement).toBe(pressable(root, "Before"));
+});

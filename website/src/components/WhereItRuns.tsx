@@ -1,4 +1,4 @@
-import { createUniqueId, For, Show } from "solid-js";
+import { createEffect, createUniqueId, For, Show } from "solid-js";
 import "./WhereItRuns.css";
 
 export function WhereItRuns(props: {
@@ -9,6 +9,18 @@ export function WhereItRuns(props: {
   onChoose: (name: string) => void;
 }) {
   const id = createUniqueId();
+  let choice!: HTMLParagraphElement;
+  let pressed = false;
+
+  createEffect(
+    () => props.chosen,
+    () => {
+      if (pressed && document.activeElement === document.body) {
+        choice.focus();
+      }
+      pressed = false;
+    },
+  );
   const own = () => props.others.find(({ name }) => name === props.chosen);
   const now = () => {
     const { suggested } = props;
@@ -34,7 +46,9 @@ export function WhereItRuns(props: {
     <fieldset class="where-it-runs" aria-label="Where it runs">
       <div aria-live="polite">
         <h3>{now().by}</h3>
-        <p class="chosen">{now().name}</p>
+        <p class="chosen" tabindex="-1" ref={choice}>
+          {now().name}
+        </p>
         <p>
           {now().why}. {now().cost}.
         </p>
@@ -46,7 +60,13 @@ export function WhereItRuns(props: {
             <For each={rest()} keyed={false}>
               {(other) => (
                 <li>
-                  <button type="button" onClick={() => props.onChoose(other().name)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pressed = true;
+                      props.onChoose(other().name);
+                    }}
+                  >
                     <strong>{other().name}</strong>
                     <small>{other().cost}</small>
                   </button>

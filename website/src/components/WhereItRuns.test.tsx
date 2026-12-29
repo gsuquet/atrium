@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { expect, it } from "vitest";
 import { find, open, texts } from "../testing.ts";
 import { WhereItRuns } from "./WhereItRuns.tsx";
@@ -84,4 +84,20 @@ it("says when what you chose is not possible any more", () => {
     "You choseAt homeIt cannot serve everyone. Choose another one.",
   );
   expect(texts(root, "button")).toEqual(["CloudflareSuggested, €0"]);
+});
+
+it("moves the focus to your choice when its button goes away", () => {
+  const [chosen, setChosen] = createSignal("At home");
+  const root = open(() => (
+    <WhereItRuns
+      suggested={suggested}
+      others={[{ name: "Google Cloud", cost: "About €4 a month" }]}
+      impossible={[{ name: "At home", why: "It cannot serve everyone" }]}
+      chosen={chosen()}
+      onChoose={setChosen}
+    />
+  ));
+  pressNth(root, 2);
+  flush();
+  expect(document.activeElement?.textContent).toBe("Google Cloud");
 });
