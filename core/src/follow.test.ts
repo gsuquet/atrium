@@ -1,15 +1,29 @@
 import { describe, expect, it } from "vitest";
+import type { Json } from "./documents.ts";
+import { documents } from "./example.test-support.ts";
 import { change, noAnswer, pressed, tools } from "./example-tools.test-support.ts";
 import { follow, runs } from "./follow.ts";
 import type { ChangeState, Progress } from "./ports.ts";
 
 const lea = { name: "lea", agent: false };
 const now = "2026-12-29T12:00:00Z";
+const retiredNow = documents({
+  "projects/shop/components/storefront.yaml": {
+    type: "web-app",
+    repository: "code.example.com/lea/storefront",
+    runs: "cloud",
+    retired: { on: "2026-12-29", until: "2027-01-28", by: "lea" },
+  },
+});
 const merged = { state: "merged", at: now, revision: "r2" } as const;
 
 describe("the life of a run", () => {
   const followed = (state: ChangeState, progress: Record<string, Progress> = {}) =>
-    follow(tools({ changes: [change(state)], progress }).adapters, { who: lea, id: "1", now });
+    follow(tools({ changes: [change(state)], progress, documents: retiredNow }).adapters, {
+      who: lea,
+      id: "1",
+      now,
+    });
 
   const texts = ["Saved in Git", "Its place is freed", "storefront stops"];
   const steps = (...states: string[]) => texts.map((text, at) => ({ text, state: states[at] }));
@@ -137,6 +151,35 @@ describe("who can see a run", () => {
     };
     expect(await seen(lea)).toEqual(["1", "2"]);
     expect(await seen({ name: "kim", agent: false })).toEqual(["2"]);
+  });
+
+  it("offers an undo only while it is possible, and to who may do it", async () => {
+    const file = "projects/shop/components/storefront.yaml";
+    const document = { type: "web-app", repository: "a.example/b/c", runs: "cloud" };
+    const retired = { on: "2026-12-01", until: "2026-12-31", by: "lea" };
+    const undoFor = async (name: string, held: Json, more = {}) => {
+      const { adapters: tooled } = tools({
+        documents: documents({ [file]: held }),
+        changes: [change(merged, more)],
+        progress: { 1: { state: "works", at: now } },
+      });
+      return follow(tooled, { who: { name, agent: false }, id: "1", now });
+    };
+    const gone = { ...document, retired };
+    expect(await undoFor("sam", gone)).toMatchObject({ undo: { path: "bring" } });
+    for (const [name, held] of [
+      ["kim", gone],
+      ["lea", document],
+    ] as const) {
+      expect(await undoFor(name, held)).toMatchObject({
+        undo: { never: "You cannot undo this now. There is nothing to bring back." },
+      });
+    }
+    const back = { path: "live", undo: { text: "Go back", path: "back", answers: {} } };
+    expect(await undoFor("lea", document, back)).toMatchObject({ undo: { path: "back" } });
+    expect(await undoFor("kim", document, back)).toMatchObject({
+      undo: { never: "You can look at shop, not change it." },
+    });
   });
 
   it("lets only who started it try again", async () => {

@@ -134,3 +134,10 @@ it("does not tell that a name is retired in a project that a person cannot look 
     "secret exists already. Choose another name.",
   );
 });
+
+it("does not tell a stranger that the project of somebody else is retired", () => {
+  const hidden = { ...homeShop, retired };
+  expect(
+    prepareAs("noa", "component", {}, { [`${shop}/project.yaml`]: hidden }).obstacle?.title,
+  ).toBe("First, start a project");
+});

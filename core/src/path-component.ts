@@ -148,7 +148,7 @@ export const component: Path = {
     const live = place.previews && from === "repository";
     return {
       project: project.name,
-      things: [from === "repository" ? repositoryAt(source).toLowerCase() : name],
+      things: [name],
       summary: `Add a ${lower(typeNames[type])} called ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, `${name}, in ${project.name}`),

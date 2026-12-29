@@ -24,13 +24,34 @@ function isDocument(value: Json | undefined): value is Document {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isAlmost(found: string, key: string): boolean {
+  let start = 0;
+  while (start < key.length && found[start] === key[start]) start += 1;
+  const rest = key.slice(start);
+  const other = found.slice(start);
+  return (
+    other === rest ||
+    other.slice(1) === rest ||
+    other === rest.slice(1) ||
+    other.slice(1) === rest.slice(1) ||
+    (other.slice(2) === rest.slice(2) && other[0] === rest[1] && other[1] === rest[0])
+  );
+}
+
 export function fieldsOf(value: Json | undefined, place = ""): Fields {
   if (!isDocument(value)) {
     throw new Unreadable(
       place ? `${place.slice(0, -1)} does not hold fields` : "it does not hold fields",
     );
   }
-  const has = (key: string) => Object.hasOwn(value, key) && value[key] !== null;
+  const has = (key: string) => {
+    if (Object.hasOwn(value, key)) return value[key] !== null;
+    const typo = Object.keys(value).find((found) => isAlmost(found.toLowerCase(), key));
+    if (typo !== undefined) {
+      throw new Unreadable(`${place}${typo} is not a field here, it must be ${key}`);
+    }
+    return false;
+  };
   const need = (key: string) => {
     if (!has(key)) throw new Unreadable(`${place}${key} is missing`);
     return value[key];

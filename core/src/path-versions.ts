@@ -25,12 +25,15 @@ function whyNoVersions(world: World, component: Component): string | undefined {
     : undefined;
 }
 
+const served = (world: World, component: Component) =>
+  claimsOn(world, repositoryOf(component))
+    .filter((claim) => runsNow(world, claim))
+    .map((claim) => claim.component);
+
 function together(world: World, component: Component): string[] {
-  const others = claimsOn(world, repositoryOf(component)).filter(
-    (claim) => claim.component !== component.name && runsNow(world, claim),
-  );
+  const others = served(world, component).filter((name) => name !== component.name);
   if (others.length === 0) return [];
-  const names = list(others.map((claim) => claim.component));
+  const names = list(others);
   return [
     `${names} ${agree(others, "comes", "come")} from the same repository, and ${agree(others, "changes", "change")} too.`,
   ];
@@ -140,7 +143,7 @@ export const live: Path = {
     const { live: now } = versionsOf(world, component);
     return {
       project: component.project,
-      things: [repositoryNamed(component).toLowerCase()],
+      things: served(world, component),
       summary: `Put ${preview.name} live on ${component.name}`,
       changes: [
         row("Goes live", preview.name),
@@ -215,7 +218,7 @@ export const back: Path = {
     if (!now || !version) throw new Error(`${component.name} has no version ${chosen}`);
     return {
       project: component.project,
-      things: [repositoryNamed(component).toLowerCase()],
+      things: served(world, component),
       summary: `Take ${component.name} back to ${version.name}`,
       changes: [row("On Live", `From ${now.name} to ${version.name}`)],
       checks: [ok(`${version.name} still exists`)],

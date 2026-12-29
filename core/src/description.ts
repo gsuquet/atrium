@@ -185,13 +185,14 @@ function retiredOf(fields: Fields): { retired?: Retired } {
 export function repositoryAt(address: string): string {
   const [host = "", ...path] = address
     .trim()
-    .replace(/^https?:\/\//i, "")
+    .replace(/^git@([^:/]+):/i, "$1/")
+    .replace(/^(https?|ssh):\/\/(git@)?/i, "")
     .split("/");
   const name = path.join("/").replace(/\/$/, "");
   return [
     host
       .toLowerCase()
-      .replace(/:(443|80)$/, "")
+      .replace(/:(443|80|22)$/, "")
       .replace(/\.$/, ""),
     name.replace(/(\.git)+$/i, ""),
   ].join("/");
@@ -212,7 +213,12 @@ function claimIn(document: Json | undefined) {
   if (typeof document !== "object" || document === null || !("repository" in document)) return [];
   const { repository } = document;
   if (typeof repository !== "string") return [];
-  return [{ repository: repositoryAt(repository), runs: !("retired" in document) }];
+  return [
+    {
+      repository: repositoryAt(repository),
+      runs: !("retired" in document) || document.retired === null,
+    },
+  ];
 }
 
 const byProject = (one: string, other: string) => {

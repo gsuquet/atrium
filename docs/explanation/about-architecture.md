@@ -40,6 +40,7 @@ What these two ports promise, beyond what the contract tests can check:
 * When Git does not let the person do it, the adapter says that it was refused.
 * A file that is not good YAML is given as the text it is. Only its own project stops.
 * The revision of a merged change is the commit that delivery brings to life. A version keeps its id when it goes live.
+* The older versions come newest first, as many as the tool gives without delay.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
@@ -113,7 +114,8 @@ through Atrium once, to the secret store, and are never written to a commit or a
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
 
 [Decision 5](../decisions/0005-one-file-for-each-thing.md) says why. A file that cannot be read stops the paths of its
-own project only, and Atrium names the file and its fault. It also stops what would cost its owner more, because their
+own project only, and Atrium names the file and its fault. A field with a typo, such as `limit` for `limits`, is a fault
+too; any other field that Atrium does not know is kept. It also stops what would cost its owner more, because their
 costs cannot be counted. When a project file does not even say who owns it, that holds for everyone with a limit.
 
 The name of a component or a resource is used once in the whole platform, and stays taken while it is retired. An

@@ -245,3 +245,26 @@ it("keeps a component of a home project at home, and says when nothing is backed
     "It would leave your home. Choose At home.",
   );
 });
+
+it("does not take the repository of a project that a person may only look at", () => {
+  const changes = {
+    "projects/garden/project.yaml": {
+      owner: "sam",
+      members: { lea: "look" },
+      privacy: "private",
+      runs: "cloud",
+    },
+    "projects/garden/components/plants.yaml": {
+      type: "web-app",
+      repository: "a.example/b/plants",
+      runs: "cloud",
+    },
+    "projects/blog/project.yaml": {
+      ...documentOf("projects/blog/project.yaml"),
+      members: { lea: "change" },
+    },
+  };
+  const asked = { ...answers, project: "blog", source: "a.example/b/plants" };
+  expect(prepareAs("lea", "component", asked, changes).fault("source")).toContain("somebody else");
+  expect(prepareAs("sam", "component", asked, changes).state).toBe("ready");
+});

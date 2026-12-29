@@ -134,7 +134,9 @@ describe("Retire something", () => {
   it("does not name a component of a project that a person cannot look at", () => {
     const secret = { type: "service", image: "a.example/b:1", runs: "cloud", uses: ["shop-db"] };
     const changes = { "projects/blog/components/secret.yaml": secret };
-    expect(prepareAs("lea", "retire", { what: "shop-db" }, changes).warnings).toEqual([
+    const { warnings, seen, press } = prepareAs("lea", "retire", { what: "shop-db" }, changes);
+    expect(JSON.stringify([seen, press])).not.toContain("secret");
+    expect(warnings).toEqual([
       "orders uses it, and will not reach it any more.",
       "Something in a project you cannot see uses it, and will not reach it any more.",
     ]);

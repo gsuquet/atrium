@@ -175,3 +175,44 @@ it("lets the project that comes first keep a name, whatever its case", () => {
   expect(faults.map(({ path }) => path)).toContain("projects/garden-two/resources/Seeds.yaml");
   expect(faults.map(({ path }) => path)).not.toContain("projects/garden/resources/seeds.yaml");
 });
+
+it.each([
+  [
+    "people/kim.yaml",
+    { limit: { projects: 1, cost: 5 } },
+    "limit is not a field here, it must be limits",
+  ],
+  [
+    `${shop}/components/orders.yaml`,
+    { type: "service", image: "a.example/b:1", runs: "cloud", use: [] },
+    "use is not a field here, it must be uses",
+  ],
+  [
+    `${shop}/project.yaml`,
+    { owner: "lea", Members: {}, privacy: "public", runs: "cloud" },
+    "Members is not a field here, it must be members",
+  ],
+  [
+    `${shop}/project.yaml`,
+    { owner: "lea", privacy: "public", runs: "cloud", retierd: {} },
+    "retierd is not a field here, it must be retired",
+  ],
+])("does not pass over a field with a typo in %s: %j", (path, document, text) => {
+  expect(read(documents({ [path]: document })).faults).toContainEqual(
+    expect.objectContaining({ path, text }),
+  );
+});
+
+it("knows a repository by the address for SSH too, and that an empty mark retires nothing", () => {
+  expect(
+    ["git@code.example.com:lea/shop.git", "ssh://git@code.example.com/lea/shop"].map(repositoryAt),
+  ).toEqual(["code.example.com/lea/shop", "code.example.com/lea/shop"]);
+  const document = { type: "web-app", repository: "a.example/b/c", runs: "cloud", retired: null };
+  const { claims } = read(documents({ [`${shop}/components/orders.yaml`]: document }));
+  expect(claims).toContainEqual({
+    project: "shop",
+    component: "orders",
+    repository: "a.example/b/c",
+    runs: true,
+  });
+});

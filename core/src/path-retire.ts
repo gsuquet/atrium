@@ -16,7 +16,7 @@ import { closedTo, openWarning } from "./path-endpoint.ts";
 import { costAt } from "./places.ts";
 import type { Way } from "./ports.ts";
 import { agree, euros, list, monthly, peopleOf } from "./words.ts";
-import { repositoryOf, type World } from "./world.ts";
+import type { World } from "./world.ts";
 
 type Part = Component | Resource;
 type Thing = Project | Part;
@@ -79,18 +79,17 @@ function noWayBack(world: World, thing: Thing, parts: readonly Part[]): string[]
 
 function thingsOf(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const names = parts.map(({ name }) => name);
-  const used = [...world.description.components.values()].flatMap(({ name, uses }) =>
-    uses
-      .filter((resource) => names.includes(name) || names.includes(resource))
-      .map((resource) => connection(name, resource)),
-  );
+  const used = [...world.description.components.values()]
+    .filter(({ project }) => world.mayLook(project))
+    .flatMap(({ name, uses }) =>
+      uses
+        .filter((resource) => names.includes(name) || names.includes(resource))
+        .map((resource) => connection(name, resource)),
+    );
   return [
     choiceOf(thing).value,
     ...names,
     ...used,
-    ...parts.flatMap((part) =>
-      isComponent(part) ? (repositoryOf(part)?.toLowerCase() ?? []) : [],
-    ),
     ...[...world.description.endpoints.values()]
       .filter(({ to }) => names.includes(to))
       .map(({ name }) => name),

@@ -76,6 +76,21 @@ describe("Put it live", () => {
     expect([state, warnings]).toEqual(["ready", []]);
   });
 
+  it("leaves a repository to Git when a person may only look at another project of it", () => {
+    const changes = {
+      "projects/blog/project.yaml": {
+        ...documentOf("projects/blog/project.yaml"),
+        members: { lea: "look" },
+      },
+      "projects/blog/components/mirror.yaml": {
+        type: "web-app",
+        repository: storefront,
+        runs: "cloud",
+      },
+    };
+    expect(prepareAs("lea", "live", {}, changes).press).toBeUndefined();
+  });
+
   it("says before the press that going back leaves the data", () => {
     const using = { [file]: { ...documentOf(file), uses: ["shop-db"] } };
     expect(prepareAs("lea", "live", {}, using).warnings).toEqual([

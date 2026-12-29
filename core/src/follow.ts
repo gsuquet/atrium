@@ -10,8 +10,8 @@ import type {
   Undo,
   Way,
 } from "./ports.ts";
-import { isPath } from "./prepare.ts";
-import { repositoryOf, type World } from "./world.ts";
+import { isPath, paths, prepareIn } from "./prepare.ts";
+import type { World } from "./world.ts";
 
 export interface Step {
   text: string;
@@ -66,9 +66,25 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
   });
 }
 
-function runOf(change: Change, progress: Progress | undefined, who: string): Run {
+function undoNow(world: World, project: string, undo: Undo): Undo {
+  if ("never" in undo || !isPath(undo.path)) return undo;
+  if ("readsVersions" in paths[undo.path]) {
+    return world.mayChange(project)
+      ? undo
+      : { never: `You can look at ${project}, not change it.` };
+  }
+  const { preparation } = prepareIn(world, undo.path, undo.answers);
+  if (preparation.state === "ready") return undo;
+  const why =
+    preparation.state === "blocked"
+      ? `${preparation.obstacle.title}.`
+      : preparation.questions.find(({ fault }) => fault !== undefined)?.fault;
+  return { never: `You cannot undo this now. ${why}` };
+}
+
+function runOf(change: Change, progress: Progress | undefined, world: World): Run {
   const { id, pressed } = change;
-  const { path, answers, project, things, summary, by, at, done, undo, stays } = pressed;
+  const { path, answers, project, things, summary, by, at, done, stays } = pressed;
   const run = { id, path, project, things, summary, by, at };
   if (change.state === "checking") return { ...run, state: "saved", steps: stepsOf(pressed, 0) };
   if (change.state === "stopped") {
@@ -77,7 +93,7 @@ function runOf(change: Change, progress: Progress | undefined, who: string): Run
       state: "stopped",
       steps: stepsOf(pressed, 0, "failed"),
       stopped: whyStopped({ ...pressed, ...change }),
-      ...(isPath(path) && by === who ? { again: { text: "Try again", path, answers } } : {}),
+      ...(isPath(path) && by === world.who ? { again: { text: "Try again", path, answers } } : {}),
     };
   }
   switch (progress?.state) {
@@ -88,7 +104,7 @@ function runOf(change: Change, progress: Progress | undefined, who: string): Run
         finishedAt: progress.at,
         steps: stepsOf(pressed, finished),
         done,
-        undo,
+        undo: undoNow(world, project, pressed.undo),
       };
     case "failed":
       return {
@@ -103,7 +119,7 @@ function runOf(change: Change, progress: Progress | undefined, who: string): Run
             ? `It is saved in Git, but it did not happen. ${stays}`
             : "It is saved in Git, but it is not finished. Look at what runs now",
         },
-        undo,
+        undo: undoNow(world, project, pressed.undo),
       };
     case "starting":
       return { ...run, state: "running", steps: stepsOf(pressed, 2) };
@@ -123,9 +139,9 @@ const mayLook = (world: World, change: Change) =>
 
 const repositoriesOf = (world: World) => [
   ...new Set(
-    [...world.description.components.values()]
+    world.description.claims
       .filter(({ project }) => world.mayLook(project))
-      .flatMap((component) => repositoryOf(component) ?? []),
+      .map(({ repository }) => repository),
   ),
 ];
 
@@ -140,7 +156,7 @@ async function runsIn(
   const merged = changes.filter(isMerged);
   const progress =
     merged.length > 0 ? await answered(adapters.delivery.progress(merged)) : undefined;
-  return changes.map((change) => runOf(change, progress?.value.get(change.id), world.who));
+  return changes.map((change) => runOf(change, progress?.value.get(change.id), world));
 }
 
 export const latestRuns = (adapters: Adapters, world: World, last: number) =>
