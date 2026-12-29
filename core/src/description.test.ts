@@ -246,6 +246,10 @@ it.each([
   "code.example.com/lea/storefront//",
   "https://lea@code.example.com/lea/storefront",
   "git://code.example.com/lea/storefront",
+  "lea@code.example.com:lea/storefront",
+  "lea@code.example.com:443/lea/storefront",
+  "git@code.example.com:/lea/storefront",
+  "https://code.example.com//lea/storefront",
 ])("knows a repository by one address, also when it is written as %s", (address) => {
   expect(repositoryAt(address)).toBe("code.example.com/lea/storefront");
 });

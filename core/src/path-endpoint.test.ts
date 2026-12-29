@@ -308,6 +308,23 @@ describe("An address that is not free to take", () => {
     );
   });
 
+  it("does not stop a domain of the platform that lies under it", () => {
+    const platform = {
+      ...documentOf("platform.yaml"),
+      domains: ["apps.lab.example.com"],
+      reserved: ["example.com"],
+    };
+    const above = { "projects/blog/endpoints/lab.example.com.yaml": openTo("nobody") };
+    expect(
+      prepareAs(
+        "lea",
+        "endpoint",
+        { what: "orders" },
+        { ...above, "platform.yaml": platform },
+      ).question("name"),
+    ).not.toHaveProperty("fault");
+  });
+
   it("cannot be opened again by the undo once it is closed", () => {
     const own = { [`${shop}/endpoints/login.example.com.yaml`]: openTo("platform") };
     const close = prepareAs(

@@ -218,11 +218,11 @@ function nameIn(text: string): string {
 export function repositoryAt(address: string): string {
   const [host = "", ...path] = address
     .trim()
-    .replace(/^git@([^:/]+):/i, "$1/")
+    .replace(/^[^:/@]+@([^:/]+):(?!\d+\/)/, "$1/")
     .replace(/^[a-z+]+:\/\//i, "")
     .replace(/^[^/@]*@/, "")
     .split("/");
-  return `${hostIn(host)}/${nameIn(path.join("/"))}`;
+  return `${hostIn(host)}/${nameIn(path.join("/").replace(/^\/+/, ""))}`;
 }
 
 function sourceOf(fields: Fields): Component["source"] {

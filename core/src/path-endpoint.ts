@@ -64,16 +64,15 @@ function unusedHere(world: World, address: string, component: Component): boolea
 const isFree = (world: World, address: string, component: Component) =>
   !world.description.taken.has(`endpoint ${address}`) || unusedHere(world, address, component);
 
-const sharedAddresses = ({ domains }: Platform) =>
-  domains.flatMap((domain) => [domain, atHome(domain)]);
+const isShared = ({ domains }: Platform, address: string) =>
+  domains.some((domain) => `.${atHome(domain)}`.endsWith(`.${address}`));
 
 function isKept(world: World, address: string): boolean {
   const { platform } = world.description;
-  const shared = sharedAddresses(platform);
   return (
     platform.domains.some((domain) => address === atHome(domain)) ||
     platform.reserved.some(
-      (kept) => address === kept || (!shared.includes(kept) && address.endsWith(`.${kept}`)),
+      (kept) => address === kept || (!isShared(platform, kept) && address.endsWith(`.${kept}`)),
     )
   );
 }
@@ -81,14 +80,13 @@ function isKept(world: World, address: string): boolean {
 function takenAbove(world: World, address: string, project: string): string | undefined {
   const { endpoints, taken, platform } = world.description;
   if (endpoints.get(address)?.project === project) return undefined;
-  const shared = sharedAddresses(platform);
   return address
     .split(".")
     .map((_, start, labels) => labels.slice(start).join("."))
     .slice(1)
     .find(
       (above) =>
-        !shared.includes(above) &&
+        !isShared(platform, above) &&
         taken.has(`endpoint ${above}`) &&
         endpoints.get(above)?.project !== project,
     );
