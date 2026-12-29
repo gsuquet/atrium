@@ -30,7 +30,19 @@ const heading = (page: Page, words: string) =>
 const says = (page: Page, words: string) =>
   page.waitForFunction((expected) => document.body.textContent?.includes(expected), {}, words);
 
+const hasControl = (page: Page, name: string) =>
+  page.waitForFunction(
+    (expected) =>
+      [...document.querySelectorAll("a, button, input, summary")].some((element) => {
+        const label = element instanceof HTMLInputElement ? element.labels?.[0] : element;
+        return label?.textContent?.trim().startsWith(expected);
+      }),
+    {},
+    name,
+  );
+
 async function tabTo(page: Page, name: string) {
+  await hasControl(page, name);
   for (let presses = 0; presses < 60; presses++) {
     await page.keyboard.press("Tab");
     const focused = await page.evaluate(() => {
