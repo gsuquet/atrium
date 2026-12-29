@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "lib": [
+      "ESNext"
+    ],
+    "rootDir": "src",
+    "types": []
+  },
+  "exclude": [
+    "src/**/*.test.ts"
+  ],
+  "extends": "../tsconfig.json",
+  "include": [
+    "src"
+  ]
+}

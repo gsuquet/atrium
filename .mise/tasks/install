@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Install the npm packages exactly as package-lock.json pins them"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+require npm
+
+npm ci --no-fund

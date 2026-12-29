@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "@atrium/core": "*"
+  },
+  "exports": {
+    "./pretend": "./src/pretend/index.ts"
+  },
+  "name": "@atrium/adapters",
+  "private": true,
+  "type": "module"
+}
