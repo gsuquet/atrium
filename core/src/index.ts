@@ -1,4 +1,5 @@
 export type { Choice, Question, Refused } from "./ask.ts";
+export type { Audience, Privacy, Type } from "./description.ts";
 export type { Document, Documents, Json } from "./documents.ts";
 export { follow, type Run, runs, type Step, type Stopped } from "./follow.ts";
 export type { Following, Who } from "./look.ts";
@@ -6,6 +7,24 @@ export { bell, type Notice, notices, phone, type Settings } from "./notices.ts";
 export { isObstacle, type Obstacle } from "./path.ts";
 export * from "./ports.ts";
 export { isPath, type PathId, type Preparation, type Shown } from "./prepare.ts";
+export {
+  type ComponentSeen,
+  type EndpointSeen,
+  type FaultSeen,
+  type Me,
+  me,
+  type PersonSeen,
+  type PlaceSeen,
+  type PlatformSeen,
+  type PreviewSeen,
+  type ProjectSeen,
+  type ProjectsSeen,
+  platform,
+  projects,
+  type ResourceSeen,
+  type RetiredSeen,
+  type VersionsSeen,
+} from "./read.ts";
 export {
   type Asked,
   type PathAnswer,

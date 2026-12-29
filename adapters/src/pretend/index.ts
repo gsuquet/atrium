@@ -1,10 +1,26 @@
-import type { Adapter, Adapters, Progress } from "@atrium/core";
+import type { Adapter, Adapters, MergedChange, Progress, Who } from "@atrium/core";
 import { type PretendStart, pretendCode } from "./code.ts";
 import { documents, versions } from "./example.ts";
 
 const adapter: Adapter = { tool: "pretend", works: async () => true };
 
-export function createPretend(start: Partial<PretendStart> = {}) {
+interface Pace {
+  step: number;
+  clock: () => number;
+}
+
+function progressAt({ step, clock }: Pace, { at }: MergedChange): Progress {
+  const merged = Date.parse(at);
+  const passed = clock() - merged;
+  if (passed < step) return { state: "building" };
+  if (passed < 2 * step) return { state: "starting" };
+  return { state: "works", at: new Date(merged + 2 * step).toISOString() };
+}
+
+export function createPretend({
+  pace = { step: 0, clock: Date.now },
+  ...start
+}: Partial<PretendStart> & { pace?: Pace } = {}) {
   const { code, finishChecks } = pretendCode({ documents, versions, checks: "pass", ...start });
   const delivered = new Map<string, Progress>();
   const adapters: Adapters = {
@@ -14,7 +30,11 @@ export function createPretend(start: Partial<PretendStart> = {}) {
       ...adapter,
       progress: async (changes) =>
         new Map(
-          changes.map(({ id, at }) => [id, delivered.get(id) ?? { state: "works", at }] as const),
+          changes.map((change) => [
+            change.id,
+            delivered.get(change.id) ??
+              (pace.step === 0 ? { state: "works", at: change.at } : progressAt(pace, change)),
+          ]),
         ),
     },
     "sign-in": adapter,
@@ -26,4 +46,10 @@ export function createPretend(start: Partial<PretendStart> = {}) {
   return { adapters, finishChecks, deliver };
 }
 
-export const pretend: Adapters = createPretend().adapters;
+const watchable = 3000;
+
+export function openPretend(name = "sam") {
+  const { adapters } = createPretend({ pace: { step: watchable, clock: Date.now } });
+  const who: Who = { name, agent: false };
+  return () => ({ adapters, who });
+}
