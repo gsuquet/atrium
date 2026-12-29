@@ -216,3 +216,14 @@ it("knows a repository by the address for SSH too, and that an empty mark retire
     runs: true,
   });
 });
+
+it.each([
+  "projects/shop/components/big.yml",
+  "projects/shop/component/big.yaml",
+  "projects/shop/projects.yaml",
+])("does not pass over a file in the wrong place: %s", (path) => {
+  const { faults } = read(documents({ [path]: { type: "service" } }));
+  expect(faults).toEqual([
+    { path, project: "shop", text: "Atrium does not know this kind of file here" },
+  ]);
+});

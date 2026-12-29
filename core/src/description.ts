@@ -226,6 +226,8 @@ function claimsIn(document: Json | undefined) {
   );
 }
 
+const strayFile = /^projects\/([^/]+)\/.*\.ya?ml$/;
+
 const byProject = (one: string, other: string) => {
   const [first, second] = [one, other].map((path) => path.replaceAll("/", "\0")) as [
     string,
@@ -277,7 +279,13 @@ export function readDocuments(documents: Documents): Description {
       continue;
     }
     const [, owner = projectFile.exec(path)?.[1], kind, name = ""] = partFile.exec(path) ?? [];
-    if (!owner) continue;
+    if (!owner) {
+      const project = strayFile.exec(path)?.[1];
+      if (!project) continue;
+      mentioned.add(project);
+      faults.push({ path, project, text: "Atrium does not know this kind of file here" });
+      continue;
+    }
     mentioned.add(owner);
     taken.add(`project ${owner}`);
     if (!kind) continue;

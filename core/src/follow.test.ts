@@ -194,6 +194,11 @@ describe("who can see a run", () => {
     expect(await undoWith(["r1"])).toMatchObject({
       undo: { never: "You cannot undo this now. “r2” is not a choice here. Answer r1." },
     });
+    const silent = { ...tooled, code: { ...tooled.code, versions: noAnswer } };
+    expect(await follow(silent, { who: lea, id: "1", now })).toMatchObject({
+      state: "done",
+      undo: { never: "Atrium cannot read the versions now. Look again in a moment." },
+    });
     expect(await undoWith(["r2"], "kim")).toMatchObject({
       undo: { never: "You cannot undo this now. You can look, not change." },
     });

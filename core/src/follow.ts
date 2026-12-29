@@ -69,8 +69,9 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
 const readsVersions = (undo: Undo) =>
   !("never" in undo) && isPath(undo.path) && "readsVersions" in paths[undo.path];
 
-function undoNow(world: World, undo: Undo): Undo {
+function undoNow(world: World | undefined, undo: Undo): Undo {
   if ("never" in undo || !isPath(undo.path)) return undo;
+  if (!world) return { never: "Atrium cannot read the versions now. Look again in a moment." };
   const { preparation } = prepareIn(world, undo.path, undo.answers);
   if (preparation.state === "ready") return undo;
   const why =
@@ -80,7 +81,12 @@ function undoNow(world: World, undo: Undo): Undo {
   return { never: `You cannot undo this now. ${why}` };
 }
 
-function runOf(change: Change, progress: Progress | undefined, world: World): Run {
+function runOf(
+  change: Change,
+  progress: Progress | undefined,
+  world: World,
+  held: World | undefined,
+): Run {
   const { id, pressed } = change;
   const { path, answers, project, things, summary, by, at, done, stays } = pressed;
   const run = { id, path, project, things, summary, by, at };
@@ -102,7 +108,7 @@ function runOf(change: Change, progress: Progress | undefined, world: World): Ru
         finishedAt: progress.at,
         steps: stepsOf(pressed, finished),
         done,
-        undo: undoNow(world, pressed.undo),
+        undo: undoNow(readsVersions(pressed.undo) ? held : world, pressed.undo),
       };
     case "failed":
       return {
@@ -117,7 +123,7 @@ function runOf(change: Change, progress: Progress | undefined, world: World): Ru
             ? `It is saved in Git, but it did not happen. ${stays}`
             : "It is saved in Git, but it is not finished. Look at what runs now",
         },
-        undo: undoNow(world, pressed.undo),
+        undo: undoNow(readsVersions(pressed.undo) ? held : world, pressed.undo),
       };
     case "starting":
       return { ...run, state: "running", steps: stepsOf(pressed, 2) };
@@ -157,7 +163,7 @@ async function runsIn(
   const held = merged.some(({ pressed }) => readsVersions(pressed.undo))
     ? await withVersions(adapters, world)
     : world;
-  return changes.map((change) => runOf(change, progress?.value.get(change.id), held ?? world));
+  return changes.map((change) => runOf(change, progress?.value.get(change.id), world, held));
 }
 
 export const latestRuns = (adapters: Adapters, world: World, last: number) =>
