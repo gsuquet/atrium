@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deploymentIn, whyNotLive } from "../../checks/deployment.ts";
+import settings from "../wrangler.jsonc?raw";
 import { start } from "./example-atrium.test-support.ts";
 
 const line = (fields: object) => JSON.stringify(fields);
@@ -122,5 +123,16 @@ describe("The deployment", () => {
 
   it("runs only at Cloudflare", () => {
     expect(deploy({ isLive: true, env: { WORKERS_CI: "" } })).toEqual({ status: 1, asked: [] });
+  });
+});
+
+it("has the settings that a deployment and a preview need", () => {
+  expect(JSON.parse(settings)).toMatchObject({
+    name: "atrium",
+    assets: { run_worker_first: ["/api/*"] },
+    observability: { logs: { invocation_logs: false } },
+    previews: {},
+    version_metadata: { binding: "VERSION" },
+    workers_dev: true,
   });
 });

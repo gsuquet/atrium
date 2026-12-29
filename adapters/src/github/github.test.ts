@@ -202,7 +202,8 @@ describe("When something is in the way on GitHub", () => {
     expect(await press({ code })).toBe("moved");
     expect(github.file(garden)).toBeUndefined();
     gone(github);
-    expect(await code.changes(listed)).toMatchObject([{ state: "stopped", because: "moved" }]);
+    expect(await code.change("1")).toMatchObject({ state: "stopped", because: "moved" });
+    expect(await code.changes(listed)).toEqual([]);
   });
 
   it("tries again when GitHub is not ready to merge yet", async () => {
@@ -273,7 +274,7 @@ describe("When something is in the way on GitHub", () => {
 
   it("does not merge past the checks when GitHub does not take the wait", async () => {
     const { github, code } = connect(waits);
-    github.refuseNext("enablePullRequestAutoMerge", "UNPROCESSABLE", "Something went wrong");
+    github.refuseNext("enablePullRequestAutoMerge", "UNPROCESSABLE", "Required status is expected");
     expect(await press({ code })).toEqual({ id: "1" });
     expect(github.asked).not.toContain("mergePullRequest");
   });
@@ -293,9 +294,17 @@ describe("When something is in the way on GitHub", () => {
     });
     await expect(press({ code })).rejects.toThrow("lost");
     github.comeBack();
+    github.wait(50_000);
     expect(await code.change("1")).toMatchObject({ state: "checking" });
-    github.wait(120_000);
+    github.wait(20_000);
     expect(await code.change("1")).toMatchObject({ state: "stopped", because: "stuck" });
+  });
+
+  it("does not take the commit of another pull request for its own", async () => {
+    const { github, code } = connect(waits);
+    await press({ code });
+    github.push({}, "docs: say more (#12)\n\nSee #1 (#1)");
+    expect(await code.change("1")).toMatchObject({ state: "stopped", because: "moved" });
   });
 
   it("waits for the checks as long as they take", async () => {
@@ -317,6 +326,10 @@ describe("When something is in the way on GitHub", () => {
     const { github, code } = connect({ ...waits, hides: "checks" });
     await press({ code });
     github.finishChecks("1", "types");
+    expect(await code.change("1")).toMatchObject({ state: "checking" });
+    github.wait(3_700_000);
+    expect(await code.change("1")).toMatchObject({ state: "stopped", because: "stuck" });
+    github.pulls[0]?.checks.splice(0, 9, { name: "types", conclusion: "ERROR", startedAt: "" });
     expect(await code.change("1")).toMatchObject({ state: "stopped", because: "stuck" });
   });
 
@@ -385,6 +398,15 @@ describe("When something is in the way on GitHub", () => {
     const { code, person } = connect({}, "no-key");
     await expect(code.works()).rejects.toThrow("401");
     expect(await person()).toBeUndefined();
+  });
+
+  it("lets nobody in with a key for another repository", async () => {
+    expect(await connect({ hides: "everything" }).person()).toBeUndefined();
+  });
+
+  it("works in a private repository of a plan without rules", async () => {
+    const { code } = connect({ hides: "rules" });
+    expect(await press({ code })).toEqual({ id: "1" });
   });
 
   it("does not take a bad day of GitHub for a bad key or a missing change", async () => {
@@ -477,9 +499,19 @@ describe("What GitHub lists", () => {
   });
 
   const { things, done, ...rest } = pressed;
+  const whole = { ...rest, things, done };
   it.each([
     ["is not JSON", "Atrium-Change: {"],
     ["lacks what was done", `Atrium-Change: ${JSON.stringify({ ...rest, things })}`],
+    [
+      "has a step too many",
+      `Atrium-Change: ${JSON.stringify({ ...whole, steps: ["a", "b", "c"] })}`,
+    ],
+    [
+      "has answers that are no text",
+      `Atrium-Change: ${JSON.stringify({ ...whole, answers: { a: 1 } })}`,
+    ],
+    ["has no way back", `Atrium-Change: ${JSON.stringify({ ...whole, undo: {} })}`],
     ["holds something else", `Atrium-Change: ${JSON.stringify({ ...rest, done, things: [1] })}`],
   ])("leaves out a change whose record %s", async (_, record) => {
     const { github, code } = connect();

@@ -1,10 +1,11 @@
 import type { Change, Code, Pressed, Proposal, Saved } from "@atrium/core";
-import { type Ask, GitHubFault, isForbidden, type Told } from "./client.ts";
+import { type Ask, GitHubFault, isForbidden, isMissing, type Told } from "./client.ts";
 import { documentsIn, type Entry, fileOf } from "./files.ts";
 import {
   branchPrefix,
   cameLate,
   changeIn,
+  isCameLate,
   type Landed,
   type Main,
   notMerged,
@@ -303,6 +304,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
       const { nodes, pageInfo } = page.found.pullRequests;
       const landed = page.found.newest.target.history.nodes;
       for (const one of nodes) {
+        if (isCameLate(one)) continue;
         const change = changeIn(withItsCommit(one, landed), page.main, now());
         if (change) yield change;
       }
@@ -329,7 +331,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
         const { pull, main } = await lookAt(Number(id));
         return changeIn(pull, main, now());
       } catch (error) {
-        if (error instanceof GitHubFault && error.type === "NOT_FOUND") return undefined;
+        if (isMissing(error, "pullRequest")) return undefined;
         throw error;
       }
     },

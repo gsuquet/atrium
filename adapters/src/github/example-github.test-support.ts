@@ -42,7 +42,7 @@ export interface GitHubStart {
   checks?: readonly string[];
   upToDate?: boolean;
   mergesItself?: boolean;
-  hides?: "checks" | "pull requests";
+  hides?: "checks" | "pull requests" | "rules" | "everything";
   people?: Readonly<Record<string, { login: string; rights: Rights }>>;
 }
 
@@ -56,6 +56,7 @@ class Fault extends Error {
 
 const bytesOf = (base64: string) => new TextDecoder().decode(Uint8Array.fromBase64(base64));
 
+const isRed = (conclusion: string | null) => conclusion === "FAILURE" || conclusion === "ERROR";
 const notAllowed = () => new Fault("FORBIDDEN", "Resource not accessible by personal access token");
 
 interface Listing {
@@ -188,8 +189,11 @@ export function exampleGitHub({
     id: `ref-${name}`,
     name,
     target: commitOf(branches.get(name)),
-    rules: {
-      nodes:
+    rules: ({ first }: { first: number }) => {
+      if (hides === "rules") {
+        throw new Fault("FORBIDDEN", "Upgrade to GitHub Pro or make this repository public");
+      }
+      const nodes =
         checks.length > 0
           ? [
               { type: "DELETION", parameters: null },
@@ -202,7 +206,8 @@ export function exampleGitHub({
                 },
               },
             ]
-          : [],
+          : [];
+      return { nodes: nodes.slice(0, first) };
     },
   });
 
@@ -218,12 +223,13 @@ export function exampleGitHub({
 
   function rollupOf(pull: Pull) {
     if (pull.checks.length === 0) return null;
-    const failed = checks.some((name) => latest(pull, name) === "FAILURE");
     return {
-      state: failed ? "FAILURE" : "PENDING",
-      contexts: {
-        nodes: pull.checks.map((check) => (hides === "checks" ? notAllowed() : checkOf(check))),
-      },
+      state: pull.checks.find(({ conclusion }) => isRed(conclusion))?.conclusion ?? "PENDING",
+      contexts: ({ first }: { first: number }) => ({
+        nodes: pull.checks
+          .slice(0, first)
+          .map((check) => (hides === "checks" ? notAllowed() : checkOf(check))),
+      }),
     };
   }
 
@@ -246,7 +252,14 @@ export function exampleGitHub({
     statusCheckRollup: () => rollupOf(pull),
   });
 
-  const repository = () => ({
+  const repository = () => {
+    if (hides === "everything") {
+      throw new Fault("NOT_FOUND", "Could not resolve to a Repository");
+    }
+    return repositoryOf();
+  };
+
+  const repositoryOf = () => ({
     id: "repository-1",
     autoMergeAllowed: mergesItself,
     defaultBranchRef: refOf("main"),
@@ -339,7 +352,10 @@ export function exampleGitHub({
     updateRefs({ refUpdates }) {
       for (const { name, afterOid } of refUpdates) {
         if (!/^0{40}$/.test(afterOid)) throw new Fault("UNPROCESSABLE", "Only removes branches");
-        branches.delete(name.replace("refs/heads/", ""));
+        const branch = name.replace("refs/heads/", "");
+        branches.delete(branch);
+        const pull = pulls.find((one) => one.branch === branch && one.state === "OPEN");
+        if (pull) pull.state = "CLOSED";
       }
       return {};
     },

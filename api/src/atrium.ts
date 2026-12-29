@@ -15,7 +15,14 @@ export function createAtrium(
   const open = openWith(setting);
   return async (request: Request): Promise<Response> => {
     const told: Told[] = [];
-    const found = await createApp(open((one) => void told.push(one))).fetch(request);
+    const app = createApp(open((one) => void told.push(one)));
+    app.onError((error, c) => {
+      const isGitHub = told.at(-1)?.fault !== undefined;
+      if (!isGitHub) log(JSON.stringify({ path: c.req.path, fault: String(error) }));
+      const why = isGitHub ? "GitHub does not answer. Try again in a moment" : "Atrium has a fault";
+      return c.json({ error: why }, isGitHub ? 503 : 500, { "Cache-Control": "no-store" });
+    });
+    const found = await app.fetch(request);
     const answer = new Response(found.body, found);
     if (version) answer.headers.set("Atrium-Version", version);
     if (told.length === 0) return answer;

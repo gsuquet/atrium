@@ -6,6 +6,12 @@ export type { Told } from "./client.ts";
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 
+const unknown: (string | undefined)[] = ["UNAUTHORIZED", "NOT_FOUND"];
+const whoAsks = `query($owner: String!, $name: String!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) { id }
+}`;
+
 export function createGitHub({
   repository,
   pause = wait,
@@ -17,13 +23,14 @@ export function createGitHub({
     code: createCode({ ask, repository, pause, now, tell: connection.tell }),
     async person(): Promise<string | undefined> {
       try {
-        const { viewer } = await ask<{ viewer: { login: string } }>(
-          "sign in",
-          "query { viewer { login } }",
-        );
+        const [owner, name] = repository.split("/");
+        const { viewer } = await ask<{ viewer: { login: string } }>("sign in", whoAsks, {
+          owner,
+          name,
+        });
         return viewer.login;
       } catch (error) {
-        if (error instanceof GitHubFault && error.type === "UNAUTHORIZED") return undefined;
+        if (error instanceof GitHubFault && unknown.includes(error.type)) return undefined;
         throw error;
       }
     },

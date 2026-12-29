@@ -29,10 +29,11 @@ The free plan is enough.
    [`.node-version`](../../.node-version).
 
 The deploy command waits until the new version answers. If it does not within three minutes, Atrium goes back to the
-version before and the build is red. The very first version has none before it, so it stays. Cloudflare writes the
-address of each preview on its pull request.
+version before and the build is red. The very first version has none before it, so it stays. Let one build run at a
+time, as the free plan does: two at once could take each other back. Cloudflare writes the address of each preview on
+its pull request.
 
-A preview takes nothing from the settings of the live Atrium, so it knows no GitHub repository and shows the made-up
+A preview does not get the variables of the live Atrium, so it knows no GitHub repository and shows the made-up
 projects only.
 
 ## Time a real commit
@@ -72,7 +73,8 @@ This starts a project in a repository of yours, and tells how long each part too
    [`api/wrangler.jsonc`](../../api/wrangler.jsonc), change it there and merge the change.
 
 4. Create a [fine-grained key](https://github.com/settings/personal-access-tokens/new) for this repository only, for one
-   day, with **Contents** and **Pull requests** set to **Read and write**. 5. Start a project with it.
+   day, with **Contents** and **Pull requests** set to **Read and write**.
+5. Start a project with it. If Atrium answers 401, the key is wrong, or not for this repository.
 
     ```sh
     export ATRIUM_URL=https://atrium.<your subdomain>.workers.dev
@@ -105,6 +107,6 @@ Five more things to know:
 * When a change stopped, because another one came first or because a check failed, close its pull request. If somebody
   updates its branch or runs the check again instead, GitHub still merges it.
 * A fine-grained key cannot see the checks of GitHub Actions in a private repository. Atrium then says that the change
-  is stuck, not which check failed.
+  is stuck, an hour after it began, and not which check failed.
 * Atrium trusts everybody who can write to the repository: they can write a commit that looks like one of Atrium. It
   looks for its changes in the last 300 pull requests.

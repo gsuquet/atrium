@@ -55,7 +55,7 @@ function whyStopped(change: Pressed & Extract<ChangeState, { state: "stopped" }>
       stays: "Nothing of this change was applied",
     };
   }
-  const why = change.because === "stuck" ? "It got stuck in Git" : "Somebody closed it in Git";
+  const why = change.because === "stuck" ? "It got stuck in Git" : "It was closed in Git";
   return { ...still, by: "git", why };
 }
 

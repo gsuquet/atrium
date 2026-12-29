@@ -56,6 +56,16 @@ it("says which version answers, with a key and without", async () => {
   }
 });
 
+it("says that GitHub does not answer when nobody can sign in", async () => {
+  const { github, lines, ask } = start();
+  github.goAway();
+  const answer = await ask("status");
+  expect(answer.status).toBe(503);
+  expect(await answer.json()).toEqual({ error: "GitHub does not answer. Try again in a moment" });
+  expect(answer.headers.get("Cache-Control")).toBe("no-store");
+  expect(lines.at(-1)).toContain("lost");
+});
+
 it("writes down why it proposed nothing", async () => {
   const { lines, press } = start({ checks: ["types"], mergesItself: false });
   await press();

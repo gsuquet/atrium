@@ -51,6 +51,7 @@ export const notMerged = "GitHub did not merge this";
 const fine = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 const waiting = ["PENDING", "EXPECTED"];
 const longestWithoutMerge = 60_000;
+const longestAfterHiddenFailure = 3_600_000;
 
 function failedCheck(checks: (Check | null)[], mustPass: readonly string[]): string | undefined {
   const startOf = ({ startedAt, createdAt }: Check) => startedAt ?? createdAt ?? "";
@@ -99,11 +100,15 @@ function stateOf(found: Pull, base: string | undefined, main: Main, now: number)
   if (base !== main.head) return { state: "stopped", because: "moved" };
   const check = failedCheck(statusCheckRollup?.contexts.nodes ?? [], main.mustPass);
   if (check) return { state: "stopped", because: "check", check };
-  const isLeft = !found.autoMergeRequest && now - Date.parse(found.createdAt) > longestWithoutMerge;
-  return isLeft || hasHiddenFailure(found)
-    ? { state: "stopped", because: "stuck" }
-    : { state: "checking" };
+  const age = now - Date.parse(found.createdAt);
+  const isStuck =
+    (!found.autoMergeRequest && age > longestWithoutMerge) ||
+    (hasHiddenFailure(found) && age > longestAfterHiddenFailure);
+  return isStuck ? { state: "stopped", because: "stuck" } : { state: "checking" };
 }
+
+export const isCameLate = ({ state, title }: Pull) =>
+  state === "CLOSED" && title.startsWith(cameLate);
 
 export function changeIn(found: Pull, main: Main, now: number): Change | undefined {
   if (found.isCrossRepository || !found.headRefName.startsWith(branchPrefix)) return undefined;
