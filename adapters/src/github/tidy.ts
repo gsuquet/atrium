@@ -4,6 +4,7 @@ import { type Pull, whyLeft } from "./pulls.ts";
 export interface Last {
   change: Change;
   pull: Pull;
+  repository?: string;
   takeBack(why: string): Promise<unknown>;
 }
 

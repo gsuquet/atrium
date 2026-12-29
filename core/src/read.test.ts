@@ -107,7 +107,7 @@ it("shows nothing of a repository that does not name the project, and says what 
   const loose = { ...versions, isUnguarded: true };
   expect(await seenWith(new Map([[repository, loose]]))).toMatchObject({
     mayMove: false,
-    why: "The repository of storefront has no check that every change must pass. Ask the people who run the platform to add one.",
+    why: "The repository of storefront does not hold every change to a check on an up-to-date branch. Ask the people who run the platform to set that.",
   });
   expect(await seenWith(new Map())).toEqual({
     mayMove: false,

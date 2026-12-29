@@ -1,4 +1,4 @@
-import type { Held, Preview, Version } from "@atrium/core";
+import { type Held, isReady, type Preview, type Version } from "@atrium/core";
 import type { Place } from "./place.ts";
 import { type Checked, checksOf, isOfAtrium, rollup } from "./pulls.ts";
 import { versionInside } from "./record.ts";
@@ -161,9 +161,6 @@ const isPreview = (found: Waiting, main: Place) =>
   !found.isCrossRepository &&
   !isOfAtrium(found) &&
   found.baseRefName === main.branch;
-
-export const isReady = ({ checks, works, fits }: Preview) =>
-  checks === "passed" && works !== false && fits;
 
 export const readyIn = (open: readonly Waiting[], id: string, main: Place) =>
   open.find(

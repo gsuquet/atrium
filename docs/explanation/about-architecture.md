@@ -185,7 +185,7 @@ flowchart LR
 
 * **What Atrium saves shows at once.** What somebody changes in Git by hand shows within 5 minutes.
 * **A press never trusts the copy.** It refreshes the index first, checks the rights and the change on that, and the
-  change goes in only if Git is still the same.
+  change goes in only if Git is still the same. Versions are checked on the copy, and again in their own repository.
 * **A page still opens when GitHub is away.** After 15 minutes without a refresh, the status says that GitHub does not
   work.
 * **One person cannot use up what GitHub allows.** A page asks GitHub nothing, and a person can press 10 times a

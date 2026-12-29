@@ -240,6 +240,15 @@ it("shows the mistake in its file", async () => {
   expect(hrefOf(root, "Back to shop")).toBe("/projects/shop");
 });
 
+it("does not call a version live while nothing reports about it", async () => {
+  const { visit, walk, adapters } = atrium();
+  adapters.delivery.progress = async () => new Map();
+  await walk("live", { what: "storefront", version: "c4" });
+  const root = visit(`${storefront}/versions`);
+  await see(root, "No word yet", "Nothing says yet whether it runs", "Live before");
+  expect(root.textContent).not.toContain("Going live");
+});
+
 it("says nothing is here for what does not exist or may not be seen", async () => {
   await see(atrium().visit("/projects/shop/components/nothing"), "Nothing here", "nothing");
   const root = atrium({ person: "ana" }).visit(storefront);

@@ -30,13 +30,14 @@ else could take its name later.
 
 ## Hold the App with rules
 
-Do the first two steps before you give Atrium access.
+Do both steps before you give Atrium access.
 
 1. In the settings of the repository, switch on **Allow squash merging**, **Allow auto-merge** and **Automatically delete
    head branches**.
 2. Under **Rules**, add a ruleset for the default branch: require a pull request, and require at least one status check
    with **Require branches to be up to date before merging**. Give nobody a bypass. Ask for no approval: nobody would
    give it when Atrium goes back a version.
+
 What is on the main branch has to go live by itself, for example with a build of Cloudflare. Atrium only moves the
 branch.
 
@@ -54,6 +55,7 @@ branch.
 1. Open a pull request in the repository, from a branch of the repository itself, and wait for its checks.
 2. Open the component in Atrium, then **Versions**. Within 5 minutes, the branch is there under **Previews**.
 3. Select **Put it live**, and press. Atrium merges the pull request, and the main branch says that you pressed.
+   Atrium cannot see yet whether the version runs, so the page says **No word yet**. Look at the component itself.
 4. Select **Go back** on the version before. Atrium opens a pull request that brings its files back, and GitHub merges
    it once the checks pass.
 
@@ -63,11 +65,13 @@ branch.
   log of the Worker says `Could not resolve to a Repository`. The new permission is not accepted yet, and the log says
   `gave the App no key: 422`: then no component shows its versions. Or the repository has another name now, and the
   component still names the old one. A repository outside GitHub, and that of the projects itself, never work.
-* **Atrium says that no check must pass.** The first ruleset is missing, its check is missing, or **Allow auto-merge** is off.
+* **Atrium says that the repository does not hold every change to a check.** The first ruleset is missing or does not
+  name a check, **Require branches to be up to date before merging** is not set, or **Allow auto-merge** is off.
 * **Atrium says that the repository does not name the project.** Look at `.github/atrium.yaml` on the main branch: the kind, the
   name of the repository and the project have to be exact.
-* **A preview has no address.** No deployment on GitHub says where the last commit of its branch opens. You can still
-  put it live, and Atrium warns that there is nothing to look at first.
+* **A preview has no address.** No deployment on GitHub says where the last commit of its branch opens. A tool that
+  only writes a comment or a check, as the builds of Cloudflare do, does not make one: let a workflow make it, with its
+  `environment_url`. You can still put the version live, and Atrium warns that there is nothing to look at first.
 * **It does not fit with what is live now.** Something else went live after the branch began. Select **Update branch** in
   its pull request, and wait for the checks.
 * **Git refused the change.** The pull request changes a workflow, and Atrium has no permission for these. Merge it on

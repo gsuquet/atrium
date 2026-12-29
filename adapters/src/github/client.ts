@@ -128,24 +128,31 @@ export function connectToMany(connection: Connection): AskMany {
     if (!data) throw new GitHubFault(errors[0]?.message ?? "GitHub answered nothing");
     const found = new Map(Object.entries(data as Record<string, Data | null>));
     const unread = new Set<string>();
+    if (errors.some(({ path }) => !path)) {
+      const told = new Set(errors.map(({ path }) => path?.[0]));
+      for (const [about, one] of found) if (one === null && !told.has(about)) unread.add(about);
+    }
     for (const { path, message, type } of errors) {
       if (isHidden(path, message, type)) continue;
-      const about = String(path?.[0]);
+      const about = String(path?.[0] ?? "versions");
       connection.tell?.({ doing: `read ${about}`, milliseconds: 0, fault: message });
       found.delete(about);
-      if (!isClosed(type)) unread.add(about);
+      if (path && !isClosed(type)) unread.add(about);
     }
     return { found, unread };
   }
   return (doing, query, variables) => timed(connection, doing, () => ask<never>(query, variables));
 }
 
+const isRefusal = ({ status, headers }: Response) =>
+  status === 403 && !headers.has("retry-after") && headers.get("x-ratelimit-remaining") !== "0";
+
 export function postTo(connection: Connection): Post {
   async function post<Data>(path: string, body: object): Promise<Data> {
     const response = await send(connection, path, body);
     if (response.ok) return response.json() as Promise<Data>;
     await response.body?.cancel();
-    const type = response.status === 403 ? "FORBIDDEN" : undefined;
+    const type = isRefusal(response) ? "FORBIDDEN" : undefined;
     throw new GitHubFault(`GitHub answered ${response.status}`, type);
   }
   return (doing, path, body) => timed(connection, doing, () => post<never>(path, body));

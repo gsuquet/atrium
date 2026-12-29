@@ -94,6 +94,7 @@ function counting(database: Database) {
 describe("The rows of the index", () => {
   const refreshed = (askedAt: number) => ({
     askedAt,
+    isWhole: true,
     works: true,
     isMoving: false,
     files: { revision: "r", documents: new Map(), repositories: manyRepositories },

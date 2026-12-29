@@ -20,8 +20,10 @@ function documentIn(text: string): Json {
   }
 }
 
+const longest = 10_000;
+
 export function belongingIn(found: Belonging | null, address: string): string[] {
-  if (!found?.text || found.isTruncated) return [];
+  if (!found?.text || found.isTruncated || found.text.length > longest) return [];
   const document = documentIn(found.text);
   const about = (document ?? {}) as Named;
   const [, name = ""] = address.split("/");

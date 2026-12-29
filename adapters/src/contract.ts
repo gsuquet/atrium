@@ -106,8 +106,11 @@ type Begin<S> = () => S | Promise<S>;
 
 const asked = { by: pressed.by, projects: [], last: 50 };
 
+const pressedFor = ({ kind }: Edit): Pressed =>
+  kind === "write" ? pressed : { ...pressed, path: kind };
+
 async function proposed({ adapters: { code } }: Start, edit: Edit, base?: string) {
-  return code.save({ edit, base: base ?? (await code.read()).revision, pressed });
+  return code.save({ edit, base: base ?? (await code.read()).revision, pressed: pressedFor(edit) });
 }
 
 async function settled({ adapters: { code }, settle }: Start, saved: Saved, failed?: string) {
@@ -252,7 +255,7 @@ export function keepsTheContractOfVersions(tool: string, begin: Begin<VersionsSt
         version: preview.id,
         live: live.id,
       });
-      expect(change).toMatchObject({ pressed, repository });
+      expect(change).toMatchObject({ pressed: { ...pressed, path: "live" }, repository });
       expect(await versionsOf(start)).toEqual({
         belongsTo: versions.belongsTo,
         live: preview,

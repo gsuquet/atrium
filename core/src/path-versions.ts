@@ -62,8 +62,10 @@ export function notReady({ checks, works, fits }: Preview): string | undefined {
   return fits ? undefined : "It does not fit with what is live now. Bring its branch up to date.";
 }
 
+export const isReady = (preview: Preview) => notReady(preview) === undefined;
+
 const readyOf = (world: World, component: Component) =>
-  versionsOf(world, component).previews.filter((preview) => !notReady(preview));
+  versionsOf(world, component).previews.filter(isReady);
 
 const waitingOf = (world: World, component: Component) =>
   versionsOf(world, component).previews.flatMap((preview) => {
@@ -118,7 +120,7 @@ function liveNow(world: World, component: Component) {
   const versions = versionsOf(world, component);
   const { runs, next } = onLive(world.runs, component.name, sharing(world, component), versions);
   const { live: held } = versions;
-  return { held, runs, didNotWork: next?.state === "failed" };
+  return { held, runs: next?.noReport ? held : runs, didNotWork: next?.state === "failed" };
 }
 
 function undoOf(
@@ -153,7 +155,7 @@ export const live: Path = {
       title: "Nothing is ready",
       text:
         [...waiting, ...leftToGit(world)].join(" ") ||
-        "No preview is waiting to go live. Push a branch, and it gets its own preview.",
+        "No preview is waiting to go live. Propose a change from a branch, and it gets its own preview.",
     };
   },
   plan(world, ask) {

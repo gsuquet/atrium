@@ -59,12 +59,12 @@ const known = (found: ReadonlyMap<string, Versions | undefined>) =>
 
 function newIn(found: readonly FoundChange[], known: readonly FoundChange[]): FoundChange[] {
   const before = new Map(known.map((one) => [one.change.id, one]));
-  return found.flatMap(({ change, isOpen }) => {
+  return found.flatMap(({ change, isOpen, repository }) => {
     const old = before.get(change.id);
     const isOnlyClosed = change.state === "stopped" && change.because === "closed";
     const kept = isOnlyClosed && old?.change.state === "stopped" ? old.change : change;
     const isSame = isOpen === old?.isOpen && JSON.stringify(kept) === JSON.stringify(old.change);
-    return isSame ? [] : [{ change: kept, isOpen }];
+    return isSame ? [] : [{ change: kept, isOpen, repository }];
   });
 }
 
@@ -90,7 +90,9 @@ export function createIndexed({
   async function versionsOf(repositories: readonly string[]) {
     const { found, unread } = await readVersions(repositories);
     const read = repositories.filter((repository) => !unread.includes(repository));
-    return new Map(read.map((repository) => [repository, found.get(repository)]));
+    return new Map<string, Versions | undefined>(
+      read.map((repository) => [repository, found.get(repository)]),
+    );
   }
 
   async function freshVersions(repositories: readonly string[]) {
@@ -105,44 +107,52 @@ export function createIndexed({
     const before = await kept.before();
     const { revision, changes: known } = before;
     const waiting = known.filter(({ isOpen }) => isOpen);
-    const isAll =
-      only === "all" || revision === undefined || (only === "moving" && waiting.length === 0);
-    const moving = only === "moving" ? waiting.flatMap(({ repository }) => repository ?? []) : [];
-    const asked = isAll ? before.repositories : [...new Set(moving)];
+    const isFirst = revision === undefined;
+    const isWhole = only !== "files" || isFirst;
+    const first = isFirst ? await readFiles() : undefined;
+    const { repositories } = first ?? before;
     const found = await lately({
-      isFirst: revision === undefined,
+      isFirst,
       waiting: waiting.map(({ change }) => change.id),
       settled: known.flatMap(({ change, isOpen }) =>
         isOpen ? [] : [{ id: change.id, isMerged: change.state === "merged" }],
       ),
-      ...(asked.length > 0 || isAll ? { repositories: asked } : {}),
+      ...(isWhole ? { repositories } : {}),
     });
-    const files = !readsFiles && found.revision === revision ? undefined : await readFiles();
-    const repositories = isAll ? (files ?? before).repositories : asked;
+    const last = first?.revision ?? revision;
+    const files = !readsFiles && found.revision === last ? first : await readFiles();
+    const changes = newIn(found.changes, known);
+    const isAll = isWhole && (only !== "moving" || isFirst || waiting.length === 0);
+    const moving = [...waiting, ...changes].flatMap(({ repository }) => repository ?? []);
+    const some = isWhole ? [...new Set(moving)] : [];
+    const asked = isAll ? (files ?? before).repositories : some;
     const versions =
-      repositories.length > 0 ? await versionsOf(repositories).catch(() => undefined) : undefined;
+      asked.length > 0 ? await versionsOf(asked).catch(() => new Map<string, never>()) : undefined;
     const isYoung = (longest: number, { pressed: { at } }: Change) =>
       askedAt - Date.parse(at) < longest;
     const unread = new Set(found.unread);
     const listed = new Set([...found.changes.map(({ change }) => change.id), ...found.gone]);
     const unlisted = waiting.flatMap(({ change }) => (listed.has(change.id) ? [] : [change]));
-    const lost = unlisted.filter(
-      (change) => !isYoung(unread.has(change.id) ? longestUnread : longestMoving, change),
-    );
+    const isLost = (change: Change) =>
+      unread.has(change.id)
+        ? isWhole && !isYoung(longestUnread, change)
+        : !isYoung(longestMoving, change);
+    const isUnsettled = ({ change, isOpen }: FoundChange) =>
+      change.state === "checking" || (change.state === "merged" && isOpen);
     const isMoving =
       unlisted.some((change) => isYoung(longestMoving, change)) ||
-      found.changes.some(
-        ({ change }) => change.state === "checking" && isYoung(longestMoving, change),
-      );
-    const gone = new Set([...found.gone, ...lost.map(({ id }) => id)]);
+      found.changes.some((one) => isUnsettled(one) && isYoung(longestMoving, one.change)) ||
+      changes.some(({ repository }) => repository && isWhole && !versions?.has(repository));
+    const gone = new Set([...found.gone, ...unlisted.filter(isLost).map(({ id }) => id)]);
     await kept.keep({
       askedAt,
+      isWhole,
       works: found.works,
       isMoving,
       files,
-      changes: newIn(found.changes, known),
+      changes,
       gone: known.flatMap(({ change: { id } }) => (gone.has(id) ? [id] : [])),
-      versions,
+      ...(versions ? { versions } : {}),
     });
     return found;
   }
@@ -202,6 +212,8 @@ export function createIndexed({
       if (missing.length > 0) {
         for (const [repository, versions] of await freshVersions(missing))
           found.set(repository, versions);
+        if (missing.some((repository) => !found.has(repository)))
+          throw new Error("Nobody could read these versions");
       }
       return known(found);
     },

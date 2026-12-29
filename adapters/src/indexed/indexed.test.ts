@@ -12,8 +12,9 @@ import { exampleGitHub, type GitHubStart } from "../github/example-github.test-s
 import { createGitHub } from "../github/index.ts";
 import { versions } from "../pretend/example.ts";
 import { createPretend } from "../pretend/index.ts";
+import type { FoundChange } from "./d1.ts";
 import { exampleDatabase } from "./example-database.test-support.ts";
-import { createIndexed, keptInD1 } from "./index.ts";
+import { createIndexed, keptInD1, type Setting } from "./index.ts";
 
 const place = "example/projects";
 const minutes = (count: number) => count * 60_000;
@@ -481,7 +482,7 @@ describe("What the index keeps", () => {
   const stopped: Change = { id: "7", pressed, state: "stopped", because: "stuck" };
   const merged: Change = { id: "7", pressed, state: "merged", at: pressed.at, revision: "r" };
   const refreshed = (askedAt: number, change?: Change) => ({
-    ...{ askedAt, works: true, isMoving: false, gone: [] },
+    ...{ askedAt, isWhole: true, works: true, isMoving: false, gone: [] },
     changes: change ? [{ change, isOpen: change.state !== "merged" }] : [],
   });
   const begin = () => keptInD1(exampleDatabase().kept, place);
@@ -492,7 +493,7 @@ describe("What the index keeps", () => {
     const files = { revision: "new", documents: new Map(), repositories: [] };
     const versions = new Map([["a", { belongsTo, previews: [], older: [] }]]);
     await kept.keep({ ...refreshed(5, checking), files, versions });
-    await kept.keep(refreshed(10));
+    await kept.keep({ ...refreshed(10), versions });
     await kept.keep({
       ...refreshed(7, stopped),
       files: { ...files, revision: "old" },
@@ -501,6 +502,37 @@ describe("What the index keeps", () => {
     expect(await kept.change("7")).toEqual(checking);
     expect((await kept.read()).snapshot?.revision).toBe("new");
     expect(await kept.versions(["a"])).toEqual(versions);
+  });
+
+  it("is replaced by an earlier refresh where a later one did not look", async () => {
+    const kept = begin();
+    const old = { belongsTo, previews: [], older: [] };
+    const live = { ...old, live: { id: "1", name: "photos", note: "" } };
+    const changes = [{ change: merged, isOpen: false, repository: "a" }];
+    await kept.keep({ ...refreshed(5), versions: new Map([["a", old]]) });
+    await kept.keep({ ...refreshed(10), isWhole: false, versions: new Map([["b", old]]) });
+    await kept.keep({ ...refreshed(7), changes, versions: new Map([["a", live]]) });
+    expect(await kept.versions(["a"])).toEqual(new Map([["a", live]]));
+    expect(await kept.change("7")).toEqual(merged);
+    expect((await kept.read()).state?.readAt).toBe(10);
+    await kept.keep({ ...refreshed(6), versions: new Map([["a", old]]) });
+    expect(await kept.versions(["a"])).toEqual(new Map([["a", live]]));
+  });
+
+  it("is closed once Git says so, also after the change was merged", async () => {
+    const kept = begin();
+    await kept.keep({ ...refreshed(5), changes: [{ change: merged, isOpen: true }] });
+    await kept.keep({ ...refreshed(6), changes: [{ change: merged, isOpen: false }] });
+    expect((await kept.before()).changes).toMatchObject([{ isOpen: false }]);
+  });
+
+  it("lists the others when one change is too long for the list", async () => {
+    const kept = begin();
+    const long = { ...merged, id: "8", pressed: { ...pressed, stays: "x".repeat(500_000) } };
+    const changes = [long, merged].map((change) => ({ change, isOpen: false }));
+    await kept.keep({ ...refreshed(5), changes });
+    expect(await kept.changes(mine)).toEqual([merged]);
+    expect(await kept.change("8")).toEqual(long);
   });
 
   it("does not bring back what is gone", async () => {
@@ -823,5 +855,104 @@ spec: { type: web-app, repository: code.example.com/lea/storefront, runs: cloud 
     const readVersions = async () => ({ found: new Map(), unread: [repository] });
     await createIndexed({ ...all.setting, readVersions }).refresh();
     expect(await all.setting.kept.versions([repository])).toEqual(before);
+  });
+});
+
+describe("A change of versions", () => {
+  const one = "code.example.com/lea/one";
+  const two = "code.example.com/lea/two";
+  const component = (name: string) => `apiVersion: atrium.gsuquet.com/v1alpha1
+kind: Component
+metadata: { name: ${name} }
+spec: { type: web-app, repository: code.example.com/lea/${name}, runs: cloud }
+`;
+  const files = {
+    "projects/shop/components/one.yaml": component("one"),
+    "projects/shop/components/two.yaml": component("two"),
+  };
+
+  function follow() {
+    const all = connect({ files });
+    const asked: string[][] = [];
+    const looked: (readonly string[] | undefined)[] = [];
+    const answer = { changes: [] as FoundChange[], isAway: false };
+    const lately: Setting["lately"] = async ({ repositories, waiting }) => {
+      const { revision } = await all.setting.source.read();
+      looked.push(repositories);
+      return {
+        ...{ revision, works: true, gone: [], tidy: async () => {} },
+        changes: repositories ? answer.changes : [],
+        unread: repositories ? [] : waiting,
+      };
+    };
+    const readVersions: Setting["readVersions"] = async (repositories) => {
+      asked.push([...repositories].sort());
+      if (answer.isAway) throw new Error("away");
+      return { found: new Map(), unread: [] };
+    };
+    const at = new Date(all.github.time()).toISOString();
+    const checking: Change = { id: "lea.two.4", pressed: { ...pressed, at }, state: "checking" };
+    const merged: Change = { ...checking, state: "merged", at, revision: "r", repository: two };
+    const indexed = createIndexed({ ...all.setting, lately, readVersions });
+    const isMoving = async () => ((await all.setting.kept.read()).state?.movedAt ?? 0) > 0;
+    const pageLater = () => {
+      all.github.wait(11_000);
+      return indexed.catchUp();
+    };
+    return { ...all, ...indexed, asked, looked, answer, checking, merged, isMoving, pageLater };
+  }
+
+  it("is followed in its repository, also when only a refresh found it", async () => {
+    const { refresh, answer, checking, merged, asked, code, pageLater } = follow();
+    await refresh();
+    answer.changes = [{ change: checking, isOpen: true, repository: two }];
+    await pageLater();
+    answer.changes = [{ change: merged, isOpen: false, repository: two }];
+    await pageLater();
+    expect(asked).toEqual([[one, two], [one, two], [two]]);
+    expect(await code.change("lea.two.4")).toEqual(merged);
+  });
+
+  it("is found by the first refresh of an empty index", async () => {
+    const { refresh, answer, merged, looked, code } = follow();
+    answer.changes = [{ change: merged, isOpen: false, repository: two }];
+    await refresh();
+    expect(looked).toEqual([[one, two]]);
+    expect(await code.change("lea.two.4")).toEqual(merged);
+  });
+
+  it("stays after a day when a press did not look at it", async () => {
+    const { refresh, answer, checking, code, github } = follow();
+    answer.changes = [{ change: checking, isOpen: true, repository: two }];
+    await refresh();
+    github.wait(minutes(25 * 60));
+    const itself = await code.toPress?.("sam");
+    if (!itself || itself === "too-many") throw new Error("Too many");
+    await itself.read();
+    expect(await code.change("lea.two.4")).toEqual(checking);
+  });
+
+  it("moves until its versions were read and Git closed it", async () => {
+    const { refresh, answer, checking, merged, isMoving, pageLater } = follow();
+    answer.changes = [{ change: checking, isOpen: true, repository: two }];
+    await refresh();
+    answer.changes = [{ change: merged, isOpen: true, repository: two }];
+    await pageLater();
+    expect(await isMoving()).toBe(true);
+    answer.changes = [{ change: merged, isOpen: false, repository: two }];
+    answer.isAway = true;
+    await pageLater();
+    expect(await isMoving()).toBe(true);
+    answer.isAway = false;
+    await pageLater();
+    expect(await isMoving()).toBe(false);
+  });
+
+  it("does not make a page say that nobody has access when nobody answered", async () => {
+    const all = follow();
+    await all.refresh();
+    const readVersions = async () => ({ found: new Map(), unread: ["code.example.com/new"] });
+    const { code } = createIndexed({ ...all.setting, readVersions });
+    await expect(code.versions(["code.example.com/new"])).rejects.toThrow("Nobody could read");
   });
 });

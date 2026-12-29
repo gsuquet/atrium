@@ -68,7 +68,7 @@ const isNumber = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 export interface Lately {
   revision: string;
   works: boolean;
-  changes: { change: Change; isOpen: boolean }[];
+  changes: { change: Change; isOpen: boolean; repository?: string | undefined }[];
   gone: string[];
   unread: readonly string[];
   tidy(): Promise<void>;
@@ -223,7 +223,11 @@ export function createCode({
       works: place.oneByOne,
       changes: all
         .filter((one) => !isGone(one))
-        .map(({ pull, change }) => ({ change, isOpen: pull.state === "OPEN" })),
+        .map(({ pull, change, repository }) => ({
+          change,
+          isOpen: pull.state === "OPEN",
+          repository,
+        })),
       gone: all.filter(isGone).map(({ change }) => change.id),
       unread,
       tidy: () => tidy(all, now()),

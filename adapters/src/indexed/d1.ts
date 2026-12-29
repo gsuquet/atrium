@@ -15,6 +15,7 @@ export interface KeptFiles extends Snapshot {
 export interface FoundChange {
   change: Change;
   isOpen: boolean;
+  repository?: string | null | undefined;
 }
 
 export interface ListedChange extends FoundChange {
@@ -29,6 +30,7 @@ export interface Before {
 
 export interface Refreshed {
   askedAt: number;
+  isWhole: boolean;
   works: boolean;
   isMoving: boolean;
   files?: KeptFiles | undefined;
@@ -76,7 +78,8 @@ const tables = [
   ) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS state_1 (
     place TEXT PRIMARY KEY, triedAt INTEGER NOT NULL, readAt INTEGER NOT NULL DEFAULT 0,
-    movedAt INTEGER NOT NULL DEFAULT 0, works INTEGER NOT NULL DEFAULT 0
+    movedAt INTEGER NOT NULL DEFAULT 0, works INTEGER NOT NULL DEFAULT 0,
+    askedAt TEXT NOT NULL DEFAULT '{}'
   ) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS presses_1 (
     place TEXT NOT NULL, person TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL,
@@ -85,12 +88,13 @@ const tables = [
   ) WITHOUT ROWID`,
 ];
 
+const everywhere = "changes";
 const lastListed = 300;
 const mostLetters = 500_000;
 
 const numberIn = (id: string) => Number(/\d{1,15}$/.exec(id)?.[0] ?? 0);
 
-const rowOf = ({ change, isOpen, repository }: FoundChange & { repository?: string }) => {
+const rowOf = ({ change, isOpen, repository }: FoundChange) => {
   const own = change.state === "merged" ? change.repository : undefined;
   return JSON.stringify({
     number: numberIn(change.id),
@@ -151,6 +155,14 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
   const isLast = (askedAt: string) =>
     `NOT EXISTS (SELECT 1 FROM state_1 WHERE place = ?1 AND readAt > ${askedAt})`;
 
+  const isLastOf = (about: string, askedAt: string) =>
+    `NOT EXISTS (SELECT 1 FROM state_1, json_each(state_1.askedAt) AS asked
+      WHERE state_1.place = ?1 AND asked.key = ${about} AND asked.value > ${askedAt})`;
+
+  const isLastFor = (repository: string, askedAt: string) =>
+    `CASE WHEN ${repository} IS NULL THEN ${isLast(askedAt)}
+      ELSE ${isLastOf(`'${everywhere}'`, askedAt)} END`;
+
   const writeFiles = ({ revision, documents, repositories }: KeptFiles, askedAt: number) =>
     ask(
       `INSERT INTO files_1 (place, revision, documents, repositories)
@@ -171,15 +183,15 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       value ->> '$.change.pressed.by', value ->> '$.change.pressed.project',
       value ->> '$.repository', value ->> '$.change.state', value ->> '$.isOpen',
       value -> '$.change'
-    FROM json_each(?2)`;
+    FROM json_each(?2) AS one`;
 
   const writeChanges = (all: readonly FoundChange[], askedAt: number) =>
     inParts(all.map(rowOf)).map((part) =>
       ask(
-        `${addChanges} WHERE ${isLast("?3")}
+        `${addChanges} WHERE ${isLastFor("one.value ->> '$.repository'", "?3")}
         ON CONFLICT (place, id) DO UPDATE SET state = excluded.state, isOpen = excluded.isOpen,
           change = excluded.change, repository = COALESCE(excluded.repository, repository)
-        WHERE changes_1.state <> 'merged'
+        WHERE (changes_1.state <> 'merged' OR (changes_1.isOpen = 1 AND excluded.state = 'merged'))
           AND (excluded.change <> changes_1.change OR excluded.isOpen <> changes_1.isOpen)`,
         part,
         askedAt,
@@ -198,7 +210,8 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
           ORDER BY at DESC, number DESC, id DESC ROWS UNBOUNDED PRECEDING
         ) AS size
         FROM (
-          SELECT * FROM changes_1 WHERE place = ?1
+          SELECT * FROM changes_1
+          WHERE place = ?1 AND length(CAST(change AS BLOB)) <= ?3
           ORDER BY at DESC, number DESC, id DESC LIMIT ?2
         )
       )
@@ -211,7 +224,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
   const removeChanges = (gone: readonly string[], askedAt: number) =>
     ask(
       `DELETE FROM changes_1 WHERE place = ?1 AND id IN (SELECT value FROM json_each(?2))
-        AND ${isLast("?3")}`,
+        AND ${isLastFor("repository", "?3")}`,
       JSON.stringify(gone),
       askedAt,
     );
@@ -225,18 +238,30 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
 
   const addVersions = `INSERT INTO versions_1 (place, repository, versions)
     SELECT ?1, value ->> '$.repository', NULLIF(value -> '$.versions', 'null')
-    FROM json_each(?2)`;
+    FROM json_each(?2) AS one`;
 
   const writeVersions = (all: NonNullable<Refreshed["versions"]>, askedAt: number) =>
     rowsOfVersions(all).map((part) =>
       ask(
-        `${addVersions} WHERE ${isLast("?3")}
+        `${addVersions} WHERE ${isLastOf("one.value ->> '$.repository'", "?3")}
         ON CONFLICT (place, repository) DO UPDATE SET versions = excluded.versions
         WHERE excluded.versions IS NOT versions_1.versions`,
         part,
         askedAt,
       ),
     );
+
+  const latest = (asked: string) => `(
+    SELECT json_group_object(key, latest) FROM (
+      SELECT key, MAX(value) AS latest FROM (
+        SELECT key, value FROM json_each(state_1.askedAt)
+        UNION ALL SELECT key, value FROM json_each(${asked})
+      ) GROUP BY key
+    )
+  )`;
+
+  const askedOf = (all: readonly string[], askedAt: number) =>
+    JSON.stringify(Object.fromEntries(all.map((one) => [one, askedAt])));
 
   const nowMoving = (now: number) =>
     ask("UPDATE state_1 SET movedAt = MAX(movedAt, ?2) WHERE place = ?1", now);
@@ -368,9 +393,15 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       await run([nowMoving(now)]);
     },
     async keepVersions(versions, askedAt) {
-      await run(writeVersions(versions, askedAt));
+      await run([
+        ...writeVersions(versions, askedAt),
+        ask(
+          `UPDATE state_1 SET askedAt = ${latest("?2")} WHERE place = ?1`,
+          askedOf([...versions.keys()], askedAt),
+        ),
+      ]);
     },
-    async keep({ askedAt, works, isMoving, files, changes, gone, versions }) {
+    async keep({ askedAt, isWhole, works, isMoving, files, changes, gone, versions }) {
       await run([
         ...(files ? [writeFiles(files, askedAt)] : []),
         ...writeChanges(changes, askedAt),
@@ -378,15 +409,20 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
         ...(changes.length + gone.length > 0 ? [listChanges()] : []),
         ...(versions ? writeVersions(versions, askedAt) : []),
         ask(
-          `INSERT INTO state_1 (place, triedAt, readAt, movedAt, works) VALUES (?1, ?2, ?2, ?3, ?4)
+          `INSERT INTO state_1 (place, triedAt, readAt, movedAt, works, askedAt)
+          VALUES (?1, ?2, ?2, ?3, ?4, ?5)
           ON CONFLICT (place) DO UPDATE SET triedAt = MAX(state_1.triedAt, excluded.triedAt),
-            readAt = excluded.readAt, works = excluded.works,
-            movedAt = CASE WHEN state_1.movedAt > excluded.readAt THEN state_1.movedAt
-              ELSE excluded.movedAt END
-          WHERE excluded.readAt >= state_1.readAt`,
+            readAt = MAX(state_1.readAt, excluded.readAt),
+            works = CASE WHEN excluded.readAt >= state_1.readAt THEN excluded.works
+              ELSE state_1.works END,
+            movedAt = CASE WHEN state_1.movedAt > excluded.readAt
+                OR state_1.readAt > excluded.readAt THEN state_1.movedAt
+              ELSE excluded.movedAt END,
+            askedAt = ${latest("excluded.askedAt")}`,
           askedAt,
           isMoving ? askedAt : 0,
           works ? 1 : 0,
+          askedOf([...(isWhole ? [everywhere] : []), ...(versions?.keys() ?? [])], askedAt),
         ),
       ]);
     },

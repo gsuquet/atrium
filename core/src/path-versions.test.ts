@@ -190,7 +190,7 @@ describe("Put it live", () => {
       ]),
     );
     expect(prepareAs("lea", "live", {}, {}, { held: none }).obstacle?.text).toBe(
-      "No preview is waiting to go live. Push a branch, and it gets its own preview.",
+      "No preview is waiting to go live. Propose a change from a branch, and it gets its own preview.",
     );
   });
 

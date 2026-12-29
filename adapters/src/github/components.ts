@@ -94,10 +94,15 @@ interface Listed extends Named {
   ended: { nodes: Glimpse[] };
 }
 
-type Numbered = Named & Newest & Record<string, Moved | undefined>;
+type Numbered = Named &
+  Newest &
+  Pick<Seen, "belonging"> &
+  Record<`${typeof pullName}${number}`, Moved | undefined>;
 
-const seen = `${place} nameWithOwner
-  belonging: object(expression: "HEAD:${file}") { ... on Blob { text isTruncated } }
+const belonging = `belonging: object(expression: "HEAD:${file}") {
+  ... on Blob { text isTruncated }
+}`;
+const seen = `${place} nameWithOwner ${belonging}
   folder: object(expression: "HEAD:.github") { oid }
   history: defaultBranchRef { target { ... on Commit { ${history} } } }
   open: pullRequests(first: 30, states: [OPEN], orderBy: { field: UPDATED_AT, direction: DESC }) {
@@ -108,7 +113,7 @@ const glimpse =
   "nodes { number state title headRefName isCrossRepository viewerDidAuthor mergedBy { __typename login } }";
 const listed = `${place} nameWithOwner
   open: pullRequests(first: 20, states: [OPEN], orderBy: { field: UPDATED_AT, direction: DESC }) {
-    ${glimpse}
+    ${glimpse.replace("{", "{ mergeable")}
   }
   ended: pullRequests(
     first: 20, states: [MERGED, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }
@@ -119,6 +124,10 @@ const numbered = (numbers: readonly number[]) => pullsNumbered(numbers, `${pull}
 const most = 20;
 const isAddress = /^[\w-]+\/[\w.-]+$/;
 const isId = /^([\w-]+)\.([\w.-]+)\.(\d{1,9})$/;
+
+const longestRecord = 20_000;
+const longestAhead = 60_000;
+const paths = ["live", "back"];
 
 const addressIn = (repository: string) => {
   const [, host, address = ""] = /^([^/]+)\/(.*)$/.exec(repository) ?? [];
@@ -203,29 +212,34 @@ export function createComponents({
     return read[0];
   }
 
+  const isBelievable = ({ pressed }: Change, projects: readonly string[]) =>
+    paths.includes(pressed.path) &&
+    projects.includes(pressed.project) &&
+    Date.parse(pressed.at) < now() + longestAhead &&
+    recordOf(pressed).length < longestRecord;
+
   function changeOf(
-    found: Moved,
+    pull: Moved,
     {
       main,
       viewer,
-      address,
-      landed,
+      found: { nameWithOwner: address, belonging, newest },
     }: {
       main: Place;
       viewer: string;
-      address: string;
-      landed: Newest["newest"]["target"]["history"]["nodes"];
+      found: Named & Newest & Pick<Seen, "belonging">;
     },
   ): Change | undefined {
     const repository = `github.com/${address}`;
-    const id = idOf(address, found.number);
-    if (isOfAtrium(found)) {
-      const change = changeIn(withItsCommit(found, landed), main, now());
-      if (!change || !found.viewerDidAuthor) return undefined;
+    const id = idOf(address, pull.number);
+    if (isOfAtrium(pull)) {
+      const change = changeIn(withItsCommit(pull, newest.target.history.nodes), main, now());
+      const projects = belongingIn(belonging, address);
+      if (!change || !pull.viewerDidAuthor || !isBelievable(change, projects)) return undefined;
       return change.state === "merged" ? { ...change, id, repository } : { ...change, id };
     }
-    const { state, mergedAt, mergeCommit } = found;
-    if (state !== "MERGED" || !mergedAt || !mergeCommit || !isMergedBy(found, viewer)) {
+    const { state, mergedAt, mergeCommit } = pull;
+    if (state !== "MERGED" || !mergedAt || !mergeCommit || !isMergedBy(pull, viewer)) {
       return undefined;
     }
     const pressed = pressedIn(mergeCommit.message);
@@ -242,17 +256,10 @@ export function createComponents({
   }
 
   async function changeAt(address: string, number: number): Promise<Change | undefined> {
-    const fields = `${place} nameWithOwner ${newest} ${numbered([number])}`;
+    const fields = `${place} nameWithOwner ${belonging} ${newest} ${numbered([number])}`;
     const read = await readOne<Numbered>("follow", fields, `github.com/${address}`);
     const pull = read?.found[`${pullName}${number}`];
-    if (!read || !pull) return undefined;
-    const { found, main, viewer } = read;
-    return changeOf(pull, {
-      main,
-      viewer,
-      address: found.nameWithOwner,
-      landed: found.newest.target.history.nodes,
-    });
+    return read && pull && changeOf(pull, read);
   }
 
   const bringingInto = (address: string, writing: Writing) =>
@@ -262,6 +269,9 @@ export function createComponents({
 
   const landedOf = ({ found, main, viewer }: Read) =>
     landedIn(found.history.target.history.nodes, main.head, viewer);
+
+  const names = ({ found }: Read, project: string) =>
+    belongingIn(found.belonging, found.nameWithOwner).includes(project);
 
   const versionsOf = (read: Read): Versions => ({
     belongsTo: { projects: belongingIn(read.found.belonging, read.found.nameWithOwner), file },
@@ -303,7 +313,8 @@ export function createComponents({
       });
       if (change && recordOf(change.pressed) === recordOf(pressed)) return saved;
       const after = await readOne<Seen>("look", seen, `github.com/${address}`);
-      if (after && readyIn(after.found.open.nodes, headRefOid, after.main)) continue;
+      const mayStill = after?.main.oneByOne && names(after, pressed.project);
+      if (mayStill && readyIn(after.found.open.nodes, headRefOid, after.main)) continue;
       if (isUnsure) throw fault;
       return "moved";
     }
@@ -374,19 +385,19 @@ export function createComponents({
       const { read } = await readAll<Numbered>(
         "follow versions",
         (address) =>
-          `${place} nameWithOwner ${newest} ${numbered([...(numbers.get(address) ?? [])])}`,
+          `${place} nameWithOwner ${belonging} ${newest} ${numbered([...(numbers.get(address) ?? [])])}`,
         [...numbers.keys()].map((address) => `github.com/${address}`),
       );
-      const found = read.flatMap(({ address: asked, found, main, viewer }) => {
+      const found = read.flatMap((one) => {
+        const { address: asked, found, main } = one;
         const address = found.nameWithOwner;
-        const landed = found.newest.target.history.nodes;
         return [...(numbers.get(asked) ?? [])].flatMap((number): Last[] => {
           const pull = found[`${pullName}${number}`];
-          const change = pull && changeOf(pull, { main, viewer, address, landed });
+          const change = pull && changeOf(pull, one);
           if (!change) return [];
           const takeBack = (why: string) =>
             bringingInto(address, writingIn(address)).takeBack(main, pull, change.pressed, why);
-          return [{ pull, change, takeBack }];
+          return [{ pull, change, takeBack, repository: `github.com/${address}` }];
         });
       });
       const isRead = (id: string) => read.some(({ address }) => isIn(address, id));
@@ -403,8 +414,8 @@ export function createComponents({
       };
       const read = await readOne<Seen>("look", seen, edit.repository);
       if (!read) return refused(`Atrium cannot open ${edit.repository}`);
-      const { belongsTo, live } = versionsOf(read);
-      if (!belongsTo.projects.includes(pressed.project)) {
+      const { live } = versionsOf(read);
+      if (!names(read, pressed.project)) {
         return refused(`${edit.repository} does not name ${pressed.project}`);
       }
       if (!read.main.oneByOne) {

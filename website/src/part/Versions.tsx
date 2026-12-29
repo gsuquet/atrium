@@ -1,4 +1,11 @@
-import type { ComponentSeen, PreviewSeen, ProjectSeen, Version, VersionsSeen } from "@atrium/core";
+import type {
+  ComponentSeen,
+  Next,
+  PreviewSeen,
+  ProjectSeen,
+  Version,
+  VersionsSeen,
+} from "@atrium/core";
 import { createEffect, For, Match, Show, Switch } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button } from "../components/Button.tsx";
@@ -14,6 +21,8 @@ import { sentence } from "../words.ts";
 const live: Status = { state: "works", word: "Live" };
 const earlier: Status = { state: "not-yet", word: "Earlier" };
 const goingLive: Status = { state: "running", word: "Going live" };
+const unsure: Status = { state: "running", word: "No word yet" };
+const before: Status = { state: "not-yet", word: "Live before" };
 const notLive: Status = { state: "failed", word: "Did not go live" };
 
 const to = (path: "live" | "back", what: string, { id }: Version) =>
@@ -25,7 +34,7 @@ function Previews(props: { name: string; previews: readonly PreviewSeen[]; may: 
       <For
         each={props.previews}
         keyed={({ id }) => id}
-        fallback={<p>No preview is waiting. Each new branch gets its own.</p>}
+        fallback={<p>No preview is waiting. Each proposed change gets its own.</p>}
       >
         {(preview) => (
           <Preview
@@ -47,6 +56,11 @@ function Previews(props: { name: string; previews: readonly PreviewSeen[]; may: 
   );
 }
 
+const statusOfNext = ({ state, noReport }: Next) => {
+  if (state === "failed") return notLive;
+  return noReport ? unsure : goingLive;
+};
+
 const layerOf = ({ name, note }: Version) => ({ title: name, detail: note });
 
 function whyNotShown({ thing, project }: { thing: ComponentSeen; project: ProjectSeen }) {
@@ -66,7 +80,15 @@ function OnLive(props: { name: string; versions: VersionsSeen; may: boolean }) {
   const layers = () => {
     const { live: runs, next, older } = props.versions;
     return [
-      ...(runs ? [{ ...layerOf(runs), status: live, actions: next ? goBack(runs) : [] }] : []),
+      ...(runs
+        ? [
+            {
+              ...layerOf(runs),
+              status: next?.noReport ? before : live,
+              actions: next ? goBack(runs) : [],
+            },
+          ]
+        : []),
       ...older.map((version) => ({
         ...layerOf(version),
         status: version.failed ? notLive : earlier,
@@ -79,11 +101,10 @@ function OnLive(props: { name: string; versions: VersionsSeen; may: boolean }) {
       <Show when={props.versions.next}>
         {(next) => (
           <Section title="Next version">
-            <VersionStack
-              layers={[
-                { ...layerOf(next()), status: next().state === "moving" ? goingLive : notLive },
-              ]}
-            />
+            <VersionStack layers={[{ ...layerOf(next()), status: statusOfNext(next()) }]} />
+            <Show when={next().noReport}>
+              <p>{next().name} is in Git. Nothing says yet whether it runs.</p>
+            </Show>
           </Section>
         )}
       </Show>

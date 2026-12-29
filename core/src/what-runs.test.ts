@@ -23,7 +23,10 @@ const building: Progress = { state: "building" };
 const failed: Progress = { state: "failed", while: "starting", error: "No", stillRuns: true };
 const lost: Progress = { ...failed, stillRuns: false };
 
-type Told = [progress: Progress | "checking" | "check failed", pressed: Partial<Pressed>];
+type Told = [
+  progress: Progress | "checking" | "check failed" | "no report",
+  pressed: Partial<Pressed>,
+];
 
 const goes = (path: "live" | "back", to: string, from?: string): Partial<Pressed> => ({
   path,
@@ -250,6 +253,27 @@ it("shows the signs that hide in the name of a version, on the page and in the p
   const name = "fix[U+200B]-[U+202E]typo";
   expect(JSON.stringify(found)).toContain(name);
   expect(JSON.stringify(questions)).toContain(name);
+});
+
+describe("a version that nothing reports about", () => {
+  const nobodySays: Parameters<typeof after> = [[["no report", up]], held("c4", "c3")];
+
+  it("is shown as moved, without a word that it is live", async () => {
+    const { versions } = (await shopAfter(...nobodySays)).storefront;
+    expect(versions).toMatchObject({
+      live: { id: "c3" },
+      next: { id: "c4", state: "moving", noReport: true },
+    });
+  });
+
+  it("is the one that a path goes back from", async () => {
+    const answers = { what: "storefront", version: "c3" };
+    const found = await prepare(after(...nobodySays), { ...as, path: "back", answers });
+    if (found.state !== "ready") throw new Error(found.state);
+    expect(found.shown.changes).toEqual([
+      { name: "On Live", value: "From version c4 to version c3" },
+    ]);
+  });
 });
 
 describe("what a path says of Live", () => {

@@ -14,9 +14,9 @@ make the change. The keys to read are kept for ten minutes at most, in memory on
 `platform.yaml` and the files in `groups/`, `people/` and `projects/`.
 
 **The rules on GitHub.** Atrium writes with its own key only when it sees that a check is required, that branches must
-be up to date, and that GitHub merges by itself. Two presses at once then cannot both go in. It follows only the changes
-that the App itself proposed, and merges only the commit that it wrote or, for a version, the one that it
-looked at. It cannot see whether the branches `atrium/**` are closed to others.
+be up to date, and that GitHub merges by itself. Two presses at once then cannot both go in. It follows only the
+changes that the App itself proposed or, for a version, merged, and merges only the commit that it wrote or, for a
+version, the one that it looked at. It cannot see whether the branches `atrium/**` are closed to others.
 
 **The passkey.** What a person signs names them, the change with its answers and every file it writes, and the revision
 of Git. Atrium seals it with the private key of the App, so nobody can prepare one for later. It holds for five minutes.

@@ -4,8 +4,8 @@ import {
   type Code,
   type Document,
   type Edit,
+  isReady,
   type Json,
-  type Preview,
   type Proposal,
   specIn,
   type Version,
@@ -21,9 +21,6 @@ export interface PretendStart {
 
 type VersionEdit = Exclude<Edit, { kind: "write" }>;
 type Merged = Extract<ChangeState, { state: "merged" }>;
-
-const isReady = ({ checks, works, fits }: Preview) =>
-  checks === "passed" && works !== false && fits;
 
 function versionWanted({ previews, older }: Versions, edit: VersionEdit): Version | undefined {
   const versions = edit.kind === "back" ? older : previews.filter(isReady);

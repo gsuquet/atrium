@@ -22,7 +22,7 @@ import { canHaveEndpoint } from "./path-endpoint.ts";
 import { notReady, previewed } from "./path-versions.ts";
 import { costAt, keepsData, offerAt } from "./places.ts";
 import type { Adapters, Preview, Version } from "./ports.ts";
-import { onLive, type Unsettled, unsettled } from "./what-runs.ts";
+import { type Next, onLive, type Unsettled, unsettled } from "./what-runs.ts";
 import { cents, typeNames } from "./words.ts";
 import {
   claimsOn,
@@ -53,7 +53,7 @@ export interface VersionsSeen {
   mayMove: boolean;
   why?: string;
   live?: Version;
-  next?: Version & { state: Unsettled["state"] };
+  next?: Next;
   previews: PreviewSeen[];
   older: (Version & { failed?: true })[];
 }

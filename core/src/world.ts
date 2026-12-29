@@ -198,7 +198,7 @@ export function whyClosed(read: Read, component: Component): string | undefined 
     return `The repository of ${name} does not name ${project} as its project. Add ${project} to ${file} there first.`;
   }
   return found.isUnguarded
-    ? `The repository of ${name} has no check that every change must pass. Ask the people who run the platform to add one.`
+    ? `The repository of ${name} does not hold every change to a check on an up-to-date branch. Ask the people who run the platform to set that.`
     : undefined;
 }
 

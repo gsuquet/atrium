@@ -7,9 +7,11 @@ export interface Unsettled {
   state: "moving" | "failed";
 }
 
+export type Next = Version & { state: Unsettled["state"]; noReport?: true };
+
 export interface OnLive {
   runs?: Version;
-  next?: Version & { state: Unsettled["state"] };
+  next?: Next;
   neverRan: ReadonlySet<string>;
 }
 
@@ -92,7 +94,11 @@ export function onLive(
   const known = older.find((version) => version.id === id);
   return {
     ...(id === undefined ? {} : { runs: known ?? { id, name: id, note: "" } }),
-    next: { ...live, state: stateOf(last) },
+    next: {
+      ...live,
+      state: stateOf(last),
+      ...(last.state === "running" && last.noReport ? { noReport: true } : {}),
+    },
     neverRan,
   };
 }

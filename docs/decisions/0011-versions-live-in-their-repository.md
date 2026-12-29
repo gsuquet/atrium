@@ -25,8 +25,8 @@ GitHub.
 
 **What is written in Git.** The commit on the main branch has the line `Atrium-Change:`, as in [decision
 6](0006-one-pull-request-for-each-change.md), and a line `Atrium-Version:` with the version that it brought. Atrium
-believes them only in what it merged itself, and for a way back in the commit that it proposed. So a version keeps its
-name when it comes back.
+believes them only for a project that the repository names, and only in what it merged itself, and for a way back in
+the commit that it proposed. So a version keeps its name when it comes back.
 
 **Why.** The history of the main branch already is the list of what was live, and people who do not use Atrium see the
 same. A second list in the repository of the projects would be wrong as soon as somebody merges by hand.

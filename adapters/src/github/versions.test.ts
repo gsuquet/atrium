@@ -5,6 +5,7 @@ import {
   keepsTheContractOfVersionsThatWait,
   type VersionsStart,
 } from "../contract.ts";
+import { connectToMany, postTo } from "./client.ts";
 import { exampleGitHub, type GitHubStart } from "./example-github.test-support.ts";
 import { createGitHub, type Told } from "./index.ts";
 
@@ -471,6 +472,19 @@ describe("Put it live, when it is hard", () => {
 });
 
 describe("Go back a version", () => {
+  it("is refused by a missing right, and not by a limit that passes", async () => {
+    const answers: [HeadersInit, string | undefined][] = [
+      [{}, "FORBIDDEN"],
+      [{ "retry-after": "60" }, undefined],
+      [{ "x-ratelimit-remaining": "0" }, undefined],
+    ];
+    for (const [headers, type] of answers) {
+      const fetch = async () => new Response("", { status: 403, headers });
+      const post = postTo({ token: "one", fetch });
+      await expect(post("tree", "x", {})).rejects.toMatchObject({ type });
+    }
+  });
+
   it("brings every file back as it was, except the folder with the checks", async () => {
     const { place, versions, move, settle } = start();
     place.push({ [workflow]: "two", "new.html": "new" }, "feat: more");
@@ -562,6 +576,20 @@ describe("Go back a version", () => {
 });
 
 describe("A repository that is hard to read", () => {
+  it("is not taken for closed when GitHub does not say what went wrong", async () => {
+    const answer = { data: { r0: null, r1: { name: "other" } }, errors: [{ message: "Sorry" }] };
+    const told: string[] = [];
+    const ask = connectToMany({
+      token: "one",
+      fetch: async () => Response.json(answer),
+      tell: ({ fault }) => void told.push(fault ?? ""),
+    });
+    const { found, unread } = await ask("versions", "", {});
+    expect(found.get("r1")).toEqual({ name: "other" });
+    expect([...unread]).toEqual(["r0"]);
+    expect(told).toContain("Sorry");
+  });
+
   it("does not lose its versions when GitHub stumbles over it, nor those of the others", async () => {
     const { place, readVersions, code, versions } = start();
     const [photos] = (await versions())?.previews ?? [];
@@ -572,6 +600,12 @@ describe("A repository that is hard to read", () => {
     place.stumble();
     const edit: Edit = { kind: "live", repository: site, version: photos?.id ?? "", live: "" };
     await expect(code.save({ edit, base: "", pressed })).rejects.toThrow("did not answer");
+  });
+
+  it("belongs to nobody when its small file is not small", async () => {
+    const { place, versions } = start();
+    place.push({ [named]: `${belonging("site", "[garden]")}\n#${"x".repeat(10_000)}` });
+    expect((await versions())?.belongsTo.projects).toEqual([]);
   });
 
   it("fills no page with a text that is too long", async () => {
@@ -603,6 +637,27 @@ describe("What moved in a repository", () => {
     }
     const { live, older } = (await versions()) ?? {};
     expect([live?.note, older?.[0]?.name]).toEqual(["Direct", "forged"]);
+  });
+
+  it("believes a way back only as far as its own repository goes", async () => {
+    const { place, code, move, versions } = start();
+    const [hello] = (await versions())?.older ?? [];
+    const lies: Partial<Pressed>[] = [
+      { project: "shop" },
+      { path: "retire" },
+      { at: "2099-12-29T12:00:00Z" },
+      { stays: "x".repeat(20_000) },
+    ];
+    for (const [index, lie] of lies.entries()) {
+      await move("back", hello?.id);
+      const id = `sam.site.${index + 4}`;
+      expect(await code.change(id)).toMatchObject({ state: "checking" });
+      const pull = place.pulls.at(-1);
+      const lying = `Lie\n\nAtrium-Change: ${JSON.stringify({ ...pressed, ...lie })}`;
+      const { oid } = place.push({ lie: id }, lying, pull?.branch);
+      if (pull) pull.first = oid;
+      expect(await code.change(id)).toBeUndefined();
+    }
   });
 
   it("does not take a person with the name of the App for the App", async () => {

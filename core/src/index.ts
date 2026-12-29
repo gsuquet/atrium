@@ -22,6 +22,7 @@ export {
   passkeysOf,
 } from "./passkeys.ts";
 export { isObstacle, type Obstacle } from "./path.ts";
+export { isReady } from "./path-versions.ts";
 export { keepsData } from "./places.ts";
 export * from "./ports.ts";
 export { isPath, type PathId, type Preparation, type Shown } from "./prepare.ts";
@@ -54,6 +55,6 @@ export {
   press,
 } from "./run.ts";
 export * from "./status.ts";
-export type { Unsettled } from "./what-runs.ts";
+export type { Next, Unsettled } from "./what-runs.ts";
 export { euros, list, lower, onPlace, peopleOf, privacyNames, upper } from "./words.ts";
 export type { Check } from "./world.ts";
