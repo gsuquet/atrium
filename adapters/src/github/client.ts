@@ -13,6 +13,14 @@ export interface Connection {
 
 export type Ask = <Data>(doing: string, query: string, variables?: object) => Promise<Data>;
 
+export type AskMany = <Data>(
+  doing: string,
+  query: string,
+  variables: object,
+) => Promise<ReadonlyMap<string, Data | null>>;
+
+export type Post = <Data>(doing: string, path: string, body: object) => Promise<Data>;
+
 interface Answer {
   data?: unknown;
   errors?: { type?: string; path?: (string | number)[]; message: string }[];
@@ -39,6 +47,9 @@ export const isForbidden = (error: unknown) =>
 export const isMissing = (error: unknown, about: string) =>
   error instanceof GitHubFault && error.type === "NOT_FOUND" && error.about === about;
 
+export const messageOf = (fault: unknown) =>
+  fault instanceof Error ? fault.message : String(fault);
+
 const isHidden = (path: (string | number)[] = [], message = "") =>
   path.includes("statusCheckRollup") ||
   (path.at(-1) === "rules" && message.startsWith("Upgrade to GitHub"));
@@ -50,40 +61,81 @@ async function answerOf(response: Response): Promise<Answer> {
   throw new GitHubFault(`GitHub answered ${response.status}`, type);
 }
 
-export function connectTo({
-  token,
-  fetch = (url, init) => globalThis.fetch(url, init),
-  tell,
-  patience = 10_000,
-}: Connection): Ask {
+function timed<Data>(
+  { tell }: Pick<Connection, "tell">,
+  doing: string,
+  work: () => Promise<Data>,
+): Promise<Data> {
+  const start = performance.now();
+  const passed = () => Math.round(performance.now() - start);
+  return work().then(
+    (data) => {
+      tell?.({ doing, milliseconds: passed() });
+      return data;
+    },
+    (error: unknown) => {
+      tell?.({ doing, milliseconds: passed(), fault: messageOf(error) });
+      throw error;
+    },
+  );
+}
+
+async function send(
+  { token, fetch = (url, init) => globalThis.fetch(url, init), patience = 10_000 }: Connection,
+  path: string,
+  body: object,
+): Promise<Response> {
+  const key = typeof token === "string" ? token : await token();
+  return fetch(`https://api.github.com/${path}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+      "User-Agent": "atrium",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(patience),
+  });
+}
+
+export function connectTo(connection: Connection): Ask {
   async function ask<Data>(query: string, variables: object): Promise<Data> {
-    const key = typeof token === "string" ? token : await token();
-    const response = await fetch("https://api.github.com/graphql", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-        "User-Agent": "atrium",
-      },
-      body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(patience),
-    });
-    const { data, errors } = await answerOf(response);
+    const { data, errors } = await answerOf(
+      await send(connection, "graphql", { query, variables }),
+    );
     const first = errors?.find(({ path, message }) => !isHidden(path, message));
     if (first) throw new GitHubFault(first.message, first.type, first.path?.at(-1));
     return data as Data;
   }
+  return (doing, query, variables = {}) =>
+    timed(connection, doing, () => ask<never>(query, variables));
+}
 
-  return async (doing, query, variables = {}) => {
-    const start = performance.now();
-    const passed = () => Math.round(performance.now() - start);
-    try {
-      const data = await ask<never>(query, variables);
-      tell?.({ doing, milliseconds: passed() });
-      return data;
-    } catch (error) {
-      tell?.({ doing, milliseconds: passed(), fault: String((error as Error).message) });
-      throw error;
+export function connectToMany(connection: Connection): AskMany {
+  async function ask<Data>(query: string, variables: object) {
+    const { data, errors = [] } = await answerOf(
+      await send(connection, "graphql", { query, variables }),
+    );
+    if (!data) throw new GitHubFault(errors[0]?.message ?? "GitHub answered nothing");
+    const found = new Map(Object.entries(data as Record<string, Data | null>));
+    for (const { path, message } of errors) {
+      if (isHidden(path, message)) continue;
+      const about = String(path?.[0]);
+      connection.tell?.({ doing: `read ${about}`, milliseconds: 0, fault: message });
+      found.delete(about);
     }
-  };
+    return found as ReadonlyMap<string, Data | null>;
+  }
+  return (doing, query, variables) => timed(connection, doing, () => ask<never>(query, variables));
+}
+
+export function postTo(connection: Connection): Post {
+  async function post<Data>(path: string, body: object): Promise<Data> {
+    const response = await send(connection, path, body);
+    if (response.ok) return response.json() as Promise<Data>;
+    await response.body?.cancel();
+    const type = response.status === 403 ? "FORBIDDEN" : undefined;
+    throw new GitHubFault(`GitHub answered ${response.status}`, type);
+  }
+  return (doing, path, body) => timed(connection, doing, () => post<never>(path, body));
 }

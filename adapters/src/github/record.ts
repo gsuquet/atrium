@@ -1,6 +1,7 @@
-import type { Pressed } from "@atrium/core";
+import type { Pressed, Version } from "@atrium/core";
 
 const mark = "Atrium-Change: ";
+const versionMark = "Atrium-Version: ";
 const longest = 90;
 const longestRecord = 200_000;
 
@@ -8,7 +9,7 @@ const isMoment = (value: unknown) =>
   typeof value === "string" &&
   /^\d{4}-\d{2}-\d{2}T[\d:.]{5,12}Z$/.test(value) &&
   !Number.isNaN(Date.parse(value));
-const isText = (value: unknown) => typeof value === "string";
+const isText = (value: unknown): value is string => typeof value === "string";
 const isFields = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const areTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
@@ -44,15 +45,32 @@ export function titleOf({ project, summary }: Pressed): string {
 
 export const recordOf = (pressed: Pressed) => mark + JSON.stringify(pressed);
 
-export const lineIn = (message: string) => message.split("\n").find((one) => one.startsWith(mark));
+const markedIn = (message: string, wanted: string) =>
+  message.split("\n").find((one) => one.startsWith(wanted));
 
-export function pressedIn(message: string): Pressed | undefined {
-  const line = lineIn(message);
+export const lineIn = (message: string) => markedIn(message, mark);
+
+function readIn(message: string, wanted: string): unknown {
+  const line = markedIn(message, wanted);
   if (!line || line.length > longestRecord) return undefined;
   try {
-    const found: unknown = JSON.parse(line.slice(mark.length));
-    return isPressed(found) ? found : undefined;
+    return JSON.parse(line.slice(wanted.length));
   } catch {
     return undefined;
   }
+}
+
+export function pressedIn(message: string): Pressed | undefined {
+  const found = readIn(message, mark);
+  return isPressed(found) ? found : undefined;
+}
+
+export const versionLine = ({ id, name, note }: Version) =>
+  versionMark + JSON.stringify({ id, name, note });
+
+export function versionInside(message: string): Version | undefined {
+  const found = readIn(message, versionMark);
+  if (!isFields(found)) return undefined;
+  const { id, name, note } = found;
+  return isText(id) && isText(name) && isText(note) ? { id, name, note } : undefined;
 }

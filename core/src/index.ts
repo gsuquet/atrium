@@ -1,7 +1,7 @@
 export type { Choice, Question, Refused } from "./ask.ts";
 export type { Audience, Privacy, Type } from "./description.ts";
 export type { Document, Documents, Json } from "./documents.ts";
-export { filesOf, specIn } from "./files.ts";
+export { apiVersion, filesOf, specIn } from "./files.ts";
 export {
   concerns,
   follow,

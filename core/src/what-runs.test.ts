@@ -13,6 +13,7 @@ const repository = "code.example.com/lea/storefront";
 const version = (id: string) => ({ id, name: `version ${id}`, note: "" });
 const held = (live: string, ...older: string[]): Versions => ({
   live: version(live),
+  belongsTo: { projects: ["shop"], file: "names.yaml" },
   previews: [{ ...version("c5"), works: true, checks: "passed", fits: true }],
   older: older.map(version),
 });

@@ -10,7 +10,9 @@ type Changes = Parameters<typeof documents>[0];
 const repository = "code.example.com/lea/storefront";
 const version = (id: string) => ({ id, name: `version ${id}`, note: `What ${id} brings` });
 const good = { works: true, checks: "passed", fits: true } as const;
+const belongsTo = { projects: ["shop"], file: "names.yaml" };
 const versions: Versions = {
+  belongsTo,
   live: version("c3"),
   previews: [
     { ...version("c4"), ...good, address: "c4.example.com" },
@@ -87,6 +89,24 @@ it("says for each preview whether it is ready, still checked or stopped, and why
       { ...version("c6"), state: "stopped", why: expect.stringContaining("does not fit") },
     ],
     older: [version("c2")],
+  });
+});
+
+it("shows nothing of a repository that does not name the project, and says what to do", async () => {
+  const seenWith = async (found: Map<string, Versions>) =>
+    partOf((await shopFor("lea", {}, async () => found)).components, "storefront")?.versions;
+  const strange = { ...versions, belongsTo: { ...belongsTo, projects: ["blog"] } };
+  expect(await seenWith(new Map([[repository, strange]]))).toEqual({
+    mayMove: false,
+    why: "The repository of storefront does not name shop as its project. Add shop to names.yaml there first.",
+    previews: [],
+    older: [],
+  });
+  expect(await seenWith(new Map())).toEqual({
+    mayMove: false,
+    why: "Atrium cannot open the repository of storefront. Ask the people who run the platform to give it access.",
+    previews: [],
+    older: [],
   });
 });
 

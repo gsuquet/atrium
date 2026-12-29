@@ -21,7 +21,16 @@ import { costAt } from "./places.ts";
 import type { Adapters, Preview, Version } from "./ports.ts";
 import { onLive, type Unsettled, unsettled } from "./what-runs.ts";
 import { cents, typeNames } from "./words.ts";
-import { claimsOn, goesLive, repositoryOf, runsNow, sharing, type World } from "./world.ts";
+import {
+  claimsOn,
+  goesLive,
+  heldIn,
+  repositoryOf,
+  runsNow,
+  sharing,
+  type World,
+  whyClosed,
+} from "./world.ts";
 
 export interface Runs {
   id: string;
@@ -39,6 +48,7 @@ export interface PreviewSeen extends Version {
 
 export interface VersionsSeen {
   mayMove: boolean;
+  why?: string;
   live?: Version;
   next?: Version & { state: Unsettled["state"] };
   previews: PreviewSeen[];
@@ -215,22 +225,20 @@ async function versionsSeen(adapters: Adapters, world: World, components: readon
   return new Map(
     shown.map((component): [string, VersionsSeen | "unknown"] => {
       if (!found) return [component.name, "unknown"];
-      const versions = found.get(repositoryOf(component) ?? "");
-      const { live, previews = [], older = [] } = versions ?? {};
+      const why = whyClosed(found, component);
+      const held = heldIn(found, component);
+      const { previews, older } = held;
       const { runs, next, neverRan } = onLive(
         world.runs,
         component.name,
         sharing(world, component),
-        {
-          previews,
-          older,
-          ...(live ? { live } : {}),
-        },
+        held,
       );
       return [
         component.name,
         {
-          mayMove: movable.includes(component),
+          mayMove: !why && movable.includes(component),
+          ...(why ? { why } : {}),
           ...(runs ? { live: runs } : {}),
           ...(next ? { next } : {}),
           previews: previews.map(previewSeen),

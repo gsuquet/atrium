@@ -1,0 +1,502 @@
+import type { Edit, Pressed } from "@atrium/core";
+import { describe, expect, it } from "vitest";
+import {
+  keepsTheContractOfVersions,
+  keepsTheContractOfVersionsThatWait,
+  type VersionsStart,
+} from "../contract.ts";
+import { exampleGitHub, type GitHubStart } from "./example-github.test-support.ts";
+import { createGitHub, type Told } from "./index.ts";
+
+const site = "github.com/sam/site";
+const other = "github.com/sam/other";
+const bot = "atrium[bot]";
+const checks = ["types"];
+
+const belonging = (name: string, projects: string, kind = "Repository") => `
+apiVersion: atrium.gsuquet.com/v1alpha1
+kind: ${kind}
+metadata:
+  name: ${name}
+spec:
+  projects: ${projects}
+`;
+const named = ".github/atrium.yaml";
+const workflow = ".github/workflows/ci.yml";
+
+type Example = ReturnType<typeof exampleGitHub>;
+
+function proposeIn(github: Example, branch: string, files: Record<string, string>, title: string) {
+  github.branch(branch);
+  github.push(files, title, branch);
+  return github.propose({ branch, title });
+}
+
+function landIn(github: Example, branch: string, files: Record<string, string>, title: string) {
+  const { number } = proposeIn(github, branch, files, title);
+  github.finishChecks(String(number));
+  github.mergeByHand(number);
+}
+
+function repositoryWith(address: string, rules: GitHubStart = {}) {
+  const [, name = ""] = address.split("/");
+  const github = exampleGitHub({
+    address,
+    checks,
+    files: { [named]: belonging(name, "[garden]"), [workflow]: "one", "index.html": "start" },
+    ...rules,
+  });
+  landIn(github, "hello", { "index.html": "hello", "old.html": "old" }, "feat: say hello");
+  landIn(github, "notes", { "index.html": "notes" }, "feat: add notes");
+  const { number } = proposeIn(github, "photos", { "photos.html": "sea" }, "feat: add photos");
+  github.finishChecks(String(number));
+  return github;
+}
+
+function start(rules: GitHubStart = {}) {
+  const place = repositoryWith("sam/site", rules);
+  const another = repositoryWith("sam/other");
+  const told: Told[] = [];
+  const written: string[] = [];
+  const projects = exampleGitHub({
+    beside: [place, another],
+    checks,
+    people: {
+      read: { login: bot, rights: "read" },
+      write: { login: bot, rights: "merge", repositories: ["projects"] },
+      "write sam/site": { login: bot, rights: "merge", repositories: ["site"] },
+      "write sam/other": { login: bot, rights: "merge", repositories: ["other"] },
+    },
+  });
+  const { code } = createGitHub({
+    token: "read",
+    tokenToWrite: "write",
+    components: {
+      token: "read",
+      tokenToWriteIn(address) {
+        written.push(address);
+        return `write ${address}`;
+      },
+    },
+    repository: "example/projects",
+    alone: true,
+    fetch: projects.fetch,
+    tell: (one) => void told.push(one),
+    pause: async () => {},
+    now: place.time,
+  });
+  const settle = (id: string, failed?: string) => {
+    const [, name, number = id] = id.split(".");
+    const places: Record<string, Example> = { site: place, other: another };
+    (places[name ?? ""] ?? projects).finishChecks(number, failed);
+  };
+  const versions = async (repository = site) => (await code.versions([repository])).get(repository);
+  const move = async (kind: "live" | "back", version = "", more: Partial<Pressed> = {}) => {
+    const live = (await versions())?.live?.id ?? "";
+    const edit: Edit = { kind, repository: site, version, live };
+    return code.save({ edit, base: "", pressed: { ...pressed, ...more } });
+  };
+  return { place, another, projects, code, told, written, settle, versions, move };
+}
+
+const pressed: Pressed = {
+  path: "live",
+  answers: { what: "site" },
+  by: "sam",
+  at: "2026-12-29T12:00:00Z",
+  project: "garden",
+  things: ["live:site"],
+  summary: "Put photos live on site",
+  steps: ["The main branch is built", "site runs photos"],
+  done: { title: "photos is live on site", rows: [] },
+  stays: "Live went on running notes",
+  undo: { never: "It is new" },
+};
+const asked = { by: "sam", projects: [], repositories: [site, other], last: 50 };
+
+const begin = (): VersionsStart => {
+  const { code, settle } = start();
+  return { adapters: { code }, settle, repository: site, another: other };
+};
+
+keepsTheContractOfVersions("GitHub", begin);
+keepsTheContractOfVersionsThatWait("GitHub", begin);
+keepsTheContractOfVersions("GitHub, with the key of a person, without checks", () => {
+  const rules = { checks: [], people: { mine: { login: "sam", rights: "merge" } } } as const;
+  const another = repositoryWith("sam/other", rules);
+  const place = repositoryWith("sam/site", rules);
+  const projects = exampleGitHub({ ...rules, beside: [place, another] });
+  const { code } = createGitHub({
+    token: "mine",
+    components: { token: "mine", tokenToWriteIn: () => "mine" },
+    repository: "example/projects",
+    fetch: projects.fetch,
+    pause: async () => {},
+    now: place.time,
+  });
+  const settle = () => {};
+  return { adapters: { code }, settle, repository: site, another: other };
+});
+
+describe("The versions of a repository on GitHub", () => {
+  it("names each version after its branch, and a commit without one after itself", async () => {
+    const { versions, place } = start();
+    const first = place.head();
+    place.push({ "index.html": "by hand" }, "fix: a typo\n\nLong story");
+    const direct = place.head()?.oid ?? "";
+    expect(await versions()).toMatchObject({
+      live: { id: direct, name: direct.slice(0, 7), note: "fix: a typo" },
+      older: [
+        {
+          id: expect.not.stringContaining(first?.oid ?? ""),
+          name: "notes",
+          note: "feat: add notes",
+        },
+        { name: "hello", note: "feat: say hello" },
+        { note: "Start" },
+      ],
+    });
+  });
+
+  it("counts only what was live, not each commit inside a branch", async () => {
+    const { versions, place } = start();
+    const branch = proposeIn(place, "steps", { "a.html": "1" }, "feat: two steps");
+    const step = place.push({ "a.html": "1" }, "one step");
+    place.finishChecks(String(branch.number));
+    branch.brought = [step.oid];
+    place.mergeByHand(branch.number);
+    const { live, older } = (await versions()) ?? {};
+    expect([live, ...(older ?? [])].map((one) => one?.name)).toEqual([
+      "steps",
+      "notes",
+      "hello",
+      expect.any(String),
+    ]);
+  });
+
+  it("leaves out what no branch of its own waits to go live", async () => {
+    const { versions, place } = start();
+    place.branch("draft");
+    place.push({ a: "1" }, "Draft", "draft");
+    place.propose({ branch: "draft", isDraft: true });
+    place.propose({ branch: "draft", fromAFork: true });
+    place.propose({ branch: "draft", into: "photos" });
+    place.branch("atrium/one");
+    place.push({ a: "1" }, "One", "atrium/one");
+    place.propose({ branch: "atrium/one" });
+    expect((await versions())?.previews.map(({ name }) => name)).toEqual(["photos"]);
+  });
+
+  const previewAfter = async (change: (place: Example) => void) => {
+    const { versions, place } = start();
+    change(place);
+    return (await versions())?.previews[0];
+  };
+  const waiting = (place: Example) => {
+    const found = place.pulls.at(-1);
+    if (!found) throw new Error("Nothing waits");
+    return found;
+  };
+
+  it("says whether the checks of a preview passed", async () => {
+    const again = (conclusion: string | null) => (place: Example) =>
+      void waiting(place).checks.push({ name: "types", conclusion, startedAt: "2027" });
+    expect(await previewAfter(() => {})).toMatchObject({ checks: "passed", fits: true });
+    expect(await previewAfter(again(null))).toMatchObject({ checks: "running" });
+    expect(await previewAfter(again("FAILURE"))).toMatchObject({ checks: "failed" });
+    const none = (place: Example) => {
+      waiting(place).checks = [];
+    };
+    expect(await previewAfter(none)).toMatchObject({ checks: "running" });
+  });
+
+  it("says that a preview does not fit once something else went live, until it is up to date", async () => {
+    const { versions, place } = start();
+    place.push({ "index.html": "by hand" });
+    expect((await versions())?.previews[0]).toMatchObject({ fits: false });
+    const { number } = waiting(place);
+    waiting(place).tried = place.head()?.oid;
+    expect((await versions())?.previews[0]).toMatchObject({ fits: false });
+    place.updateBranch(String(number));
+    expect((await versions())?.previews[0]).toMatchObject({ fits: true });
+  });
+
+  it("does not fit when GitHub finds a conflict, and waits while GitHub still tries", async () => {
+    const conflict = (place: Example) => {
+      waiting(place).conflicts = true;
+    };
+    expect(await previewAfter(conflict)).toMatchObject({ fits: false, checks: "passed" });
+    const trying = (place: Example) => {
+      waiting(place).tried = undefined;
+    };
+    expect(await previewAfter(trying)).toMatchObject({ checks: "running" });
+  });
+
+  it("shows the address of a preview, only when it is one that a browser may open", async () => {
+    const deployed =
+      (state: string, ...address: (string | null)[]) =>
+      (place: Example) =>
+        place.deploy("photos", state, ...address);
+    const address = "https://photos.example.com";
+    expect(await previewAfter(() => {})).not.toHaveProperty("works");
+    expect(await previewAfter(deployed("SUCCESS", address))).toMatchObject({
+      works: true,
+      address,
+    });
+    for (const wrong of ["javascript:alert(1)", "http://photos.example.com", "photos", null]) {
+      expect(await previewAfter(deployed("SUCCESS", wrong))).not.toHaveProperty("address");
+    }
+    expect(await previewAfter(deployed("FAILURE"))).toMatchObject({ works: false });
+    expect(await previewAfter(deployed("IN_PROGRESS"))).toMatchObject({ checks: "running" });
+    expect(await previewAfter(deployed("INACTIVE"))).toMatchObject({ checks: "passed" });
+  });
+});
+
+describe("The small file that names the projects of a repository", () => {
+  it.each([
+    ["is missing", undefined],
+    ["is not good YAML", "spec: ["],
+    ["is empty", ""],
+    ["has no list", belonging("site", "garden")],
+    ["is of another kind", belonging("site", "[garden]", "Project")],
+    ["is the one of another repository", belonging("other", "[garden]")],
+    ["names another project", belonging("site", "[shop]")],
+    ["names no text", belonging("site", "[1, {garden: garden}]")],
+  ])("opens nothing when it %s", async (_, text) => {
+    const files = { "index.html": "start", ...(text === undefined ? {} : { [named]: text }) };
+    const { versions, move, place, written } = start({ files });
+    const found = await versions();
+    expect(found?.belongsTo.projects).not.toContain("garden");
+    expect(found?.belongsTo.file).toBe(named);
+    const before = place.head();
+    expect(await move("live", found?.previews[0]?.id)).toBe("refused");
+    expect(await move("back", found?.older[0]?.id)).toBe("refused");
+    expect(place.head()).toEqual(before);
+    expect(written).toEqual([]);
+  });
+
+  it("counts on the main branch only, not on the branch that waits", async () => {
+    const { versions, move, place } = start({
+      files: { [named]: belonging("site", "[shop]"), "index.html": "start" },
+    });
+    place.push({ [named]: belonging("site", "[garden]") }, "Mine", "photos");
+    place.finishChecks("3");
+    expect(await move("live", (await versions())?.previews[0]?.id)).toBe("refused");
+  });
+});
+
+describe("What Atrium opens", () => {
+  it("leaves out what is not on GitHub, not there, renamed or its own", async () => {
+    const { code, place, told } = start();
+    place.rename("sam/old-site");
+    const wanted = [
+      "github.com/sam/old-site",
+      "github.com/sam/nothing",
+      "github.com/sam/site/tree/main",
+      "github.com/example/projects",
+      "code.example.com/sam/site",
+      "github.com/sam",
+      "sam/site",
+    ];
+    expect((await code.versions(wanted)).size).toBe(0);
+    expect([...(await code.versions([...wanted, site])).keys()]).toEqual([site]);
+    expect(told.some(({ fault }) => fault?.includes("Could not resolve"))).toBe(true);
+    for (const repository of wanted) {
+      const edit: Edit = { kind: "live", repository, version: "1", live: "2" };
+      expect(await code.save({ edit, base: "", pressed })).toBe("refused");
+    }
+  });
+
+  it("asks once for many repositories", async () => {
+    const { code, told } = start();
+    const many = Array.from({ length: 19 }, (_, index) => `github.com/sam/site-${index}`);
+    expect((await code.versions([...many, site])).size).toBe(1);
+    expect(told.filter(({ doing }) => doing === "versions")).toHaveLength(1);
+  });
+
+  it("finds a repository whatever its capital letters", async () => {
+    const { versions } = start();
+    expect((await versions("github.com/Sam/Site"))?.live?.name).toBe("notes");
+  });
+});
+
+describe("Put it live", () => {
+  it("merges the branch itself, and says in Git what was pressed", async () => {
+    const { place, versions, move, code, written } = start();
+    const { id = "" } = (await versions())?.previews[0] ?? {};
+    expect(await move("live", id)).toEqual({ id: "sam.site.3" });
+    expect(place.pulls[2]).toMatchObject({ state: "MERGED" });
+    const [headline, , record] = place.head()?.message.split("\n") ?? [];
+    expect(headline).toBe("feat: add photos (#3)");
+    expect(record).toBe(`Atrium-Change: ${JSON.stringify(pressed)}`);
+    expect(written).toEqual(["sam/site"]);
+    expect(await code.change("sam.site.3")).toEqual({
+      id: "sam.site.3",
+      pressed,
+      state: "merged",
+      at: expect.any(String),
+      revision: place.head()?.oid,
+      repository: site,
+    });
+  });
+
+  it("merges only the commit that was looked at", async () => {
+    const { place, versions, move } = start();
+    const { id = "" } = (await versions())?.previews[0] ?? {};
+    place.beforeNext("mergePullRequest", () => {});
+    place.push({ "photos.html": "mountain" }, "Another photo", "photos");
+    expect(await move("live", id)).toBe("moved");
+    expect(place.file("photos.html")).toBeUndefined();
+  });
+
+  it.each([
+    ["pushes to the branch", (place: Example) => place.push({ x: "1" }, "More", "photos")],
+    ["changes main", (place: Example) => place.push({ x: "1" })],
+  ])("stops when somebody %s at the last moment", async (_, change) => {
+    const { place, projects, versions, move } = start();
+    const { id = "" } = (await versions())?.previews[0] ?? {};
+    projects.beforeNext("mergePullRequest", () => void change(place));
+    expect(await move("live", id)).toBe("moved");
+    expect(place.pulls[2]).toMatchObject({ state: "OPEN" });
+    expect(place.file("photos.html")).toBeUndefined();
+  });
+
+  it("knows that it is live when only the answer was lost", async () => {
+    const { projects, versions, move } = start();
+    const { id = "" } = (await versions())?.previews[0] ?? {};
+    projects.loseNextAnswer("mergePullRequest");
+    expect(await move("live", id)).toEqual({ id: "sam.site.3" });
+    expect((await versions())?.live).toMatchObject({ id, name: "photos" });
+  });
+
+  it.each([
+    ["FORBIDDEN", "Resource not accessible by integration"],
+    ["UNPROCESSABLE", "refusing to allow a GitHub App to create or update workflow"],
+  ])("is refused when GitHub does not let Atrium do it: %s", async (type, message) => {
+    const { place, projects, versions, move } = start();
+    const { id = "" } = (await versions())?.previews[0] ?? {};
+    projects.refuseNext("mergePullRequest", type, message);
+    expect(await move("live", id)).toBe("refused");
+    expect(place.pulls[2]).toMatchObject({ state: "OPEN" });
+  });
+
+  it("tries again when GitHub is not ready yet, and leaves the branch alone when it gives up", async () => {
+    const { place, projects, versions, move } = start();
+    const { id = "" } = (await versions())?.previews[0] ?? {};
+    projects.refuseNext("mergePullRequest", "UNPROCESSABLE", "Try later");
+    expect(await move("live", id)).toEqual({ id: "sam.site.3" });
+    const second = proposeIn(place, "video", { "video.html": "sea" }, "feat: add a video");
+    place.finishChecks(String(second.number));
+    const refuse = (left: number) =>
+      projects.beforeNext("mergePullRequest", () => {
+        if (left > 1) refuse(left - 1);
+        throw new Error("Not today");
+      });
+    refuse(3);
+    await expect(move("live", second.head)).rejects.toThrow("Not today");
+    expect(second).toMatchObject({ state: "OPEN" });
+  });
+
+  it.each([
+    ["no check is required", { checks: [] }],
+    ["changes made side by side could both go in", { upToDate: false }],
+    ["the rules are hidden", { hides: "rules" }],
+  ] satisfies [string, GitHubStart][])("does nothing when %s", async (_, rules) => {
+    const { place, versions, move, written } = start(rules);
+    const { id = "" } = (await versions())?.previews[0] ?? {};
+    await expect(move("live", id)).rejects.toThrow("sam/site");
+    expect(place.file("photos.html")).toBeUndefined();
+    expect(written).toEqual([]);
+  });
+});
+
+describe("Go back a version", () => {
+  it("brings every file back as it was, except the folder with the checks", async () => {
+    const { place, versions, move, settle } = start();
+    place.push({ [workflow]: "two", "new.html": "new" }, "feat: more");
+    const [, hello] = (await versions())?.older ?? [];
+    expect(hello?.name).toBe("hello");
+    const saved = await move("back", hello?.id, { path: "back" });
+    expect(saved).toEqual({ id: "sam.site.4" });
+    expect(place.file("new.html")).toBe("new");
+    settle("sam.site.4");
+    expect(place.head()?.files).toEqual({
+      [named]: belonging("site", "[garden]"),
+      [workflow]: "two",
+      "index.html": "hello",
+      "old.html": "old",
+    });
+    expect((await versions())?.live).toEqual(hello);
+  });
+
+  it("waits for the checks, and stays where it is when one fails", async () => {
+    const { code, versions, move, settle } = start();
+    const [hello] = (await versions())?.older ?? [];
+    const before = await versions();
+    await move("back", hello?.id, { path: "back" });
+    expect(await code.change("sam.site.4")).toMatchObject({ state: "checking" });
+    settle("sam.site.4", "types");
+    expect(await code.change("sam.site.4")).toMatchObject({ because: "check", check: "types" });
+    expect(await versions()).toEqual(before);
+    expect((await code.changes(asked)).map(({ id }) => id)).toEqual(["sam.site.4"]);
+  });
+
+  it("can go back to a version from before the small file", async () => {
+    const { place, versions, move, settle } = start({ files: { "index.html": "start" } });
+    place.push({ [named]: belonging("site", "[garden]") }, "chore: name the project");
+    const oldest = (await versions())?.older.at(-1);
+    expect(oldest?.note).toBe("Start");
+    await move("back", oldest?.id);
+    settle("sam.site.4");
+    expect(place.head()?.files).toEqual({
+      "index.html": "start",
+      [named]: belonging("site", "[garden]"),
+    });
+  });
+
+  it("stops when something else went live in the meantime", async () => {
+    const { place, projects, code, versions, move } = start();
+    const [hello] = (await versions())?.older ?? [];
+    projects.beforeNext("createRef", () => void place.push({ x: "1" }));
+    expect(await move("back", hello?.id)).toBe("moved");
+    expect(place.branches().filter((name) => name.startsWith("atrium/"))).toEqual([]);
+    expect(await code.changes(asked)).toEqual([]);
+  });
+});
+
+describe("What moved in a repository", () => {
+  const record = `Atrium-Change: ${JSON.stringify(pressed)}`;
+  const claimed = 'Atrium-Version: {"id":"x","name":"another","note":"Not this"}';
+
+  it("does not believe a record that Atrium did not write", async () => {
+    const { place, code, versions } = start();
+    place.branch("forged");
+    place.push({ x: "1" }, "Forged", "forged");
+    place.propose({ branch: "forged", body: `${record}\n${claimed}` });
+    place.finishChecks("4");
+    place.mergeByHand(4);
+    place.branch("atrium/forged");
+    place.push({ x: "2" }, `Forged\n\n${record}`, "atrium/forged");
+    place.propose({ branch: "atrium/forged" });
+    place.push({ x: "3" }, `Direct\n\n${record}\n${claimed}`);
+    expect(await code.changes(asked)).toEqual([]);
+    for (const id of ["sam.site.4", "sam.site.5", "sam.site.1", "sam.nothing.1", "sam.site.x"]) {
+      expect(await code.change(id)).toBeUndefined();
+    }
+    const { live, older } = (await versions()) ?? {};
+    expect([live?.note, older?.[0]?.name]).toEqual(["Direct", "forged"]);
+  });
+
+  it("lists them with the changes of the projects, the last press first", async () => {
+    const { code, versions, move, settle } = start();
+    const { revision: base } = await code.read();
+    const edit = { kind: "write", documents: { "people/kim.yaml": {} } } as const;
+    const first = { ...pressed, at: "2026-12-29T11:00:00Z" };
+    await code.save({ edit, base, pressed: first });
+    settle("1");
+    await move("live", (await versions())?.previews[0]?.id);
+    expect((await code.changes(asked)).map(({ id }) => id)).toEqual(["sam.site.3", "1"]);
+    expect((await code.changes({ ...asked, last: 1 })).map(({ id }) => id)).toEqual(["sam.site.3"]);
+    expect(await code.changes({ ...asked, by: "kim" })).toEqual([]);
+  });
+});

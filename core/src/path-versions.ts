@@ -12,6 +12,7 @@ import {
   sharing,
   versionsOf,
   type World,
+  whyClosed,
 } from "./world.ts";
 
 const sharesWithOthers = (world: World, component: Component) =>
@@ -37,7 +38,7 @@ function whyNoVersions(world: World, component: Component): string | undefined {
   }
   return sharesWithOthers(world, component)
     ? `A project of somebody else uses the repository of ${name} too. Change the version in Git.`
-    : undefined;
+    : whyClosed(world.versions, component);
 }
 
 const served = (world: World, component: Component) =>
@@ -57,7 +58,7 @@ function together(world: World, component: Component): string[] {
 export function notReady({ checks, works, fits }: Preview): string | undefined {
   if (checks === "running") return "Its checks are still running. Try again when they are done.";
   if (checks === "failed") return "A check failed. Correct it on its branch.";
-  if (!works) return "Its preview does not work. Correct it on its branch.";
+  if (works === false) return "Its preview does not work. Correct it on its branch.";
   return fits ? undefined : "It does not fit with what is live now. Bring its branch up to date.";
 }
 
@@ -87,7 +88,7 @@ const refusedOf = (world: World, chosen: Component[], why: (name: string) => str
 
 const leftToGit = (world: World) =>
   world.components
-    .filter((component) => goesLive(world, component) && sharesWithOthers(world, component))
+    .filter((component) => goesLive(world, component))
     .flatMap((component) => whyNoVersions(world, component) ?? []);
 
 function repositoryNamed(component: Component): string {
@@ -198,11 +199,12 @@ export const live: Path = {
         row("What is new", preview.note),
       ],
       checks: [
-        ok("Its preview works"),
+        ...(preview.works ? [ok("Its preview works")] : []),
         ok("Every check passed"),
         ok("It fits with what is live now"),
       ],
       warnings: [
+        ...(preview.works ? [] : [`${preview.name} has no preview to look at first.`]),
         ...together(world, component),
         ...(held && component.uses.length > 0
           ? ["Going back later does not undo changes to data."]

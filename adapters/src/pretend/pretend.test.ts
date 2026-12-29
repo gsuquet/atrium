@@ -10,13 +10,21 @@ import {
   keepsTheContractOfVersions,
   keepsTheContractOfVersionsThatWait,
 } from "../contract.ts";
+import { versions } from "./example.ts";
 import { createPretend, openPretend } from "./index.ts";
 
 const begin = (checks: "pass" | "wait") => (): DeliveryStart => {
-  const { adapters, finishChecks, deliver } = createPretend({ checks });
+  const repository = "code.example.com/lea/storefront";
+  const { [repository]: storefront, ...others } = versions;
+  if (!storefront) throw new Error("The example has no storefront");
+  const belongsTo = { ...storefront.belongsTo, projects: ["garden"] };
+  const { adapters, finishChecks, deliver } = createPretend({
+    checks,
+    versions: { ...others, [repository]: { ...storefront, belongsTo } },
+  });
   return {
     adapters,
-    repository: "code.example.com/lea/storefront",
+    repository,
     another: "code.example.com/lea/orders",
     settle: finishChecks,
     deliver,

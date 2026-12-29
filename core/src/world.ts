@@ -15,7 +15,7 @@ import { holderPath, projectPath } from "./files.ts";
 import type { Run } from "./follow.ts";
 import { asGroup, called, groupIn } from "./owners.ts";
 import { costAt, keepsData } from "./places.ts";
-import type { Versions } from "./ports.ts";
+import type { Held, Versions } from "./ports.ts";
 
 export interface Check {
   state: "ok" | "bad";
@@ -185,8 +185,27 @@ export const sharing = (world: World, component: Component): string[] => [
 export const runsNow = ({ description }: World, { project, runs }: Claim) =>
   runs && !description.projects.get(project)?.retired;
 
-export const versionsOf = (world: World, component: Component): Versions =>
-  world.versions.get(repositoryOf(component) ?? "") ?? { previews: [], older: [] };
+type Read = ReadonlyMap<string, Versions>;
+
+export function whyClosed(read: Read, component: Component): string | undefined {
+  const { name, project } = component;
+  const found = read.get(repositoryOf(component) ?? "");
+  if (!found) {
+    return `Atrium cannot open the repository of ${name}. Ask the people who run the platform to give it access.`;
+  }
+  const { projects, file } = found.belongsTo;
+  return projects.includes(project)
+    ? undefined
+    : `The repository of ${name} does not name ${project} as its project. Add ${project} to ${file} there first.`;
+}
+
+export function heldIn(read: Read, component: Component): Held {
+  const found = read.get(repositoryOf(component) ?? "");
+  return found && !whyClosed(read, component) ? found : { previews: [], older: [] };
+}
+
+export const versionsOf = ({ versions }: World, component: Component): Held =>
+  heldIn(versions, component);
 
 export const goesLive = (world: World, component: Component) =>
   world.place(component.runs).previews && repositoryOf(component) !== undefined;

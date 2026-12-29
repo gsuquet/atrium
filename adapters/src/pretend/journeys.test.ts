@@ -152,6 +152,7 @@ it("gives a new component from a repository its first live version", async () =>
   expect(await versions()).toBeUndefined();
   finishChecks(id);
   expect(await versions()).toEqual({
+    belongsTo: { projects: ["shop"], file: expect.any(String) },
     live: { id: expect.any(String), name: "first-version", note: "What the main branch holds" },
     previews: [],
     older: [],

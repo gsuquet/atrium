@@ -10,6 +10,7 @@ import {
   type Version,
   type Versions,
 } from "@atrium/core";
+import { file } from "./example.ts";
 
 export interface PretendStart {
   documents: Readonly<Record<string, Document>>;
@@ -29,8 +30,9 @@ function versionWanted({ previews, older }: Versions, edit: VersionEdit): Versio
 function moveLive(versions: Versions | undefined, edit: VersionEdit): Versions | undefined {
   const next = versions && versionWanted(versions, edit);
   if (!versions || !next || versions.live?.id !== edit.live) return undefined;
-  const { live, previews, older } = versions;
+  const { belongsTo, live, previews, older } = versions;
   return {
+    belongsTo,
     live: next,
     previews: previews.filter(({ id }) => id !== next.id),
     older: [...(live ? [live] : []), ...older].filter(({ id }) => id !== next.id),
@@ -43,7 +45,7 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
   const repositories = new Map(Object.entries(versions));
   const changes: { change: Change; proposal: Proposal }[] = [];
 
-  function buildFirst(document: Json) {
+  function buildFirst(path: string, document: Json) {
     const { repository } = specIn(document);
     if (typeof repository !== "string" || repositories.has(repository)) return;
     const live = {
@@ -51,7 +53,8 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
       name: "first-version",
       note: "What the main branch holds",
     };
-    repositories.set(repository, { live, previews: [], older: [] });
+    const belongsTo = { projects: [path.split("/")[1] ?? ""], file };
+    repositories.set(repository, { belongsTo, live, previews: [], older: [] });
   }
 
   function merge({ edit, base, pressed: { at } }: Proposal): Merged | undefined {
@@ -60,7 +63,7 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
       revision += 1;
       for (const [path, document] of Object.entries(edit.documents)) {
         files.set(path, document);
-        buildFirst(document);
+        buildFirst(path, document);
       }
       return { state: "merged", at, revision: String(revision) };
     }
@@ -78,6 +81,11 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
     versions: async (asked) =>
       new Map([...repositories].filter(([repository]) => asked.includes(repository))),
     async save(proposal) {
+      const { edit, pressed } = proposal;
+      if (edit.kind !== "write") {
+        const { belongsTo } = repositories.get(edit.repository) ?? {};
+        if (!belongsTo?.projects.includes(pressed.project)) return "refused";
+      }
       const state = checks === "wait" ? ({ state: "checking" } as const) : merge(proposal);
       if (!state) return "moved";
       const id = String(changes.length + 1);

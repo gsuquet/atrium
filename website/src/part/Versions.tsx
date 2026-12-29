@@ -135,6 +135,7 @@ export function Versions(props: { project: ProjectSeen; thing: ComponentSeen }) 
             </div>
           </Section>
         </Match>
+        <Match when={seen()?.why}>{(why) => <p>{why()}</p>}</Match>
         <Match when={seen()}>
           {(found) => (
             <Columns>

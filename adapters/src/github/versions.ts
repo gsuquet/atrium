@@ -1,0 +1,154 @@
+import type { Held, Preview, Version } from "@atrium/core";
+import type { Place } from "./place.ts";
+import { checksOf, isFromAtrium, type Pull } from "./pulls.ts";
+import { versionInside } from "./record.ts";
+
+export interface Merged {
+  number: number;
+  title: string;
+  headRefName: string;
+  headRefOid: string;
+  isCrossRepository: boolean;
+  viewerDidAuthor: boolean;
+  mergedBy: { login: string } | null;
+  mergeCommit: { oid: string; message: string } | null;
+}
+
+export interface Landing {
+  oid: string;
+  message: string;
+  tree: { oid: string };
+  parents: { nodes: { oid: string }[] };
+  associatedPullRequests: { nodes: Merged[] } | null;
+}
+
+interface Deployed {
+  latestStatus: { state: string; environmentUrl: string | null } | null;
+}
+
+export interface Waiting extends Pull {
+  id: string;
+  isDraft: boolean;
+  baseRefName: string;
+  headRefOid: string;
+  mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
+  potentialMergeCommit: {
+    tree: { oid: string };
+    parents: { nodes: { oid: string }[] };
+  } | null;
+  last: {
+    nodes: { commit: { tree: { oid: string }; deployments: { nodes: Deployed[] } | null } }[];
+  };
+}
+
+export const merged = `number title headRefName headRefOid isCrossRepository viewerDidAuthor
+  mergedBy { login } mergeCommit { oid message }`;
+
+export const history = `history(first: 20) { nodes {
+  oid message tree { oid } parents(first: 1) { nodes { oid } }
+  associatedPullRequests(first: 3) { nodes { ${merged} } }
+} }`;
+
+export const waiting = `id isDraft baseRefName headRefOid mergeable
+  potentialMergeCommit { tree { oid } parents(first: 1) { nodes { oid } } }
+  last: commits(last: 1) { nodes { commit {
+    tree { oid }
+    deployments(first: 5, orderBy: { field: CREATED_AT, direction: DESC }) {
+      nodes { latestStatus { state environmentUrl } }
+    }
+  } } }`;
+
+const plainLogin = (login: string) => login.replace(/\[bot\]$/, "");
+
+export const isMergedBy = ({ mergedBy }: Merged, viewer: string) =>
+  mergedBy !== null && viewer !== "" && plainLogin(mergedBy.login) === plainLogin(viewer);
+
+export interface Landed {
+  version: Version;
+  commit: Landing;
+}
+
+function versionIn(commit: Landing, viewer: string): Version | undefined {
+  const { oid, message, associatedPullRequests } = commit;
+  const pulls = associatedPullRequests?.nodes.filter(({ mergeCommit }) => mergeCommit) ?? [];
+  const pull = pulls.find(({ mergeCommit }) => mergeCommit?.oid === oid);
+  if (!pull) {
+    if (pulls.length > 0) return undefined;
+    return { id: oid, name: oid.slice(0, 7), note: message.split("\n", 1)[0] ?? "" };
+  }
+  const isOurs = isMergedBy(pull, viewer) || (isFromAtrium(pull) && pull.viewerDidAuthor);
+  const written = isOurs ? versionInside(message) : undefined;
+  return written ?? { id: pull.headRefOid, name: pull.headRefName, note: pull.title };
+}
+
+export function landedIn(commits: readonly Landing[], head: string, viewer: string): Landed[] {
+  const byId = new Map(commits.map((commit) => [commit.oid, commit]));
+  const landed: Landed[] = [];
+  let commit = byId.get(head);
+  while (commit) {
+    const version = versionIn(commit, viewer);
+    if (version) landed.push({ version, commit });
+    commit = byId.get(commit.parents.nodes[0]?.oid ?? "");
+  }
+  return landed;
+}
+
+const working = ["SUCCESS"];
+const broken = ["FAILURE", "ERROR"];
+const starting = ["PENDING", "QUEUED", "IN_PROGRESS", "WAITING"];
+
+const isShown = (address: string | null | undefined): address is string =>
+  typeof address === "string" && URL.parse(address)?.protocol === "https:";
+
+function previewOf(found: Waiting, main: Place): Preview {
+  const { title, headRefName, headRefOid, mergeable, potentialMergeCommit } = found;
+  const commit = found.last.nodes[0]?.commit;
+  const deployed = commit?.deployments?.nodes.find(
+    ({ latestStatus }) => latestStatus && latestStatus.state !== "INACTIVE",
+  )?.latestStatus;
+  const state = deployed?.state ?? "";
+  const isTried = mergeable !== "UNKNOWN" && potentialMergeCommit !== null;
+  const isWaiting = starting.includes(state) || (mergeable !== "CONFLICTING" && !isTried);
+  const checks = checksOf(found, main.mustPass);
+  const fits =
+    mergeable === "MERGEABLE" &&
+    potentialMergeCommit?.parents.nodes[0]?.oid === main.head &&
+    potentialMergeCommit.tree.oid === commit?.tree.oid;
+  return {
+    id: headRefOid,
+    name: headRefName,
+    note: title,
+    checks: checks === "passed" && isWaiting ? "running" : checks,
+    fits,
+    ...(working.includes(state) ? { works: true } : {}),
+    ...(broken.includes(state) ? { works: false } : {}),
+    ...(isShown(deployed?.environmentUrl) ? { address: deployed.environmentUrl } : {}),
+  };
+}
+
+const isPreview = (found: Waiting, main: Place) =>
+  !found.isDraft &&
+  !found.isCrossRepository &&
+  !isFromAtrium(found) &&
+  found.baseRefName === main.branch;
+
+export const isReady = ({ checks, works, fits }: Preview) =>
+  checks === "passed" && works !== false && fits;
+
+export const readyIn = (open: readonly Waiting[], id: string, main: Place) =>
+  open.find(
+    (found) => found.headRefOid === id && isPreview(found, main) && isReady(previewOf(found, main)),
+  );
+
+export function versionsIn(landed: readonly Landed[], open: readonly Waiting[], main: Place): Held {
+  const live = landed[0]?.version;
+  const older = new Map<string, Version>();
+  for (const { version } of landed) {
+    if (version.id !== live?.id && !older.has(version.id)) older.set(version.id, version);
+  }
+  return {
+    ...(live ? { live } : {}),
+    previews: open.filter((found) => isPreview(found, main)).map((found) => previewOf(found, main)),
+    older: [...older.values()],
+  };
+}

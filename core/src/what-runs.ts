@@ -1,6 +1,6 @@
 import type { Run } from "./follow.ts";
 import { versionOf } from "./path-common.ts";
-import type { Version, Versions } from "./ports.ts";
+import type { Held, Version } from "./ports.ts";
 
 export interface Unsettled {
   run: string;
@@ -59,7 +59,7 @@ function idOnLive(events: readonly Run[], held: string): string | undefined {
 const starts = ["component", "retire", "bring"];
 const moves = ["live", "back"];
 
-function neverRanIn(events: readonly Run[], { older }: Versions): ReadonlySet<string> {
+function neverRanIn(events: readonly Run[], { older }: Held): ReadonlySet<string> {
   const tried = events.flatMap(({ moves: move, state }) => (move ? [{ ...move, state }] : []));
   const ran = tried.flatMap(({ from, to, state }, index) => {
     const cameLive = tried.slice(index + 1).find((earlier) => earlier.to === from);
@@ -73,7 +73,7 @@ export function onLive(
   runs: readonly Run[],
   component: string,
   together: readonly string[],
-  versions: Versions,
+  versions: Held,
 ): OnLive {
   const { live, older } = versions;
   const events = runs.filter(
