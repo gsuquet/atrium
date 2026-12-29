@@ -36,6 +36,14 @@ Atrium opens to nobody and says which ones are missing.
 2. Let in only the e-mail addresses of the people you know. Ask for a second factor in the sign-in service itself.
 3. In **Zero Trust**, open the application that this made, and copy its **Application Audience (AUD) tag**. The team
    domain is `https://<your team>.cloudflareaccess.com`.
+4. Let the build look at a new version, or it takes each one back. In **Zero Trust**, create a **service token**, and add a
+   policy to the application with the action **Service Auth** that includes this token. Then add its two parts to the
+   settings of the Worker, under **Builds**, as secrets of the build: `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET`. The
+   token passes Access, but Atrium itself does not let it in.
+
+Groups are used only when the sign-in service behind Access gives a claim called `groups`, and you add it to the claims
+of that service in Zero Trust. Access cuts claims above about 1 KB, so with many groups a person can miss some rights.
+They never get more.
 
 ## Create the database of the passkeys
 
@@ -82,7 +90,7 @@ ID. Atrium makes the table itself.
 ## When something goes wrong
 
 * **Somebody took over Atrium, or its private key.** [Suspend the App](https://github.com/settings/installations) on GitHub: this
-  stops it at once. Then delete the private key in the settings of the App, and undo the changes in Git.
+  stops it at once. Then generate another private key, delete the old one, and undo the changes in Git.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:

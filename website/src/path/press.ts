@@ -34,6 +34,11 @@ const notConfirmed: Obstacle = {
   text: "Nothing changed. Press again, and use your passkey.",
 };
 
+const keptMoving: Obstacle = {
+  title: "Git changed each time you confirmed",
+  text: "Nothing of yours was saved. Press again in a moment.",
+};
+
 const isUndoneSince = (found: Run, later: readonly Run[]) =>
   later.some(({ things }) => things.some((thing) => found.things.includes(thing)));
 
@@ -90,7 +95,7 @@ export function createPress({ changes, me, lostPresses }: Atrium) {
         case "saved":
           return isSaved(answer.run);
         case "confirm":
-          return { kind: "refused", obstacle: notConfirmed };
+          return { kind: "refused", obstacle: keptMoving };
         case "unsure":
           return isLost();
         case "refused": {

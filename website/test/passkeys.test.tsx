@@ -86,7 +86,7 @@ it("saves nothing when the passkey is not used, and lets you press again", async
 
 it("stops asking when Atrium never takes the answer", async () => {
   const root = await retire(start(() => ({ ask })));
-  await see(root, "You did not confirm it");
+  await see(root, "Git changed each time you confirmed");
   expect(get).toHaveBeenCalledTimes(3);
 });
 

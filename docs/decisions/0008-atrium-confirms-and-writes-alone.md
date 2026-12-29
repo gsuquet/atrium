@@ -4,8 +4,8 @@ Agreed in December 2026.
 
 **Decision.** Atrium checks what a person may do, asks them to confirm, and writes and merges with the key of its own
 GitHub App. Cloudflare Access says who the person is, by their e-mail address, and Atrium knows the name of each
-address. A risky change also needs the name of the thing, typed, and a passkey: to retire something, to open it to the
-internet, or to bring back something that is open to the internet. Nobody goes to GitHub, and nobody needs an account
+address. A risky change also needs the name of the thing, typed, and a passkey: to retire something, to open it to
+everyone without a sign-in, or to bring back something that is open like that. Nobody goes to GitHub, and nobody needs an account
 there.
 
 **The key.** The private key of the App is a secret of the Worker. Atrium asks GitHub with it for a key that lasts one

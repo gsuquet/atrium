@@ -55,7 +55,12 @@ async function start() {
     PASSKEYS: database,
   };
   const as = async (email: string) => access.sign({ email });
-  const askWith = (pass: string | undefined, address: string, body?: object, setting = all) => {
+  const askWith = (
+    pass: string | undefined,
+    address: string,
+    body?: object,
+    setting: typeof all & { VERSION?: { id: string } } = all,
+  ) => {
     const request = send(address, body, "");
     if (pass) request.headers.set("Cf-Access-Jwt-Assertion", pass);
     return worker.fetch(request, setting as never);
@@ -116,10 +121,13 @@ describe("Atrium with its own key", () => {
   });
 
   it("lets nobody in without a pass, with a GitHub key, or with a pass of its own", async () => {
-    const { github, askWith, all } = await start();
+    const { github, access, askWith, all } = await start();
     const other = await (await exampleAccess(Date.now)).sign({ email: "sam@example.com" });
-    for (const pass of [undefined, "a.b.c", other]) {
-      expect((await askWith(pass, "me")).status).toBe(401);
+    const program = await access.sign({ email: undefined, common_name: "the build", sub: "" });
+    for (const pass of [undefined, "a.b.c", other, program]) {
+      const answer = await askWith(pass, "status", undefined, { ...all, VERSION: { id: "one" } });
+      expect(answer.status).toBe(401);
+      expect(answer.headers.get("Atrium-Version")).toBe("one");
     }
     const { default: worker } = await import("../src/worker.ts");
     expect((await worker.fetch(send("me"), all as never)).status).toBe(401);
@@ -216,6 +224,21 @@ describe("A risky change", () => {
 });
 
 describe("The passkeys, kept in D1", () => {
+  it("say in the log why they cannot be read", async () => {
+    const { all, as, askWith, lines } = await start();
+    const broken = {
+      ...database,
+      prepare: database.prepare.bind(database),
+      batch: async () => {
+        throw new Error("D1 is away");
+      },
+    };
+    const pass = await as("lea@example.com");
+    const answer = await askWith(pass, "passkeys", undefined, { ...all, PASSKEYS: broken });
+    expect(answer.status).toBe(503);
+    expect(lines.join()).toContain("D1 is away");
+  });
+
   it("are listed for their owner only, and a second one needs the first", async () => {
     const { jsonAs, addPasskey } = await start();
     expect(await jsonAs("lea", "passkeys")).toEqual({ possible: true, passkeys: [] });

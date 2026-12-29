@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { launch } from "chrome-launcher";
 
 const givesUpAfter = 30_000;
@@ -38,13 +40,26 @@ export const serveContainer = (port: number) =>
 export const serveWithPasskeys = (port: number) =>
   serve(port, ["checks/passkey-server.ts"], { PORT: `${port}` });
 
+function configWithPretendTools(): string {
+  const {
+    vars: _,
+    d1_databases: __,
+    ...config
+  } = JSON.parse(readFileSync("api/wrangler.jsonc", "utf8"));
+  const file = resolve("dist/pretend.json");
+  mkdirSync("dist", { recursive: true });
+  const assets = { ...config.assets, directory: resolve("website/dist") };
+  writeFileSync(file, JSON.stringify({ ...config, assets, main: resolve("api/src/worker.ts") }));
+  return file;
+}
+
 export const serveWorker = (port: number) =>
   serve(
     port,
     [
       "node_modules/wrangler/bin/wrangler.js",
       "dev",
-      "--config=api/wrangler.jsonc",
+      `--config=${configWithPretendTools()}`,
       `--port=${port}`,
       "--inspector-port=0",
       "--log-level=error",

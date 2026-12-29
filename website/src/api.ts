@@ -46,6 +46,7 @@ const pressLimit = 60_000;
 async function ask<T>(address: string, init?: RequestInit, limit = readLimit): Promise<T> {
   const answer = await fetch(`/api/v1/${address}`, {
     ...init,
+    headers: { ...init?.headers, "X-Requested-With": "XMLHttpRequest" },
     signal: AbortSignal.timeout(limit),
   });
   if (answer.ok) return answer.json();

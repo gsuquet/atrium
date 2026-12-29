@@ -71,7 +71,7 @@ function openAlone(
       const found = await visitor(assertion);
       if (!found) return undefined;
       const { origin } = new URL(request.url);
-      const signIn = { ...found.signIn, ...createPasskeys(passkeys, origin) };
+      const signIn = { ...found.signIn, ...createPasskeys(toldWhenAway(passkeys, tell), origin) };
       const who = { name: found.name, agent: false };
       return { adapters: adaptersFor(request, signIn), who };
     } catch (error) {
@@ -79,6 +79,18 @@ function openAlone(
       const who = { name: "", agent: false };
       return { adapters: { ...pretend().adapters, "sign-in": noSignIn(error) }, who };
     }
+  };
+}
+
+function toldWhenAway(kept: KeptPasskeys, tell: (told: Told) => void): KeptPasskeys {
+  const told = <T>(asked: Promise<T>) =>
+    asked.catch((error: unknown) => {
+      tell({ doing: "passkeys", milliseconds: 0, fault: String(error) });
+      throw error;
+    });
+  return {
+    of: (person) => told(kept.of(person)),
+    add: (...asked) => told(kept.add(...asked)),
   };
 }
 
