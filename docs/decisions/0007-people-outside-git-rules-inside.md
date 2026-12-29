@@ -12,9 +12,9 @@ sign-in tool does that already, in one place, for everything else too. The rules
 is reviewed and kept. When somebody leaves, the projects of their group go on.
 
 **The price.** Who was in which group, and when, is no longer in the history of Git, but in that of the sign-in tool.
-Atrium lets nobody in while that tool does not answer. The check on the side of Git has to ask it for the groups too. A
-group that gets another name in the tool needs it in Git as well. The own projects of who left need a new owner, by a
-change in Git.
+Atrium lets nobody in while that tool does not answer. Atrium alone checks who may do what, because the checks on the
+side of Git do not know the groups. A group that gets another name in the tool needs it in Git as well. The own projects
+of who left need a new owner, by a change in Git.
 
 **In which order.** First one person, with their GitHub account and the limits of everyone. Then the teams of an
 organisation on GitHub, or the groups of an OpenID provider, each as one more adapter. The files do not change for it.

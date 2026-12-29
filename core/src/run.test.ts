@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { Document } from "./documents.ts";
-import { documents } from "./example.test-support.ts";
+import { documents, shop } from "./example.test-support.ts";
+import { type Changes, paidShop, retired, versions } from "./example-paths.test-support.ts";
 import { noAnswer, tools } from "./example-tools.test-support.ts";
-import type { Preparation } from "./prepare.ts";
+import type { Answers } from "./ports.ts";
+import type { PathId, Preparation } from "./prepare.ts";
 import { type Asked, pathsFor, prepare, press } from "./run.ts";
 
 const sam = { name: "sam", agent: false };
 const lea = { name: "lea", agent: false };
 const now = "2026-12-29T12:00:00Z";
+const webApp = { type: "web-app", repository: "a.example/b/old", runs: "cloud", uses: [] };
 const garden = { path: "project" as const, answers: { name: "garden" }, now };
 
 const seenIn = (preparation: Preparation) =>
@@ -70,10 +73,16 @@ describe("the press", () => {
     expect(saved).toHaveLength(2);
   });
 
-  it("says when Git refuses, and does not try again", async () => {
+  it("says when Git refuses Atrium, without blaming who pressed, and does not try again", async () => {
     const { adapters, saved } = tools({ saves: ["refused", { id: "1" }] });
     const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
-    expect(answer).toMatchObject({ obstacle: { title: "Git does not let you do this" } });
+    expect(answer).toMatchObject({
+      outcome: "refused",
+      obstacle: {
+        title: "Git refused the change",
+        text: "Nothing changed. Tell the people who run the platform.",
+      },
+    });
     expect(saved).toHaveLength(1);
   });
 
@@ -173,6 +182,68 @@ describe("the press", () => {
     const asked = { ...garden, who: { name: "noa", agent: false } };
     const preparation = await prepare(tools().adapters, asked);
     expect(obstacleIn(preparation)?.title).toBe("noa has no access yet");
+  });
+});
+
+describe("the rights, with a Git that takes everything", () => {
+  const onShop: [PathId, Answers, Changes?][] = [
+    ["component", { project: "shop", name: "cart", source: "a.example/b/c" }],
+    ["resource", { project: "shop", what: "queue", use: ["orders"] }],
+    ["endpoint", { what: "orders" }],
+    ["live", { what: "storefront", version: "p1" }],
+    ["back", { what: "storefront", version: "r2" }],
+    ["reach", { what: "shop.example.com", who: "platform" }],
+    ["retire", { what: "storefront" }],
+    ["retire", { what: "project:shop" }],
+    ["bring", { what: "old" }, { [`${shop}/components/old.yaml`]: { ...webApp, retired } }],
+  ];
+  const open = (changes: Changes = {}) => {
+    const from = tools({ documents: documents(changes) });
+    const code = { ...from.adapters.code, versions: async () => versions };
+    return { ...from, adapters: { ...from.adapters, code } };
+  };
+  const toType = ({ what = "" }: Answers) => String(what).replace("project:", "");
+
+  it.each(onShop)("lets the owner press %s %j", async (path, answers, changes) => {
+    const { adapters, saved } = open(changes);
+    const asked = { path, answers, now, who: lea };
+    const seen = seenIn(await prepare(adapters, asked));
+    const answer = await press(adapters, { ...asked, seen, typed: toType(answers) });
+    expect(answer).toMatchObject({ outcome: "saved" });
+    expect(saved).toHaveLength(1);
+  });
+
+  it.each(onShop)("saves nothing without the right to %s %j", async (path, answers, changes) => {
+    const seen = seenIn(await prepare(open(changes).adapters, { path, answers, now, who: lea }));
+    for (const name of ["kim", "mia", "noa"]) {
+      const { adapters, saved } = open(changes);
+      const asked = { path, answers, now, who: { name, agent: false } };
+      const answer = await press(adapters, { ...asked, seen, typed: toType(answers) });
+      expect(answer.outcome).not.toBe("saved");
+      expect(saved).toEqual([]);
+    }
+  });
+
+  it("asks for the groups again at the press, and saves nothing for who left", async () => {
+    const { adapters, saved } = open({
+      "groups/makers.yaml": {},
+      [`${shop}/project.yaml`]: { ...paidShop, owner: "group:makers", members: {} },
+    });
+    const asked = {
+      path: "resource" as const,
+      answers: { project: "shop", what: "queue", use: ["orders"] },
+      now,
+      who: { name: "mia", agent: false },
+    };
+    const seen = seenIn(await prepare(adapters, asked));
+    expect(seen).not.toBe("not ready");
+    for (const groupsOf of [async () => [], async () => undefined, noAnswer]) {
+      const signIn = { ...adapters["sign-in"], groupsOf };
+      const answer = await press({ ...adapters, "sign-in": signIn }, { ...asked, seen });
+      expect(answer.outcome).not.toBe("saved");
+    }
+    expect(saved).toEqual([]);
+    expect(await press(adapters, { ...asked, seen })).toMatchObject({ outcome: "saved" });
   });
 });
 

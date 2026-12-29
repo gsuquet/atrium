@@ -35,11 +35,11 @@ change is. Each other port grows with the first path that needs it.
 
 What these ports promise, beyond what the contract tests can check:
 
-* The API gives the core adapters that act for the person who is signed in, so that a change is merged in their name.
+* The API tells the core who is signed in. The core alone decides what they may do, before `code` saves anything.
 * `sign-in` only knows who may come in now. Who left is unknown at once, or within minutes when the tool keeps a copy.
 * An adapter answers or gives up in time. The core has no clock, so it would wait forever.
 * The changes are found in the tool, not in memory, so that a restart loses nothing.
-* When Git does not let the person do it, the adapter says that it was refused.
+* When Git refuses a change, the adapter says so. Git refuses Atrium then, not the person: it cannot tell people apart.
 * A file that is not good YAML is given as the text it is. Only its own project stops.
 * The revision of a merged change is the commit that delivery brings to life. A version keeps its id when it goes live.
 * The older versions come newest first, as many as the tool gives without delay.
@@ -171,9 +171,18 @@ leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-ou
   group have no limit, and its people have the usual one for projects of their own.
 * When the sign-in tool does not answer, nobody comes in, because Atrium cannot know who left.
 
-Atrium never has more rights than the person in front of it. It merges in your name, with your sign-in. Its own key
-reads and proposes, and cannot merge. Every rule is checked twice: Atrium gives the clear answer, then Git and the
-cluster make sure that nobody gets around it.
+Atrium does only what the person in front of it may do. It checks their rights, asks them to confirm, and writes and
+merges with the key of its own GitHub App. The change says who pressed. Nobody needs a GitHub account for it.
+
+* **Only the core checks the rights of a person.** It does so when it shows a change and again at the press, with the
+  groups and the files as they are then. With one key for everybody, GitHub cannot tell who pressed.
+* **GitHub checks the change, not the person.** It merges only when the required checks of the repository pass, so they
+  have to hold even if Atrium is wrong. The cluster checks its quotas again.
+* **A repository of a component still needs a rule.** Whoever may change a project can name any repository that no other
+  project uses. Before Put it live works on GitHub, Atrium must know that the repository is theirs, because its own key
+  could merge there.
+
+The App is not there yet. Until people can sign in, a request brings a GitHub key, and Atrium writes with that one.
 
 ## Words
 
