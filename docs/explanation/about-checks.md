@@ -20,9 +20,10 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
 A first visit downloads the start of the website, which holds the page of a path, then the page that was asked, and the
-letters from A to Z of both fonts. The letters with an accent have files of their own, and a browser asks for them only
-when a page shows one. A new page is counted when it is the heaviest. A second after the first page is there, Atrium
-also gets the home page and a project ready, so that they open at once.
+letters from A to Z. The letters with an accent have files of their own, and a browser asks for them only when a page
+shows one. The check also counts the font of the commands, which few pages show. A new page is counted when it is the
+heaviest. A second after the first page is there, Atrium also gets the home page and a project ready, so that they open
+at once.
 
 A route may ask GitHub eight times: the two keys of the App, to read and to write, the files, three pages of pull
 requests, the proposal and its merge. A change that GitHub does not take at once asks more, and is not in this check.

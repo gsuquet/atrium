@@ -15,41 +15,58 @@ const named = (file: string, pattern: RegExp) =>
 
 const page = "index.html";
 const linked = named(page, /\/assets\/([\w.-]+)/g);
-const letters = /@font-face\{[^}]*assets\/([\w.-]+)[^}]*unicode-range:U\+20-7E[,}]/g;
-const fonts = linked
-  .filter((file) => file.endsWith(".css"))
-  .flatMap((file) => named(file, letters));
-
 const isScript = (file: string) => file.endsWith(".js");
+const letterA = 0x61;
 
-function withImports(files: readonly string[]) {
+function hasLetters(fontFace: string) {
+  const ranges = fontFace.match(/unicode-range:([^;}]*)/)?.[1];
+  if (!ranges) return true;
+  return ranges.split(",").some((range) => {
+    const [first = "", last = first] = range.trim().slice(2).split("-");
+    const from = Number.parseInt(first.replaceAll("?", "0"), 16);
+    const to = Number.parseInt(last.replaceAll("?", "F"), 16);
+    return from <= letterA && letterA <= to;
+  });
+}
+
+const fontsIn = (style: string) =>
+  (readFileSync(join(website, style), "utf8").match(/@font-face\s*\{[^}]*\}/g) ?? [])
+    .filter(hasLetters)
+    .flatMap((fontFace) => fontFace.match(/assets\/[\w.-]+/g) ?? []);
+
+const importedAtOnce = /(?:from|import) *["'`]\.\/([\w.-]+)/g;
+const importedLater = /import\(["'`]\.\/([\w.-]+)/g;
+
+function withImports(files: readonly string[], before: ReadonlySet<string>, kinds: RegExp[]) {
   const found = new Set(files);
   for (const file of found) {
-    if (!isScript(file)) continue;
-    for (const needed of named(file, /(?:from|import) *["'`]\.\/([\w.-]+)/g)) found.add(needed);
+    if (!isScript(file) || before.has(file)) continue;
+    for (const kind of kinds) for (const needed of named(file, kind)) found.add(needed);
   }
   return found;
 }
 
-const start = withImports(linked);
-const opened = [...start]
+const start = withImports(linked, new Set(), [importedAtOnce]);
+const fonts = linked.filter((file) => file.endsWith(".css")).flatMap(fontsIn);
+if (fonts.length === 0) throw new Error(`${website}/${page} leads to no font`);
+
+const [heaviest] = [...start]
   .filter(isScript)
-  .flatMap((file) => named(file, /import\(["'`]\.\/([\w.-]+)/g));
-const visits = opened
-  .map((file) => ({
-    opens: basename(file).replace(/-[\w-]{8}\.js$/, ""),
-    kilobytes: kilobytesOf([page, ...fonts, ...withImports([...start, file])]),
-  }))
+  .flatMap((file) => named(file, importedLater))
+  .map((file) => {
+    const opened = withImports([file], start, [importedAtOnce, importedLater]);
+    return {
+      name: basename(file).replace(/-[\w-]{8}\.js$/, ""),
+      kilobytes: kilobytesOf([page, ...start, ...fonts, ...opened]),
+    };
+  })
   .toSorted((a, b) => b.kilobytes - a.kilobytes);
-const [heaviest] = visits;
-if (!heaviest || fonts.length === 0) {
-  throw new Error(`${website}/${page} leads to no page, or to no font with a to z`);
-}
+if (!heaviest) throw new Error(`${website}/${page} leads to no page`);
 const all = readdirSync(join(website, "assets")).map((file) => join("assets", file));
 
 const sizes = [
   {
-    what: `Website, first visit, of the heaviest page (${heaviest.opens})`,
+    what: `Website, first visit, of the heaviest page (${heaviest.name})`,
     kilobytes: heaviest.kilobytes,
     limit: limits.websiteFirstVisitCompressedKilobytes,
   },

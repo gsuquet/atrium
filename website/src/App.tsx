@@ -9,13 +9,23 @@ import { loadQuietly } from "./shell/newRelease.ts";
 import { NothingHere, Problem } from "./shell/Problem.tsx";
 import { Shell } from "./shell/Shell.tsx";
 
+function getUsualPagesReady() {
+  for (const page of usualPages) {
+    loadQuietly(page.preload, () => routeFor(location.pathname)?.page === page);
+  }
+}
+
 export function App() {
   const atrium = createAtrium();
   listenToLinks();
   createEffect(atrium.projects, {
     effect: () => {
-      const soon = setTimeout(() => loadQuietly(usualPages.map(({ preload }) => preload)), 1000);
-      return () => clearTimeout(soon);
+      const soon = setTimeout(getUsualPagesReady, 1000);
+      addEventListener("online", getUsualPagesReady);
+      return () => {
+        clearTimeout(soon);
+        removeEventListener("online", getUsualPagesReady);
+      };
     },
     error: () => undefined,
   });

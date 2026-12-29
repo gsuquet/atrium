@@ -20,8 +20,10 @@ const isThere = () =>
 
 const notAskedFor = new WeakSet<Error>();
 
-export function loadQuietly(loads: readonly (() => Promise<unknown>)[]) {
-  for (const load of loads) load().catch((error) => notAskedFor.add(error));
+export function loadQuietly(load: () => Promise<unknown>, isAskedFor: () => boolean) {
+  load().catch((error) => {
+    if (!isAskedFor()) notAskedFor.add(error);
+  });
 }
 
 export function loadNewRelease(reload = () => location.reload()): () => void {
