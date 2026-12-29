@@ -292,7 +292,7 @@ describe("The index of Atrium", () => {
     const { github, jsonAs, timer } = await start();
     await timer();
     const press = (who: string) => jsonAs(who, "paths/project/press", { answers, seen: "" });
-    for (let time = 0; time < 60; time += 1) await press("lea");
+    for (let time = 0; time < 10; time += 1) await press("lea");
     github.goAway();
     expect(await press("lea")).toMatchObject({
       outcome: "refused",

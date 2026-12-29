@@ -1,5 +1,6 @@
 {
   "cliCompressedKilobytes": 15000,
+  "closingTimerCallsToGitHub": 12,
   "firstTimerCallsToGitHub": 6,
   "lighthouse": {
     "accessibility": 100,

@@ -26,7 +26,7 @@ export interface Setting {
   lately(asked: {
     isFirst: boolean;
     waiting: readonly string[];
-    settled: readonly string[];
+    settled: readonly { id: string; isMerged: boolean }[];
     repositories: readonly string[];
   }): Promise<Lately>;
   kept: Kept;
@@ -41,8 +41,7 @@ const shortest = 10 * second;
 const longest = 10 * minute;
 const longestMoving = 15 * minute;
 const notWorkingAfter = 15 * minute;
-const pressesAnHour = 60;
-const longestUnlisted = 2 * minute;
+const presses = { hour: 60, minute: 10 };
 const waits = [500, 1000, 2000];
 
 const wait = (milliseconds: number) =>
@@ -90,22 +89,21 @@ export function createIndexed({
     const found = await lately({
       isFirst: revision === undefined,
       waiting: waiting.map(({ change }) => change.id),
-      settled: known.flatMap(({ change, isOpen }) => (isOpen ? [] : [change.id])),
+      settled: known.flatMap(({ change, isOpen }) =>
+        isOpen ? [] : [{ id: change.id, isMerged: change.state === "merged" }],
+      ),
       repositories: before.repositories,
     });
     const files = !readsFiles && found.revision === revision ? undefined : await readFiles();
     const { repositories } = files ?? before;
     const versions = repositories.length > 0 ? await versionsOf(repositories) : new Map();
-    const isYoung = (longest: number, { pressed: { at } }: Change) =>
-      askedAt - Date.parse(at) < longest;
+    const isYoung = ({ pressed: { at } }: Change) => askedAt - Date.parse(at) < longestMoving;
     const listed = new Set([...found.changes.map(({ change }) => change.id), ...found.gone]);
     const unlisted = waiting.flatMap(({ change }) => (listed.has(change.id) ? [] : [change]));
-    const lost = unlisted.filter((change) => !isYoung(longestUnlisted, change));
+    const lost = unlisted.filter((change) => !isYoung(change));
     const isMoving =
       lost.length < unlisted.length ||
-      found.changes.some(
-        ({ change }) => change.state === "checking" && isYoung(longestMoving, change),
-      );
+      found.changes.some(({ change }) => change.state === "checking" && isYoung(change));
     const gone = new Set([...found.gone, ...lost.map(({ id }) => id)]);
     await kept.keep({
       askedAt,
@@ -179,8 +177,7 @@ export function createIndexed({
     changes: kept.changes,
     save,
     async toPress(person) {
-      const hour = Math.floor(now() / (60 * minute));
-      if (!(await kept.mayPress(person, hour, pressesAnHour))) return "too-many";
+      if (!(await kept.mayPress(person, Math.floor(now() / minute), presses))) return "too-many";
       return { ...code, read: freshRead };
     },
   };

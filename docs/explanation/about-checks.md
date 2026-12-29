@@ -17,7 +17,7 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | Is it light? | Compressed size of the first visit, of every page together, the Worker and the CLI | `mise run check:sizes` |
 | | Processor time and calls to GitHub of every route, with 10 projects of 4 components and 400 pull requests, the middle of 31 runs | `mise run check:routes` |
 | | Rows of the index that a page reads and a refresh writes, on a real D1 with 1,000 changes | `mise run test` |
-| | Processor time and calls to GitHub of the timer, also when it fills an empty index | `mise run check:routes` |
+| | Processor time and calls to GitHub of the timer, also when it fills an empty index or closes what stopped, and of a page with the refresh behind it | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
