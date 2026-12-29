@@ -1,6 +1,6 @@
 {
   "cliCompressedKilobytes": 15000,
-  "closingTimerCallsToGitHub": 13,
+  "closingTimerCallsToGitHub": 11,
   "deliveryCallsToCloudflare": 17,
   "deliveryProcessorMilliseconds": 6,
   "firstTimerCallsToGitHub": 7,

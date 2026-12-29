@@ -146,12 +146,14 @@ says that Cloudflare does not work, and a version has no report.
   that does not answer, and the `fault` says why. On the free plan, all databases of the account together may read 5 million
   rows a day. After that, nothing works until midnight UTC.
 * **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_1; DROP TABLE changes_1; DROP
-  TABLE lists_1; DROP TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 300 pull
+  TABLE lists_1; DROP TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 200 pull
   requests.
 * **A change has no report.** The status says whether Cloudflare works. The log of the Worker has a
   `fault` when Atrium could not read something: under `workers`, `builds`, `versions` or `deployments` for Cloudflare,
   and under `applied` for GitHub. Without one, nothing on Cloudflare has the commit of that version. A change of the files has a
   report only when the repository of the projects has a job called `cloudflare`, which applies them.
+* **You delete the repository and make it again.** Empty the index in the same way, and also do `DROP TABLE
+  delivery_1;`: the numbers of its pull requests begin again at 1.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:

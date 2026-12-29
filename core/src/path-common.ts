@@ -1,5 +1,5 @@
 import type { Ask } from "./ask.ts";
-import type { Component, Place, Project, ResourceType } from "./description.ts";
+import type { Component, Project, ResourceType } from "./description.ts";
 import { whoOwns } from "./owners.ts";
 import { type Obstacle, row } from "./path.ts";
 import type { PlaceAnswer, Where } from "./places.ts";
@@ -140,9 +140,6 @@ export const componentsServed = (things: readonly string[]) =>
   );
 
 export const connection = (component: string, resource: string) => `${component}>${resource}`;
-
-export const backupOf = (place: Place) =>
-  place.backups ? "Backed up every night" : "No backup yet";
 
 export const runsRow = ({ place }: PlaceAnswer): Row =>
   place.home ? row("Runs", place.name) : row("Runs on", place.name);

@@ -103,12 +103,39 @@ it("adds a web app with a database, and changes what was chosen", async () => {
   change(root, "What does it store?");
   expect(document.activeElement).toBe(find(root, 'input[value="Nothing"]'));
   choose(root, "A database");
-  await see(root, "Made and connected with it.");
+  await see(root, "Made and connected with it.", "Which database does your code need?");
+  press(root, "Check it");
+  await see(root, "Choose what your code speaks.");
+  choose(root, "SQLite");
   press(root, "Check it");
   await titled(root, "Add a web app called gift-cards to shop");
-  await see(root, "gift-cards-db, 1 GB. Backed up every night");
+  await see(root, "gift-cards-db, 0.5 GB. Backed up every night");
   press(root, "Add it");
   await see(root, "gift-cards is live");
+});
+
+it("shows the price of a place together with the database", async () => {
+  const root = atrium().visit(
+    "/paths/component?name=gift-cards&source=code.example.com/lea/gift-cards&stores=database&speaks=PostgreSQL",
+  );
+  await see(root, "Atrium suggests", "shop runs there too. About €9 a month.");
+  await see(root, "It talks to shop over the internet. About €12 a month");
+});
+
+it("asks for another size when the language you change to cannot hold it, and names no provider", async () => {
+  const root = atrium().visit(
+    "/paths/resource?project=shop&how=new&use[]=orders&speaks=PostgreSQL&size=20",
+  );
+  await see(root, "PostgreSQL", "20 GB");
+  change(root, "Which database does your code need?");
+  choose(root, "SQLite");
+  await see(root, "One holds 0.5 GB at most. Choose a smaller size.");
+  expect(find(root, "main").textContent).not.toMatch(/Cloudflare|Google/);
+  choose(root, "0.5 GB");
+  press(root, "Check it");
+  await titled(root, "Add shop-db-2 to shop");
+  await see(root, "shop-db-2, 0.5 GB", "SQLite");
+  expect(find(root, "main").textContent).not.toMatch(/Cloudflare|Google/);
 });
 
 it("runs where you choose, and says why another place is not possible", async () => {

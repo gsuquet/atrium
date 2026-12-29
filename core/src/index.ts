@@ -23,6 +23,7 @@ export {
 } from "./passkeys.ts";
 export { isObstacle, type Obstacle } from "./path.ts";
 export { componentsServed, versionOf } from "./path-common.ts";
+export { keepsData } from "./places.ts";
 export * from "./ports.ts";
 export { isPath, type PathId, type Preparation, type Shown } from "./prepare.ts";
 export {
@@ -30,6 +31,7 @@ export {
   type EndpointSeen,
   type FaultSeen,
   type HolderSeen,
+  type KeptSeen,
   type Me,
   me,
   type PlaceSeen,
@@ -41,6 +43,7 @@ export {
   projects,
   type ResourceSeen,
   type RetiredSeen,
+  type StorageSeen,
   type VersionsSeen,
 } from "./read.ts";
 export {

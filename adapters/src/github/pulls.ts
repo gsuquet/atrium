@@ -127,7 +127,7 @@ function stateOf(found: Pull, base: string | undefined, main: Main, now: number)
   return isStuck ? { state: "stopped", because: "stuck" } : { state: "checking" };
 }
 
-export const isCameLate = ({ state, title }: Pull) =>
+export const isCameLate = ({ state, title }: Pick<Pull, "state" | "title">) =>
   state === "CLOSED" && title.startsWith(cameLate);
 
 export const isOfAtrium = (one: Pick<Pull, "isCrossRepository" | "headRefName">) =>
