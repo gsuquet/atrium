@@ -8,7 +8,7 @@ type Policy = Cloudflare.ZeroTrust.Access.PolicyListResponse;
 type Tags = { id: string; type: string; name: string; tags: Record<string, string> };
 type Json = Record<string, unknown>;
 
-export const account = "0123456789abcdef";
+export const account = "0123456789abcdef0123456789abcdef";
 export const token = "a-key-that-nobody-may-see";
 const base = "https://api.cloudflare.com/client/v4";
 const page = 2;
@@ -22,6 +22,7 @@ export interface Start {
     name: string;
     project?: string;
     worker?: string;
+    others?: string[];
     previews?: boolean;
     domain?: string;
     alsoOpens?: string;
@@ -84,8 +85,11 @@ export class ExampleCloudflare {
     for (const { address, worker, off } of start.domains ?? []) {
       this.attach({ hostname: address, service: worker, zone_id: "1", enabled: !off });
     }
-    for (const { name, project, worker, previews, domain, alsoOpens, rules } of start.apps ?? []) {
-      const worker_id = this.workers.find((one) => one.name === worker)?.id;
+    for (const one of start.apps ?? []) {
+      const { name, project, worker, others = [], previews, domain, alsoOpens, rules } = one;
+      const idOf = (called?: string) => this.workers.find((its) => its.name === called)?.id;
+      const worker_id = idOf(worker);
+      const ids = others.flatMap((other) => idOf(other) ?? []);
       const app = this.makeApp({
         type: "self_hosted",
         name,
@@ -101,6 +105,7 @@ export class ExampleCloudflare {
                     ? {}
                     : { overrides: [{ behavior: "public" as const, path_pattern: alsoOpens }] }),
                 },
+                ...ids.map((id) => ({ type: "worker" as const, worker_id: id })),
               ],
             }),
         policies: rules.map((rule) => ({ id: this.policy(rule) })),
@@ -177,7 +182,12 @@ export class ExampleCloudflare {
 
   private makeWorker(asked: Pick<Worker, "name"> & Partial<Worker>): Worker {
     if (this.workers.some(({ name }) => name === asked.name)) throw new Refused(409, "Exists");
-    const worker = { ...asked, id: this.id(), deployed_on: null } as Worker;
+    const subdomain = {
+      ...asked.subdomain,
+      url: `https://${asked.name}.me.workers.dev`,
+      preview_url_suffix: `-${asked.name}.me.workers.dev`,
+    };
+    const worker = { ...asked, id: this.id(), subdomain, deployed_on: null } as Worker;
     this.workers.push(worker);
     return worker;
   }

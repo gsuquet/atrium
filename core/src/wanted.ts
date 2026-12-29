@@ -8,7 +8,7 @@ import {
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
 import { platformPath } from "./files.ts";
-import { canHaveEndpoint, closedTo, isKept, underDomain } from "./path-endpoint.ts";
+import { canHaveEndpoint, closedTo, isKept, takenAbove, underDomain } from "./path-endpoint.ts";
 
 export interface Ended {
   until: string;
@@ -20,6 +20,8 @@ export interface WantedComponent {
   project: string;
   type: Component["type"];
   source: Component["source"];
+  notOffered?: true;
+  elsewhere?: true;
   retired?: Ended;
 }
 
@@ -27,6 +29,7 @@ export interface WantedResource {
   name: string;
   project: string;
   type: Resource["type"];
+  notOffered?: true;
   retired?: Ended;
 }
 
@@ -36,6 +39,8 @@ export interface WantedEndpoint {
   to: string;
   openTo: Audience;
   kept?: true;
+  elsewhere?: true;
+  under?: string;
 }
 
 export interface Wanted {
@@ -80,23 +85,30 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
   };
 
   const endpoints: WantedEndpoint[] = [];
-  for (const endpoint of description.endpoints.values()) {
+  for (const endpoint of [...description.endpoints.values(), ...description.mistaken]) {
     const { name, path, to } = endpoint;
     const component = description.components.get(to);
     const project = projects.get(endpoint.project);
+    const under = takenAbove({ ...description, platform }, name, endpoint.project);
     const wanted = {
       address: name,
       project: endpoint.project,
       to,
+      openTo: endpoint.openTo,
       ...(isKept(platform, name) ? { kept: true as const } : {}),
+      ...(under === undefined ? {} : { under }),
     };
     const isClosed = endpoint.openTo === "nobody" || project?.retired || component?.retired;
-    if (isClosed) endpoints.push({ ...wanted, openTo: "nobody" });
-    if (isClosed || !component || !project || !isHere(component)) continue;
-    const refused = closedTo(project, endpoint.openTo);
-    const text = refused ?? endpointFault(platform, component, name);
-    if (text !== undefined) faults.push({ path, project: project.name, text });
-    endpoints.push({ ...wanted, openTo: refused === undefined ? endpoint.openTo : "nobody" });
+    const isElsewhere = component !== undefined && !isHere(component);
+    if (isClosed || isElsewhere) {
+      const elsewhere = isElsewhere ? { elsewhere: true as const } : {};
+      endpoints.push({ ...wanted, openTo: "nobody", ...elsewhere });
+    } else {
+      const refused = project && closedTo(project, endpoint.openTo);
+      const text = refused ?? (component && endpointFault(platform, component, name));
+      if (text !== undefined) faults.push({ path, project: endpoint.project, text });
+      endpoints.push(refused === undefined ? wanted : { ...wanted, openTo: "nobody" });
+    }
   }
 
   const components = [...description.components.values()].filter(isHere);
@@ -112,20 +124,20 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     }
   }
 
-  const broken = new Set(faults.map(({ project }) => project));
-  const isWhole = ({ project }: { project: string }) => !broken.has(project);
+  const offered = ({ type }: Component | Resource) =>
+    found.offers.has(type) ? {} : { notOffered: true as const };
   return {
-    components: components
-      .map((component): WantedComponent => {
-        const { name, project, type, source } = component;
-        return { name, project, type, source, ...ended(component) };
-      })
-      .filter((component) => component.retired || isWhole(component)),
-    resources: resources.filter(isWhole).map((resource) => {
-      const { name, project, type } = resource;
-      return { name, project, type, ...ended(resource) };
+    components: [...description.components.values()].flatMap((component) => {
+      const { name, project, type, source } = component;
+      const end = ended(component);
+      if (isHere(component)) return { name, project, type, source, ...offered(component), ...end };
+      return end.retired ? { name, project, type, source, elsewhere: true as const, ...end } : [];
     }),
-    endpoints: endpoints.filter((endpoint) => endpoint.openTo === "nobody" || isWhole(endpoint)),
+    resources: resources.map((resource) => {
+      const { name, project, type } = resource;
+      return { name, project, type, ...offered(resource), ...ended(resource) };
+    }),
+    endpoints,
     faults,
   };
 }

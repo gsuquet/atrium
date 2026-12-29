@@ -1,7 +1,7 @@
 import { type Documents, wantedOn } from "@atrium/core";
 import type { Cloudflare } from "cloudflare";
 import { type Act, actOn } from "./act.ts";
-import { findIn } from "./found.ts";
+import { findIn, foundNothing } from "./found.ts";
 import { type Plan, planOf, type Step } from "./plan.ts";
 import { clean, linesOfPlan, linesOfWanted, wordsFor } from "./words.ts";
 
@@ -48,8 +48,9 @@ export async function run({ documents, today, account, change, say }: Asked): Pr
   const wanted = wantedOn(documents, place, today);
   if (!account) {
     say("What Git asks for. There is no key, so nothing was compared with Cloudflare.");
-    linesOfWanted(wanted).forEach(say);
-    return wanted.faults.length === 0;
+    const plan = planOf(wanted, foundNothing(wanted));
+    linesOfWanted(wanted, plan).forEach(say);
+    return !isStopped(plan);
   }
 
   const { cloudflare, id } = account;

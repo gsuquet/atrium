@@ -2,12 +2,12 @@
 
 A program reads the files of the projects in Git and makes them real on Cloudflare: Workers, addresses, sign-ins and
 databases. It starts by only showing what it would do.
-[Decision 9](../decisions/0009-a-program-applies-the-files-to-cloudflare.md) says why it works this way.
+[Decision 11](../decisions/0011-a-program-applies-the-files-to-cloudflare.md) says why it works this way.
 
 ## See what Git asks for
 
-This needs no account and no key. Give the folder that holds `platform.yaml` and `projects/`. The program looks after the
-place called `cloudflare` in `platform.yaml`.
+This needs no account and no key. Give the folder that holds `platform.yaml` and `projects/`. The program looks after
+the place called `cloudflare` in `platform.yaml`.
 
 ```sh
 mise run install
@@ -42,11 +42,14 @@ node apply/src/main.ts ../gitops-tenants
     | Stopped | It cannot go on with this project until you act. It still closes what Git closes |
     | Left alone | It sees this, and does not touch it |
 
+The program ends with an error when something is stopped. With `--change` it also does so while something waits, so
+that nobody takes a project for finished before its address opens.
+
 ## Hand over a Worker that exists
 
 The program does not touch a Worker, a database or a bucket that it did not make. To hand one over, give it the tag
-`atrium-project` with the name of its project as the value, under **Manage Account**, then **Resource Tagging**. The tags
-that a Worker has in its own settings are something else.
+`atrium-project` with the name of its project as the value, under **Manage Account**, then **Resource Tagging**. The
+tags that a Worker has in its own settings are something else.
 
 From then on a sign-in stands in front of the whole Worker, except the addresses that Git opens. The program stops
 first if another address or route leads to that Worker and Git does not open it. WebSockets do not work on the addresses
@@ -54,8 +57,8 @@ that only the sign-in of the Worker covers.
 
 ## Let it change Cloudflare
 
-Not yet. `--change` makes the changes, and needs a token that can also edit all of the above except Zone and DNS, with Tag Write. That
-token can replace every Worker of the account, so these come first:
+Not yet. `--change` makes the changes, and needs a token that can also edit all of the above except Workers Routes,
+Zone and DNS, with Tag Write. That token can replace every Worker of the account, so these come first:
 
 * the required checks of `gitops-tenants`, so that nobody goes around the rules of Atrium;
 * a workflow there that runs on `main` only, one run at a time, with the token in an environment that only `main` can use.

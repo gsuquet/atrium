@@ -2,6 +2,7 @@ import type { Choice, Refused } from "./ask.ts";
 import {
   type Audience,
   type Component,
+  type Description,
   isAddress,
   type Platform,
   type Project,
@@ -79,9 +80,11 @@ export function isKept(platform: Platform, address: string): boolean {
   );
 }
 
-function takenAbove(world: World, address: string, project: string): string | undefined {
-  const { endpoints, taken, platform } = world.description;
-  if (endpoints.get(address)?.project === project) return undefined;
+export function takenAbove(
+  { endpoints, taken, platform }: Pick<Description, "endpoints" | "taken"> & { platform: Platform },
+  address: string,
+  project: string,
+): string | undefined {
   return address
     .split(".")
     .map((_, start, labels) => labels.slice(start).join("."))
@@ -125,7 +128,9 @@ function addressFault(world: World, address: string, component: Component): stri
   if (isKept(world.description.platform, address)) {
     return `The platform keeps ${address} for itself. Choose another address.`;
   }
-  const above = takenAbove(world, address, component.project);
+  const { project } = component;
+  const isIts = world.description.endpoints.get(address)?.project === project;
+  const above = isIts ? undefined : takenAbove(world.description, address, project);
   if (above) {
     return `${above} belongs to another project, so only that project can open ${address}.`;
   }

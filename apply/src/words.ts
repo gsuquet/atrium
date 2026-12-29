@@ -30,7 +30,8 @@ export function wordsFor(step: Step): string {
   }
 }
 
-export const clean = (text: string) => text.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " ");
+export const clean = (text: string) =>
+  text.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " ").replaceAll("##[", "## [");
 
 const line = (sign: string, text: string) => `  ${sign} ${clean(text)}`;
 
@@ -52,19 +53,28 @@ export const linesOfPlan = ({ projects, stops, notes }: Plan): string[] => [
     : []),
 ];
 
-export function linesOfWanted({ components, resources, endpoints, faults }: Wanted): string[] {
+export function linesOfWanted(
+  { components, resources, endpoints }: Wanted,
+  { projects, stops }: Plan,
+): string[] {
   const kept = (retired: { until: string } | undefined) =>
     retired ? `, retired, kept until ${retired.until}` : "";
   return [
-    ...faults.map(({ path, text }) => line("Stopped:", `${path}: ${text}`)),
-    ...components.map(({ name, project, retired }) =>
-      line("Worker:", `${name} of ${project}${kept(retired)}`),
-    ),
+    ...[...stops, ...projects.flatMap((one) => one.stops)].map((text) => line("Stopped:", text)),
+    ...components
+      .filter(({ elsewhere }) => !elsewhere)
+      .map(({ name, project, retired }) =>
+        line("Worker:", `${name} of ${project}${kept(retired)}`),
+      ),
     ...resources.map(({ name, project, type, retired }) =>
       line(`${storeWords[type]}:`, `${name} of ${project}${kept(retired)}`),
     ),
-    ...endpoints.map(({ address, to, openTo }) =>
-      line("Address:", `${address} leads to ${to}, open to ${people[openTo]}`),
-    ),
+    ...endpoints
+      .filter(({ elsewhere }) => !elsewhere)
+      .map(({ address, to, openTo, kept }) =>
+        kept
+          ? line("Left alone:", `the platform keeps ${address} for itself`)
+          : line("Address:", `${address} leads to ${to}, open to ${people[openTo]}`),
+      ),
   ];
 }

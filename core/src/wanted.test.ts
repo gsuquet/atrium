@@ -37,7 +37,7 @@ it("leaves out what runs somewhere else, with its addresses", () => {
   });
   expect(components.map(({ name }) => name)).toEqual(["atrium", "orders"]);
   expect(resources).toEqual([]);
-  expect(endpoints).toEqual([]);
+  expect(endpoints).toMatchObject([{ openTo: "nobody", elsewhere: true }]);
 });
 
 it("closes the addresses of what is retired, and says how long it is kept", () => {
@@ -66,16 +66,17 @@ it("retires everything in a retired project, and keeps the day of what was retir
   expect(endpoints).toMatchObject([{ openTo: "nobody" }]);
 });
 
-it("wants nothing of a project with a mistake, and goes on with the others", () => {
+it("says what it can read of a project with a mistake, next to the mistake", () => {
   const path = `${shop}/components/orders.yaml`;
   const { components, resources, endpoints, faults } = on({ [path]: { type: "web" } });
   expect(faults).toMatchObject([{ path, project: "shop" }]);
-  expect(components.map(({ name }) => name)).toEqual(["atrium"]);
-  expect([...resources, ...endpoints]).toEqual([]);
+  expect(components.map(({ name }) => name)).toEqual(["atrium", "storefront"]);
+  expect(resources).toMatchObject([{ name: "shop-db" }]);
+  expect(endpoints).toMatchObject([{ address: "shop.example.com", openTo: "internet" }]);
 });
 
 it("still closes and retires in a project with a mistake", () => {
-  const { components, resources, endpoints } = on({
+  const { components, endpoints } = on({
     [`${shop}/resources/shop-db.yaml`]: { type: "databases" },
     [`${shop}/components/orders.yaml`]: {
       type: "service",
@@ -85,8 +86,15 @@ it("still closes and retires in a project with a mistake", () => {
     },
     [address]: { to: "storefront", openTo: "nobody" },
   });
-  expect(components.map(({ name }) => name)).toEqual(["atrium", "orders"]);
-  expect(resources).toEqual([]);
+  expect(components).toContainEqual(
+    expect.objectContaining({
+      name: "orders",
+      retired: {
+        until: "2026-12-31",
+        over: false,
+      },
+    }),
+  );
   expect(endpoints).toMatchObject([{ address: "shop.example.com", openTo: "nobody" }]);
 });
 
@@ -107,14 +115,13 @@ it("keeps what is retired until the end of its last day", () => {
 
 it("does not let a project that stays at home run somewhere else", () => {
   const path = `${shop}/project.yaml`;
-  const { components, faults } = on({
+  const { faults } = on({
     [path]: { ...project, privacy: "home" },
     [address]: { to: "storefront", openTo: "nobody" },
   });
   expect(faults).toEqual([
     { path, project: "shop", text: "shop stays at home, so nothing of it can run on Cloudflare" },
   ]);
-  expect(components.map(({ name }) => name)).toEqual(["atrium"]);
 });
 
 it("says nothing about a mistake that holds no project up", () => {
@@ -136,12 +143,11 @@ it("wants nothing on a place that the platform does not have", () => {
 });
 
 it("closes an address that the privacy of its project does not allow", () => {
-  const { endpoints, components, faults } = on({
+  const { endpoints, faults } = on({
     [`${shop}/project.yaml`]: { ...project, privacy: "private" },
   });
   expect(faults).toMatchObject([{ path: address, text: expect.stringContaining("not public") }]);
   expect(endpoints).toMatchObject([{ address: "shop.example.com", openTo: "nobody" }]);
-  expect(components.map(({ name }) => name)).toEqual(["atrium"]);
 });
 
 it.each([
@@ -158,10 +164,9 @@ it.each([
     "storefront does not answer calls",
   ],
 ])("stops a project that opens %s", (_, changes, path, why) => {
-  const { endpoints, components, faults } = on(changes);
-  expect(faults).toMatchObject([{ path, project: "shop", text: expect.stringContaining(why) }]);
-  expect(endpoints).toEqual([]);
-  expect(components.map(({ name }) => name)).toEqual(["atrium"]);
+  expect(on(changes).faults).toMatchObject([
+    { path, project: "shop", text: expect.stringContaining(why) },
+  ]);
 });
 
 it("does not check the address of what is closed", () => {
@@ -190,4 +195,30 @@ it("marks the addresses that the platform keeps for itself", () => {
     openTo: "sign-in",
     kept: true,
   });
+});
+
+it("says when an address is under one of another project", () => {
+  const path = "projects/atrium/endpoints/login.shop.example.com.yaml";
+  const { endpoints } = on({ [path]: { to: "atrium", openTo: "sign-in" } });
+  expect(endpoints.find(({ project }) => project === "atrium")?.under).toBe("shop.example.com");
+  expect(endpoints.find(({ project }) => project === "shop")).not.toHaveProperty("under");
+});
+
+it("says what the place does not offer", () => {
+  const { spec } = documents().get("platform.yaml") as { spec: Record<string, Json> };
+  const home = { name: "At home", home: true, offers: { "web-app": 0 } };
+  const changes = {
+    "platform.yaml": { ...spec, places: { ...(spec.places as object), home } },
+    [`${shop}/resources/shop-queue.yaml`]: { type: "queue", runs: "home" },
+    [`${shop}/components/storefront.yaml`]: { ...storefront, runs: "home" },
+  };
+  const { resources, components } = on(changes, "home");
+  expect(resources).toMatchObject([{ name: "shop-queue", notOffered: true }]);
+  expect(components).toMatchObject([{ name: "storefront" }]);
+  expect(components[0]).not.toHaveProperty("notOffered");
+});
+
+it("finds no mistake in a retired project that stays at home", () => {
+  const { faults } = on({ [`${shop}/project.yaml`]: { ...project, privacy: "home", retired } });
+  expect(faults).toEqual([]);
 });

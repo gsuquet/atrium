@@ -11,8 +11,15 @@ function entryAt(folder: string, entry: Dirent): Entry {
   const { name } = entry;
   const path = join(folder, name);
   if (entry.isDirectory()) return { name, object: { entries: entriesIn(path) } };
-  const text = entry.isSymbolicLink() ? readlinkSync(path) : readFileSync(path, "utf8");
-  return { name, object: { text, isTruncated: false } };
+  return { name, object: { text: textAt(path, entry), isTruncated: false } };
+}
+
+function textAt(path: string, entry: Dirent): string {
+  try {
+    return entry.isSymbolicLink() ? readlinkSync(path) : readFileSync(path, "utf8");
+  } catch (error) {
+    return `Cannot read it (${(error as NodeJS.ErrnoException).code})`;
+  }
 }
 
 const entriesIn = (folder: string): Entry[] =>

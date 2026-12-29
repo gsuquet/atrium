@@ -61,7 +61,13 @@ export function actOn(cloudflare: Cloudflare, account_id: string, { workers }: F
       return;
     }
     const made = await access.applications.create(app);
-    doorIds.set(name, await give(project, "access_application", "id" in made ? made.id : ""));
+    const id = ("id" in made && made.id) || "";
+    try {
+      doorIds.set(name, await give(project, "access_application", id));
+    } catch (error) {
+      if (id) await access.applications.delete(id, { account_id });
+      throw error;
+    }
   };
 
   return async (project, step) => {

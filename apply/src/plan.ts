@@ -9,11 +9,13 @@ import {
   type Door,
   type Found,
   type FoundWorker,
+  hostOf,
   isOpen,
   type Lead,
   leadsTo,
   mark,
   type Open,
+  overlap,
   ruleNames,
   type Thing,
   zoneOf,
@@ -64,6 +66,9 @@ const notHandedOver = (what: string, { name, project: other }: Thing, project: s
 const missingRule = (open: Open) =>
   `Cloudflare Access has no policy called “${ruleNames[open]}” that ${open === "internet" ? "bypasses" : "allows"}`;
 
+const notInOffer = (name: string, type: string) =>
+  `Cloudflare cannot run ${name}: platform.yaml offers no ${type} there`;
+
 const widths: Record<Open, number> = { platform: 1, "sign-in": 2, internet: 3 };
 const everyone = 4;
 
@@ -84,7 +89,8 @@ function isTooWide(door: Door | undefined, open: Open | undefined, rules: Found[
 const isGuardedBy = (door: Door, rule: string) => door.rules.length === 1 && door.rules[0] === rule;
 
 class Planner {
-  readonly closes: Step[] = [];
+  readonly shuts: Step[] = [];
+  readonly narrows: Step[] = [];
   readonly makes: Step[] = [];
   readonly addresses: Step[] = [];
   readonly workers: Step[] = [];
@@ -108,15 +114,26 @@ class Planner {
     );
   }
 
+  private myDoor(address: string): Door | undefined {
+    return this.found.doors.find(
+      ({ project, hosts }) => project === this.project && hosts.includes(address),
+    );
+  }
+
+  private isClosing(address: string): boolean {
+    return this.shuts.some((step) => "address" in step && step.address === address);
+  }
+
   component(component: WantedComponent) {
     const { project, found } = this;
-    const { name, type, source, retired } = component;
+    const { name, type, source, retired, notOffered, elsewhere } = component;
     const worker = found.workers.find((one) => one.name === name);
+    if (elsewhere && !this.mine(name)) return;
     if (worker && worker.project !== project) {
       this.stops.push(notHandedOver("The Worker", worker, project));
     } else if (retired) {
       if (!worker) return;
-      this.guardWorker(worker, undefined);
+      this.retire(worker);
       if (retired.over) {
         this.notes.push(
           `The Worker ${name} was kept until ${retired.until}. Delete it by hand on Cloudflare`,
@@ -129,70 +146,119 @@ class Planner {
     } else if (!isWorkerName(name)) {
       this.stops.push(badName(name, 1));
     } else {
-      if (!worker) this.makes.push({ do: "make worker", name });
       if (!worker?.hasCode) {
         this.waits.push(
           `${name} has no code yet: connect ${source.repository} to the Worker ${name} on Cloudflare`,
         );
       }
-      this.guardWorker(worker ?? { name }, "platform");
+      if (worker) return;
+      if (notOffered) this.stops.push(notInOffer(name, type));
+      this.makes.push({ do: "make worker", name });
+      const rule = found.rules.platform;
+      if (rule === undefined) this.stops.push(missingRule("platform"));
+      else this.makes.push({ do: "guard worker", worker: name, rule });
     }
+  }
+
+  private isTakenAway(address: string): boolean {
+    return this.endpoints.some(
+      (one) => one.address === address && !one.kept && !isOpen(one.openTo),
+    );
+  }
+
+  private retire({ id, name, hosts }: FoundWorker) {
+    const { found } = this;
+    const leads = found.leads.filter(({ worker }) => worker === name);
+    for (const { address: from } of leads) {
+      const address = hostOf(from);
+      const door = this.myDoor(address);
+      if (door && door.rules.length > 0 && !this.isClosing(address)) this.shut(door, address);
+    }
+    const doors = found.doors.filter(({ workers }) => workers.includes(id));
+    const door = doors.find((one) => one.project === this.project);
+    if (door ? door.rules.length > 0 : doors.length === 0) {
+      this.narrows.push({ do: "guard worker", worker: name, ...(door ? { door: door.id } : {}) });
+    }
+    const stays = leads.filter(({ address, domain }) => !domain || !this.isTakenAway(address));
+    const ways = [...hosts, ...stays.map(({ address }) => hostOf(address))];
+    const isShut = (one: Door) =>
+      one === door ||
+      this.shuts.some((step) => step.do === "guard address" && step.door === one.id);
+    for (const other of found.doors.filter((one) => !isShut(one))) {
+      const isOnIt =
+        other.workers.includes(id) ||
+        other.previews.includes(id) ||
+        other.hosts.some((host) => ways.some((way) => overlap(host, way)));
+      if (isOnIt && other.rules.length > 0) {
+        this.stops.push(
+          `${name} is retired, but the sign-in “${other.name}” still lets people in, and Atrium does not change it. Delete it on Cloudflare`,
+        );
+      }
+    }
+  }
+
+  private isCovered({ address, domain }: Lead): boolean {
+    return (
+      domain !== undefined &&
+      (this.isClosing(address) ||
+        this.myDoor(address) !== undefined ||
+        this.narrows.some((step) => step.do === "guard address" && step.address === address))
+    );
   }
 
   private willOpen({ address, worker }: Lead): boolean {
     return this.endpoints.some(
-      (one) =>
-        one.address === address &&
-        !one.kept &&
-        (one.openTo === "nobody" || one.openTo === "projects" || one.to === worker),
+      (one) => one.address === address && !one.kept && one.openTo !== "nobody" && one.to === worker,
     );
   }
 
-  private guardWorker(worker: { name: string; id?: string }, open: Open | undefined) {
+  keepSignIn({ name, retired }: WantedComponent) {
     const { project, found } = this;
-    const { name, id } = worker;
-    const doors = id === undefined ? [] : found.doors.filter(({ workers }) => workers.includes(id));
+    const worker = this.mine(name);
+    if (!worker || retired) return;
+    const { id, hosts } = worker;
+    const doors = found.doors.filter(({ workers }) => workers.includes(id));
     const door = doors.find((one) => one.project === project);
-    if (id !== undefined && found.doors.some(({ previews }) => previews.includes(id))) {
-      this.notes.push(`The previews of ${name} have a sign-in made by hand, which stays as it is`);
+    const isOnIt = (other: Door) =>
+      other.previews.includes(id) ||
+      other.hosts.some((host) => hosts.some((way) => overlap(host, way)));
+    for (const other of found.doors.filter(isOnIt)) {
+      this.notes.push(
+        `The sign-in “${other.name}” on the previews or the workers.dev address of ${name} was made by hand, and stays as it is`,
+      );
     }
     if (!door && doors.length > 0) {
-      if (open) {
-        this.notes.push(`The sign-in in front of ${name} was made by hand, and stays as it is`);
-      } else {
-        this.stops.push(
-          `${name} is retired, but whoever passes its sign-in still comes in, because that was made by hand on Cloudflare`,
-        );
-      }
+      this.notes.push(`The sign-in in front of ${name} was made by hand, and stays as it is`);
       return;
     }
-    const rule = open && found.rules[open];
-    if (open && rule === undefined) this.stops.push(missingRule(open));
+    const rule = found.rules.platform;
+    if (rule === undefined) this.stops.push(missingRule("platform"));
     if (rule !== undefined && door && isGuardedBy(door, rule)) return;
+    const leads = found.leads.filter((lead) => lead.worker === name);
+    const open = leads.filter((lead) => !this.isCovered(lead));
     const step: Step = {
       do: "guard worker",
       worker: name,
       ...(rule === undefined ? {} : { rule }),
       ...(door ? { door: door.id } : {}),
     };
-    const leads = found.leads.filter((lead) => lead.worker === name);
-    const isSafe = door !== undefined || open === undefined || leads.length === 0;
-    if (id !== undefined && isSafe && isTooWide(door, open, found.rules)) {
-      this.closes.push(step);
+    if ((door || open.length === 0) && isTooWide(door, "platform", found.rules)) {
+      this.narrows.push(step);
       return;
     }
     if (rule === undefined) return;
-    const lost = door ? [] : leads.filter((lead) => !this.willOpen(lead));
+    const lost = door ? [] : open.filter((lead) => !this.willOpen(lead));
     this.stops.push(
-      ...lost.map(
-        ({ address }) =>
-          `${address} leads to ${name} on Cloudflare, and Git does not open it there, so it would ask for a sign-in. Open it in Git, or take it away on Cloudflare`,
+      ...lost.map(({ address, domain }) =>
+        domain === undefined
+          ? `The route ${address} leads to ${name}, and Atrium gives a Worker a custom domain instead. Take the route away on Cloudflare`
+          : `${address} leads to ${name} on Cloudflare, and Git does not open it there, so it would ask for a sign-in. Open it in Git, or take it away on Cloudflare`,
       ),
     );
     this.workers.push(step);
   }
 
-  resource({ name, type, retired }: WantedResource) {
+  resource({ name, type, retired, notOffered }: WantedResource) {
     const { project, found } = this;
     const what = `The ${storeWords[type]}`;
     const store = found.stores[type].find((one) => one.name === name);
@@ -202,30 +268,45 @@ class Planner {
           `${what} ${name} was kept until ${retired.until}. Delete it by hand on Cloudflare: this program deletes no data`,
         );
       }
+    } else if (found.unread.has(type)) {
+      this.stops.push(
+        `Cloudflare does not show its ${storeWords[type]}s: ${found.unread.get(type)}`,
+      );
     } else if (!isStoreName(name, type)) {
       this.stops.push(badName(name, type === "file-storage" ? 3 : 1));
     } else if (store && store.project !== project) {
       this.stops.push(notHandedOver(what, store, project));
     } else if (!store) {
+      if (notOffered) this.stops.push(notInOffer(name, type));
       this.makes.push({ do: "make store", name, type });
     }
   }
 
   endpoint(endpoint: WantedEndpoint) {
-    const { project, found } = this;
-    const { address, to, openTo, kept } = endpoint;
+    const { found } = this;
+    const { address, to, openTo, kept, under, elsewhere } = endpoint;
     if (kept) {
-      this.notes.push(`The platform keeps ${address} for itself, so Atrium does not touch it`);
-      return;
+      this.notes.push(`The platform keeps ${address} for itself, so Atrium does not open it`);
     }
     const leads = found.leads.filter((lead) => leadsTo(lead, address));
     const doors = found.doors.filter(({ hosts }) => hosts.includes(address));
-    const door = doors.find((one) => one.project === project);
+    const door = this.myDoor(address);
     if (isOpen(openTo)) {
       const rule = found.rules[openTo];
-      if (door && isTooWide(door, openTo, found.rules)) this.guard(door, address, openTo);
+      if (door && !this.isClosing(address) && isTooWide(door, openTo, found.rules)) {
+        const isKnown = door.rules.every((one) => knownAs(one, found.rules));
+        if (rule !== undefined && (isKnown || leads.every(({ worker }) => worker === to))) {
+          this.narrows.push({ do: "guard address", address, open: openTo, rule, door: door.id });
+        } else {
+          this.shut(door, address);
+        }
+      }
+      if (kept) return;
       const stops = this.obstacles(address, to, leads, doors);
       if (rule === undefined) stops.push(missingRule(openTo));
+      if (under !== undefined && leads.length === 0 && !door) {
+        stops.push(`${under} belongs to another project, so only that project can open ${address}`);
+      }
       this.stops.push(...stops);
       if (stops.length === 0) this.open(address, to, openTo, leads, door);
       return;
@@ -235,26 +316,23 @@ class Planner {
         `${address} is closed on the internet: other projects reach ${to} with a service binding`,
       );
     }
-    if (door && door.rules.length > 0) this.guard(door, address);
+    if (door && door.rules.length > 0 && !this.isClosing(address)) this.shut(door, address);
+    const isOpenByHand = found.doors.some(
+      (one) => one !== door && one.rules.length > 0 && one.hosts.includes(address),
+    );
     for (const lead of leads) {
-      if (lead.domain && this.mine(lead.worker)) {
-        this.closes.push({ do: "detach", address, domain: lead.domain });
-      } else if (!door) {
+      if (!kept && lead.domain && this.mine(lead.worker)) {
+        this.shuts.push({ do: "detach", address, domain: lead.domain });
+      } else if (!elsewhere && (!door || isOpenByHand)) {
         this.stops.push(
-          `${lead.address} still leads to the Worker ${lead.worker}, and Atrium did not make that. Take it away on Cloudflare to close ${address}`,
+          `${lead.address} still leads to the Worker ${lead.worker}, and Atrium does not change that. Take it away on Cloudflare to close ${address}`,
         );
       }
     }
   }
 
-  private guard({ id }: Door, address: string, open?: Open) {
-    const rule = open && this.found.rules[open];
-    this.closes.push({
-      do: "guard address",
-      address,
-      ...(open && rule !== undefined ? { open, rule } : {}),
-      door: id,
-    });
+  private shut({ id }: Door, address: string) {
+    this.shuts.push({ do: "guard address", address, door: id });
   }
 
   private obstacles(
@@ -271,6 +349,11 @@ class Planner {
           `${from} leads to the Worker ${worker} on Cloudflare, not to ${to} of ${project}`,
         );
       }
+    }
+    if (found.unread.has(address)) {
+      stops.push(
+        `Cloudflare does not show the DNS records of ${address}: ${found.unread.get(address)}`,
+      );
     }
     if (found.elsewhere.has(address)) {
       stops.push(`${address} leads somewhere else already, as its DNS records on Cloudflare say`);
@@ -300,7 +383,8 @@ class Planner {
     const rule = found.rules[open];
     const zone = zoneOf(found.zones, address);
     if (rule === undefined || !zone) return;
-    if (!this.mine(to)?.hasCode) {
+    const worker = this.mine(to);
+    if (!worker?.hasCode) {
       this.waits.push(`${address} opens once ${to} has its code`);
       return;
     }
@@ -312,17 +396,21 @@ class Planner {
       this.addresses.push(at, attach, { ...at, open, rule });
       return;
     }
-    const isNarrowed = this.closes.some(
+    const isNarrowed = this.narrows.some(
       (step) => step.do === "guard address" && step.address === address,
     );
-    if (!isNarrowed && !(door && isGuardedBy(door, rule))) {
+    const isPublic =
+      !door && domain && !found.doors.some(({ workers }) => workers.includes(worker.id));
+    if (isPublic) this.narrows.push({ ...at, open, rule });
+    else if (!isNarrowed && !(door && isGuardedBy(door, rule))) {
       this.addresses.push({ ...at, open, rule });
     }
     if (!domain || domain.off) this.attaches.push(attach);
   }
 
   plan(): ProjectPlan {
-    const { project, closes, notes } = this;
+    const { project, notes } = this;
+    const closes = [...this.shuts, ...this.narrows];
     const stops = [...new Set(this.stops)];
     return stops.length > 0
       ? { project, closes, steps: [], waits: [], stops, notes }
@@ -375,6 +463,7 @@ export function planOf(wanted: Wanted, found: Found): Plan {
     for (const one of components.filter(isIts)) planner.component(one);
     for (const one of resources.filter(isIts)) planner.resource(one);
     for (const one of planner.endpoints) planner.endpoint(one);
+    for (const one of components.filter(isIts)) planner.keepSignIn(one);
     return planner.plan();
   });
   return {

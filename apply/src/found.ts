@@ -17,6 +17,7 @@ export interface Thing {
 
 export interface FoundWorker extends Thing {
   hasCode: boolean;
+  hosts: string[];
 }
 
 export interface Door extends Thing {
@@ -41,6 +42,7 @@ export interface Found {
   zones: { id: string; name: string }[];
   rules: Partial<Record<Open, string>>;
   elsewhere: ReadonlySet<string>;
+  unread: ReadonlyMap<string, string>;
 }
 
 export const mark = "atrium-project";
@@ -63,7 +65,7 @@ export const zoneOf = (zones: Found["zones"], address: string) =>
 
 export function leadsTo({ address: from, domain }: Lead, address: string): boolean {
   if (domain) return from === address;
-  const host = hostOf(from.replace(/^\w+:\/\//, ""));
+  const host = hostOf(from);
   return host.startsWith("*") ? address.endsWith(host.slice(1)) : host === address;
 }
 
@@ -81,8 +83,59 @@ function needed(text: string | undefined, what: string): string {
 
 type Mark = Cloudflare.ResourceTagging.ResourceTaggingListResponse;
 type App = Partial<Cloudflare.ZeroTrust.Access.ApplicationListResponse.SelfHostedApplication>;
+type Worker = Cloudflare.Workers.Beta.Worker;
 
-const hostOf = (uri: string) => (uri.split("/")[0] ?? "").toLowerCase();
+const bare = (uri: string) =>
+  uri
+    .replace(/^\w+:\/\//, "")
+    .replace(/\/$/, "")
+    .toLowerCase();
+export const hostOf = (uri: string) => bare(uri).split("/")[0] ?? "";
+
+const hostsOf = ({ subdomain }: Partial<Worker>) => [
+  ...(subdomain?.url ? [hostOf(subdomain.url)] : []),
+  ...(subdomain?.preview_url_suffix ? [`*${hostOf(subdomain.preview_url_suffix)}`] : []),
+];
+
+function covers(one: string, other: string): boolean {
+  const end = one.slice(1);
+  if (one.startsWith("*") && other.startsWith("*")) {
+    return end.endsWith(other.slice(1)) || other.slice(1).endsWith(end);
+  }
+  return one.startsWith("*") ? other.endsWith(end) : one === other;
+}
+
+export const overlap = (one: string, other: string) => covers(one, other) || covers(other, one);
+
+function doorOf(app: App, project: { project?: string }): Door {
+  const { domain } = app;
+  const destinations = app.destinations ?? [];
+  const self_hosted_domains = app.self_hosted_domains ?? [];
+  const rules = app.policies ?? [];
+  const id = needed(app.id, "a sign-in");
+  const idsOf = (type: "worker" | "preview_worker") =>
+    destinations.flatMap((one) => (one.type === type ? [one.worker_id] : []));
+  const isChanged = destinations.some((one) => "overrides" in one && one.overrides?.length);
+  const uris = destinations.flatMap((one) => ("uri" in one && one.uri ? [one.uri] : []));
+  const places = new Set([domain ?? "", ...uris, ...self_hosted_domains].map(bare).filter(Boolean));
+  const others = destinations.filter((one) => !("uri" in one));
+  const isPlain =
+    places.size + others.length === 1 &&
+    ![...places].some((place) => place.includes("/")) &&
+    idsOf("preview_worker").length === 0;
+  return {
+    id,
+    name: app.name ?? id,
+    workers: idsOf("worker"),
+    previews: idsOf("preview_worker"),
+    hosts: [...new Set([...places].map(hostOf))],
+    rules: [
+      ...rules.map((rule) => rule.id ?? "made by hand"),
+      ...(isChanged ? ["made by hand"] : []),
+    ],
+    ...(isPlain ? project : {}),
+  };
+}
 
 async function buckets(cloudflare: Cloudflare, account_id: string) {
   const found: { id: string; name: string }[] = [];
@@ -131,7 +184,8 @@ async function marksIn(cloudflare: Cloudflare, account_id: string): Promise<Mark
       ...(cursor === undefined ? {} : { cursor }),
     });
     found.push(...page.result);
-    cursor = (page.result_info as { cursor?: string | null }).cursor ?? undefined;
+    const next = page.result_info as { cursor?: string | null; cursors?: { after?: string } };
+    cursor = next.cursor || next.cursors?.after || undefined;
   } while (cursor !== undefined);
   return found;
 }
@@ -147,17 +201,34 @@ export async function findIn(
     return project === undefined ? {} : { project };
   };
 
+  const unread = new Map<string, string>();
+  const orUnread = async <Item>(what: string, read: () => Promise<Item[]>) => {
+    try {
+      return await read();
+    } catch (error) {
+      unread.set(what, (error as Error).message);
+      return [];
+    }
+  };
+
   const storesHere = storesIn(cloudflare, account_id);
   const storesOf = async (type: ResourceType) => {
     const tag = storeTags[type];
     const isUsed =
       resources.some((resource) => resource.type === type) || marks.some((one) => one.type === tag);
-    const stores = isUsed ? await storesHere[type]() : [];
+    const stores = isUsed ? await orUnread(type, storesHere[type]) : [];
     return stores.map((store) => ({ ...store, ...projectOf(tag, store.id) }));
   };
 
   const [workers, apps, policies, domains, zones] = await Promise.all([
-    all(cloudflare.workers.beta.workers.list({ account_id })),
+    all(
+      cloudflare.workers.beta.workers.list({
+        account_id,
+        order_by: "name",
+        order: "asc",
+        per_page: 100,
+      }),
+    ),
     all(cloudflare.zeroTrust.access.applications.list({ account_id })) as Promise<App[]>,
     all(cloudflare.zeroTrust.access.policies.list({ account_id })),
     all(cloudflare.workers.domains.list({ account_id })),
@@ -172,8 +243,8 @@ export async function findIn(
   for (const { address, openTo } of endpoints) {
     const zone = zoneOf(zones, address);
     if (!isOpen(openTo) || attached.has(address) || !zone) continue;
-    const records = await all(
-      cloudflare.dns.records.list({ zone_id: zone.id, name: { exact: address } }),
+    const records = await orUnread(address, () =>
+      all(cloudflare.dns.records.list({ zone_id: zone.id, name: { exact: address } })),
     );
     if (records.some(({ type }) => ["A", "AAAA", "CNAME"].includes(type))) elsewhere.add(address);
   }
@@ -188,10 +259,11 @@ export async function findIn(
   };
 
   return {
-    workers: workers.map(({ id, name, deployed_on }) => ({
+    workers: workers.map(({ id, name, deployed_on, subdomain }) => ({
       id,
       name,
       hasCode: Boolean(deployed_on),
+      hosts: hostsOf({ subdomain }),
       ...projectOf("worker", id),
     })),
     stores: {
@@ -200,33 +272,15 @@ export async function findIn(
       queue: await storesOf("queue"),
       cache: await storesOf("cache"),
     },
-    doors: apps.map((app) => {
-      const { domain, destinations = [], self_hosted_domains = [], policies: rules = [] } = app;
-      const id = needed(app.id, "a sign-in");
-      const idsOf = (type: "worker" | "preview_worker") =>
-        destinations.flatMap((one) => (one.type === type ? [one.worker_id] : []));
-      const isChanged = destinations.some((one) => "overrides" in one && one.overrides?.length);
-      const uris = destinations.flatMap((one) => ("uri" in one && one.uri ? [one.uri] : []));
-      const hosts = [domain ?? "", ...uris, ...self_hosted_domains].map(hostOf).filter(Boolean);
-      return {
-        id,
-        name: app.name ?? id,
-        workers: idsOf("worker"),
-        previews: idsOf("preview_worker"),
-        hosts: [...new Set(hosts)],
-        rules: [
-          ...rules.map((rule) => rule.id ?? "made by hand"),
-          ...(isChanged ? ["made by hand"] : []),
-        ],
-        ...projectOf("access_application", id),
-      };
-    }),
+    doors: apps
+      .filter(({ type }) => type !== ("bookmark" as string))
+      .map((app) => doorOf(app, projectOf("access_application", app.id ?? ""))),
     leads: [
       ...domains.map(({ hostname, service, id, enabled }) => ({
         address: hostname,
         worker: service,
         domain: id,
-        off: !enabled,
+        off: enabled === false,
       })),
       ...routes
         .flat()
@@ -235,5 +289,17 @@ export async function findIn(
     zones: zones.map(({ id, name }) => ({ id, name })),
     rules: { ...ruleOf("internet"), ...ruleOf("sign-in"), ...ruleOf("platform") },
     elsewhere,
+    unread,
   };
 }
+
+export const foundNothing = ({ endpoints }: Wanted): Found => ({
+  workers: [],
+  stores: { database: [], "file-storage": [], queue: [], cache: [] },
+  doors: [],
+  leads: [],
+  zones: endpoints.map(({ address }) => ({ id: address, name: address })),
+  rules: ruleNames,
+  elsewhere: new Set(),
+  unread: new Map(),
+});

@@ -121,6 +121,7 @@ export interface Description {
   components: ReadonlyMap<string, Component>;
   resources: ReadonlyMap<string, Resource>;
   endpoints: ReadonlyMap<string, Endpoint>;
+  mistaken: readonly Endpoint[];
   taken: ReadonlySet<string>;
   faults: Fault[];
   claims: Claim[];
@@ -323,6 +324,7 @@ export function readDocuments(documents: Documents): Description {
   const components = new Map<string, Component>();
   const resources = new Map<string, Resource>();
   const endpoints = new Map<string, Endpoint>();
+  const mistaken: Endpoint[] = [];
   const taken = new Set<string>();
   const claims: Claim[] = [];
   const mentioned = new Set<string>();
@@ -391,6 +393,11 @@ export function readDocuments(documents: Documents): Description {
           openTo: fields.oneOf("openTo", audiences),
         };
       });
+      const { to, openTo } = specIn(documents.get(path));
+      const audience = audiences.find((one) => one === openTo);
+      if (endpoints.get(name)?.path !== path && isAddress(name) && audience) {
+        mistaken.push({ ...part, to: typeof to === "string" ? to : "", openTo: audience });
+      }
     }
   }
 
@@ -447,6 +454,7 @@ export function readDocuments(documents: Documents): Description {
     components,
     resources,
     endpoints,
+    mistaken,
     taken,
     faults,
     claims,
