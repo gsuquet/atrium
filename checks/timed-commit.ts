@@ -28,15 +28,19 @@ export async function timeCommit({ ask, key, name }: Asked) {
     return { found: JSON.parse(text), timing: answer.headers.get("Server-Timing") };
   };
 
-  const { found: preparation } = await post("prepare", { answers });
+  const timed = async (step: string, body: object) => {
+    const start = performance.now();
+    const answer = await post(step, body);
+    return { ...answer, milliseconds: Math.round(performance.now() - start) };
+  };
+
+  const { found: preparation, milliseconds: first } = await timed("prepare", { answers });
   if (preparation.state !== "ready") {
     throw new Error(`Atrium is not ready: ${JSON.stringify(preparation, null, 2)}`);
   }
-  const start = performance.now();
-  const { found, timing } = await post("press", { answers, seen: preparation.seen });
-  const milliseconds = Math.round(performance.now() - start);
+  const { found, timing, milliseconds } = await timed("press", { answers, seen: preparation.seen });
   if (found.outcome !== "saved") {
     throw new Error(`Atrium did not save it: ${JSON.stringify(found, null, 2)}`);
   }
-  return { run: String(found.run), parts: partsIn(timing), milliseconds };
+  return { run: String(found.run), first, parts: partsIn(timing), milliseconds };
 }

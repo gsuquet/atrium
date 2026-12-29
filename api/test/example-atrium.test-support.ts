@@ -1,3 +1,4 @@
+import { openPretend } from "@atrium/adapters/pretend";
 import {
   exampleGitHub,
   type GitHubStart,
@@ -33,7 +34,7 @@ export function start(setting: GitHubStart = {}) {
   const github = exampleGitHub({ files, ...setting });
   const lines: string[] = [];
   const atrium = createAtrium(
-    { repository, version: "version-1", fetch: github.fetch },
+    { pretend: openPretend(), repository, version: "version-1", fetch: github.fetch },
     (line) => void lines.push(line),
   );
   const ask = (...asked: Parameters<typeof send>) => atrium(send(...asked));

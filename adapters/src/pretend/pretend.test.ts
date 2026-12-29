@@ -1,4 +1,4 @@
-import { type MergedChange, ports } from "@atrium/core";
+import { type MergedChange, type Pressed, ports } from "@atrium/core";
 import { expect, it } from "vitest";
 import {
   type DeliveryStart,
@@ -9,7 +9,7 @@ import {
   keepsTheContractOfVersions,
   keepsTheContractOfVersionsThatWait,
 } from "../contract.ts";
-import { createPretend } from "./index.ts";
+import { createPretend, openPretend } from "./index.ts";
 
 const begin = (checks: "pass" | "wait") => (): DeliveryStart => {
   const { adapters, finishChecks, deliver } = createPretend({ checks });
@@ -57,4 +57,20 @@ it("brings a change to life step by step, at the pace it was given", async () =>
     { state: "starting" },
     { state: "works", at: "2026-12-29T12:00:02.000Z" },
   ]);
+});
+
+const pressed = { by: "sam", project: "garden" } as Pressed;
+
+it("starts again from the example after many changes, so that no visitor can fill it", async () => {
+  const open = openPretend();
+  const { revision: start } = await open().adapters.code.read();
+  for (let saved = 0; saved < 200; saved += 1) {
+    const { code } = open().adapters;
+    const { revision: base } = await code.read();
+    const edit = { kind: "write", documents: { "projects/garden/project.yaml": {} } } as const;
+    expect(await code.save({ base, edit, pressed })).toMatchObject({ id: expect.any(String) });
+  }
+  const { revision, documents } = await open().adapters.code.read();
+  expect(revision).toBe(start);
+  expect(documents.has("projects/garden/project.yaml")).toBe(false);
 });

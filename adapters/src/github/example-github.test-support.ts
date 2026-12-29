@@ -42,7 +42,7 @@ export interface GitHubStart {
   checks?: readonly string[];
   upToDate?: boolean;
   mergesItself?: boolean;
-  hidesChecks?: boolean;
+  hides?: "checks" | "pull requests";
   people?: Readonly<Record<string, { login: string; rights: Rights }>>;
 }
 
@@ -69,7 +69,7 @@ export function exampleGitHub({
   checks = [],
   upToDate = checks.length > 0,
   mergesItself = true,
-  hidesChecks = false,
+  hides,
   people = { "key-of-sam": { login: "sam", rights: "merge" } },
 }: GitHubStart = {}) {
   const commits = new Map<string, Commit>();
@@ -160,13 +160,14 @@ export function exampleGitHub({
     };
   };
 
-  function* historyOf(oid = ""): Generator<object | null> {
-    yield commitOf(oid);
-    const parent = commits.get(oid)?.parent;
-    if (parent) yield* historyOf(parent);
+  function* historyOf(oid = ""): Generator<{ oid: string }> {
+    const commit = commitOf(oid);
+    if (!commit) return;
+    yield commit;
+    yield* historyOf(commits.get(oid)?.parent);
   }
 
-  const commitOf = (oid = ""): object | null => {
+  const commitOf = (oid = ""): ({ oid: string } & Record<string, unknown>) | null => {
     const found = commits.get(oid);
     return found
       ? {
@@ -216,8 +217,14 @@ export function exampleGitHub({
       : { __typename: "CheckRun", ...check };
 
   function rollupOf(pull: Pull) {
-    if (hidesChecks) throw notAllowed();
-    return pull.checks.length > 0 ? { contexts: { nodes: pull.checks.map(checkOf) } } : null;
+    if (pull.checks.length === 0) return null;
+    const failed = checks.some((name) => latest(pull, name) === "FAILURE");
+    return {
+      state: failed ? "FAILURE" : "PENDING",
+      contexts: {
+        nodes: pull.checks.map((check) => (hides === "checks" ? notAllowed() : checkOf(check))),
+      },
+    };
   }
 
   const pullOf = (pull: Pull) => ({
@@ -229,7 +236,12 @@ export function exampleGitHub({
     baseRef: () => refOf("main"),
     isCrossRepository: pull.fromAFork,
     mergeCommit: commitOf(pull.mergeCommit),
-    commits: { nodes: [{ commit: commitOf(pull.first) }] },
+    commits: ({ first, last }: { first?: number; last?: number }) => {
+      const own = [...historyOf(pull.head)].reverse();
+      const from = own.findIndex((commit) => commit.oid === pull.first);
+      const nodes = own.slice(from).map((commit) => ({ commit }));
+      return { nodes: last ? nodes.slice(-last) : nodes.slice(0, first) };
+    },
     autoMergeRequest: pull.mergesItself ? { enabledAt: pull.createdAt } : null,
     statusCheckRollup: () => rollupOf(pull),
   });
@@ -239,6 +251,7 @@ export function exampleGitHub({
     autoMergeAllowed: mergesItself,
     defaultBranchRef: refOf("main"),
     pullRequest: ({ number }: { number: number }) => {
+      if (hides === "pull requests") throw notAllowed();
       const found = pulls.find((pull) => pull.number === number);
       if (found) return pullOf(found);
       throw new Fault("NOT_FOUND", `Could not resolve to a PullRequest with the number ${number}.`);
@@ -264,7 +277,7 @@ export function exampleGitHub({
     createPullRequest: { headRefName: string; title: string; body: string };
     mergePullRequest: Message & { pullRequestId: string; mergeMethod: string };
     enablePullRequestAutoMerge: Message & { pullRequestId: string; mergeMethod: string };
-    updatePullRequest: { pullRequestId: string; state: "CLOSED"; body: string };
+    updatePullRequest: { pullRequestId: string; state: "CLOSED"; title: string; body: string };
     updateRefs: { refUpdates: { name: string; afterOid: string }[] };
   }
   type Message = { commitHeadline: string; commitBody: string; expectedHeadOid: string };
@@ -318,9 +331,9 @@ export function exampleGitHub({
       queued.set(pull.number, () => merge(pull, commitHeadline, commitBody));
       return { pullRequest: pullOf(pull) };
     },
-    updatePullRequest({ pullRequestId, state, body }) {
+    updatePullRequest({ pullRequestId, state, title, body }) {
       const pull = open(pullRequestId);
-      Object.assign(pull, { state, body });
+      Object.assign(pull, { state, title, body });
       return { pullRequest: pullOf(pull) };
     },
     updateRefs({ refUpdates }) {
@@ -426,6 +439,10 @@ export function exampleGitHub({
     pulls,
     finishChecks,
     propose,
+    updateBranch(id: string) {
+      const pull = open(`pull-${id}`);
+      pull.head = commit(pull.branch, {}, "Merge branch 'main'").oid;
+    },
     push: (added: Files, message = "By hand", branch = "main") => commit(branch, added, message),
     branch: (name: string) => branches.set(name, mainHead()),
     branches: () => [...branches.keys()],

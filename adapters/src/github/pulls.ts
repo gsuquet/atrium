@@ -13,7 +13,7 @@ interface Check {
 export interface Pull {
   number: number;
   state: "OPEN" | "CLOSED" | "MERGED";
-  body: string;
+  title: string;
   headRefName: string;
   isCrossRepository: boolean;
   createdAt: string;
@@ -21,7 +21,7 @@ export interface Pull {
   mergedAt: string | null;
   mergeCommit: { oid: string } | null;
   commits: { nodes: { commit: { message: string; parents: { nodes: { oid: string }[] } } }[] };
-  statusCheckRollup: { contexts: { nodes: (Check | null)[] } } | null;
+  statusCheckRollup: { state: string; contexts: { nodes: (Check | null)[] } } | null;
 }
 
 export interface Landed {
@@ -36,16 +36,17 @@ export interface Main {
 }
 
 export const pull = `
-  number state body headRefName isCrossRepository createdAt
+  number state title headRefName isCrossRepository createdAt
   autoMergeRequest { enabledAt } mergedAt mergeCommit { oid }
   commits(first: 1) { nodes { commit { message parents(first: 1) { nodes { oid } } } } }
-  statusCheckRollup { contexts(first: 100) { nodes {
+  statusCheckRollup { state contexts(first: 100) { nodes {
     ... on CheckRun { name conclusion startedAt }
     ... on StatusContext { context state createdAt }
   } } }`;
 
 export const branchPrefix = "atrium/";
-export const cameLate = "Another change came first, so Atrium closed this one.";
+export const cameLate = "Another change came first";
+export const notMerged = "GitHub did not merge this";
 
 const fine = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 const waiting = ["PENDING", "EXPECTED"];
@@ -67,6 +68,16 @@ function failedCheck(checks: (Check | null)[], mustPass: readonly string[]): str
   });
 }
 
+function hasHiddenFailure({ statusCheckRollup: checks }: Pull): boolean {
+  if (!checks?.contexts.nodes.includes(null)) return false;
+  return checks.state === "FAILURE" || checks.state === "ERROR";
+}
+
+function whyClosed(title: string): "moved" | "stuck" | "closed" {
+  if (title.startsWith(cameLate)) return "moved";
+  return title.startsWith(notMerged) ? "stuck" : "closed";
+}
+
 export function withItsCommit(found: Pull, last: Landed[]): Pull {
   if (found.state !== "OPEN") return found;
   const commit = last.find(({ message }) =>
@@ -78,18 +89,20 @@ export function withItsCommit(found: Pull, last: Landed[]): Pull {
 }
 
 function stateOf(found: Pull, base: string | undefined, main: Main, now: number): ChangeState {
-  const { state, body, mergedAt, mergeCommit, statusCheckRollup } = found;
+  const { state, title, mergedAt, mergeCommit, statusCheckRollup } = found;
   if (state === "MERGED") {
     return { state: "merged", at: mergedAt ?? "", revision: mergeCommit?.oid ?? "" };
   }
   if (state === "CLOSED") {
-    return { state: "stopped", because: body.includes(cameLate) ? "moved" : "closed" };
+    return { state: "stopped", because: whyClosed(title) };
   }
   if (base !== main.head) return { state: "stopped", because: "moved" };
   const check = failedCheck(statusCheckRollup?.contexts.nodes ?? [], main.mustPass);
   if (check) return { state: "stopped", because: "check", check };
   const isLeft = !found.autoMergeRequest && now - Date.parse(found.createdAt) > longestWithoutMerge;
-  return isLeft ? { state: "stopped", because: "stuck" } : { state: "checking" };
+  return isLeft || hasHiddenFailure(found)
+    ? { state: "stopped", because: "stuck" }
+    : { state: "checking" };
 }
 
 export function changeIn(found: Pull, main: Main, now: number): Change | undefined {

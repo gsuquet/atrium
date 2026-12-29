@@ -1,3 +1,4 @@
+import { openPretend } from "@atrium/adapters/pretend";
 import { createAtrium } from "./atrium.ts";
 
 interface Env {
@@ -5,11 +6,16 @@ interface Env {
   VERSION?: { id: string };
 }
 
-let atrium: ReturnType<typeof createAtrium> | undefined;
+let pretend: ReturnType<typeof openPretend> | undefined;
 
 export default {
   fetch(request: Request, { GITHUB_REPOSITORY, VERSION }: Env): Promise<Response> {
-    atrium ??= createAtrium({ repository: GITHUB_REPOSITORY, version: VERSION?.id });
+    pretend ??= openPretend();
+    const atrium = createAtrium({
+      pretend,
+      repository: GITHUB_REPOSITORY,
+      version: VERSION?.id,
+    });
     return atrium(request);
   },
 };

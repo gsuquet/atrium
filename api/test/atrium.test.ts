@@ -70,10 +70,11 @@ it("says which tools are real", async () => {
 
 it("is timed from outside, with one real commit", async () => {
   const { github, askAt } = start();
-  const { run, parts, milliseconds } = await timeCommit({ ask: askAt, key, name: "garden" });
+  const { run, first, parts, milliseconds } = await timeCommit({ ask: askAt, key, name: "garden" });
   expect(run).toBe("1");
   expect(github.file("projects/garden/project.yaml")).toBeDefined();
   expect(parts.map(({ part }) => part)).toEqual(["sign-in", "read", "propose", "merge"]);
+  expect(first).toBeGreaterThanOrEqual(0);
   expect(milliseconds).toBeGreaterThanOrEqual(0);
 });
 

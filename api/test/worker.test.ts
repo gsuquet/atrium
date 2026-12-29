@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { exampleGitHub, files, key, repository, send } from "./example-atrium.test-support.ts";
+import {
+  answers,
+  exampleGitHub,
+  files,
+  key,
+  repository,
+  send,
+} from "./example-atrium.test-support.ts";
 
 async function freshWorker() {
   vi.resetModules();
@@ -19,6 +26,24 @@ it("answers in a preview, where nothing is set", async () => {
   const answer = await (await freshWorker()).fetch(send("status", undefined, ""), {});
   expect(answer.status).toBe(200);
   expect(answer.headers.get("Atrium-Version")).toBeNull();
+});
+
+it("takes the settings of each request, because Cloudflare may keep a Worker awake", async () => {
+  const worker = await freshWorker();
+  const versionWith = async (id: string) =>
+    (await worker.fetch(send("status", undefined, ""), { VERSION: { id } })).headers.get(
+      "Atrium-Version",
+    );
+  expect([await versionWith("one"), await versionWith("two")]).toEqual(["one", "two"]);
+});
+
+it("keeps what a visitor started until the next request", async () => {
+  const worker = await freshWorker();
+  const ask = async (address: string, body?: object) =>
+    (await worker.fetch(send(address, body, ""), {})).json();
+  const { seen } = (await ask("paths/project/prepare", { answers })) as { seen: string };
+  await ask("paths/project/press", { answers, seen });
+  expect(JSON.stringify(await ask("projects"))).toContain("garden");
 });
 
 it("takes no key when it knows no repository", async () => {

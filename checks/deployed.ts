@@ -8,7 +8,8 @@ const why = await whyNotLive({
   ask: (path) => fetch(new URL(path, address), { signal: AbortSignal.timeout(10_000) }),
   version,
   pause: () => setTimeout(3000),
-  tries: 60,
+  now: Date.now,
+  patience: 180_000,
 });
 if (why) throw new Error(`Version ${version} is not live on ${address}: ${why}`);
 console.log(`Version ${version} of Atrium answers on ${address}`);

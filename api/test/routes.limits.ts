@@ -1,3 +1,4 @@
+import { openPretend } from "@atrium/adapters/pretend";
 import { describe, expect, it } from "vitest";
 import limits from "../../limits.json" with { type: "json" };
 import { createAtrium } from "../src/atrium.ts";
@@ -6,6 +7,7 @@ import { answers, exampleGitHub, files, repository, send } from "./example-atriu
 const projects = 10;
 const componentsOfEach = 4;
 const runs = 31;
+const pretend = openPretend();
 
 for (let project = 0; project < projects; project += 1) {
   const folder = `projects/project-${project}`;
@@ -23,7 +25,7 @@ const changes = 100;
 
 async function busyGitHub() {
   const github = exampleGitHub({ files });
-  const atrium = createAtrium({ repository, fetch: github.fetch }, () => {});
+  const atrium = createAtrium({ pretend, repository, fetch: github.fetch }, () => {});
   const prepared = await atrium(send("paths/project/prepare", { answers }));
   const { seen } = (await prepared.json()) as { seen: string };
   await atrium(send("paths/project/press", { answers, seen }));
@@ -35,7 +37,9 @@ async function busyGitHub() {
     github.propose({ branch: `atrium/${made}` }).state = first?.state ?? "OPEN";
   }
   github.branch("by-hand");
-  for (let made = 0; made < pullRequestsOfOthers; made += 1) github.propose({ branch: "by-hand" });
+  for (let made = 0; made < pullRequestsOfOthers; made += 1) {
+    github.propose({ branch: "by-hand", body: "A long story. ".repeat(500) });
+  }
   return github;
 }
 
@@ -44,6 +48,7 @@ async function measured(address: string, body?: (seen: string) => object) {
   const answersOfGitHub: string[] = [];
   const recorded = createAtrium(
     {
+      pretend,
       repository,
       fetch: async (url, init) => {
         const answer = await github.fetch(url, init);
@@ -63,6 +68,7 @@ async function measured(address: string, body?: (seen: string) => object) {
   let next = 0;
   const replayed = createAtrium(
     {
+      pretend,
       repository,
       fetch: async () => {
         next += 1;

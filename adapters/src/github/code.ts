@@ -7,6 +7,7 @@ import {
   changeIn,
   type Landed,
   type Main,
+  notMerged,
   type Pull,
   pull,
   withItsCommit,
@@ -66,22 +67,25 @@ const tree = (inside: string) => `name object {
 }`;
 const entries = tree(tree(tree("name object { ... on Blob { text isTruncated } }")));
 
+const newest = `newest: defaultBranchRef { target { ... on Commit {
+  history(first: 5) { nodes { oid message committedDate } }
+} } }`;
+
 const readFiles = inRepository(`files: defaultBranchRef { target { ... on Commit {
   tree { entries { ${entries} } }
 } } }`);
 const readPlace = inRepository("");
 const readPull = inRepository(
   `pullRequest(number: $number) { ${pull} }
-  newest: defaultBranchRef { target { ... on Commit {
-    history(first: 5) { nodes { oid message committedDate } }
-  } } }`,
+  ${newest}`,
   ", $number: Int!",
 );
 const listPulls = inRepository(
   `pullRequests(first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
     pageInfo { hasNextPage endCursor }
     nodes { ${pull} }
-  }`,
+  }
+  ${newest}`,
   ", $after: String",
 );
 const mostPages = 3;
@@ -112,8 +116,11 @@ const removeBranch = `mutation($refs: UpdateRefsInput!) {
 const nothing = "0".repeat(40);
 
 const pauses = [300, 900, 0];
-const notMerged = (fault: unknown) =>
-  `GitHub did not merge this: ${fault instanceof Error ? fault.message : fault}`;
+const messageOf = (fault: unknown) => (fault instanceof Error ? fault.message : String(fault));
+const readyAlready = /(clean|unstable) status/;
+interface Newest {
+  newest: { target: { history: { nodes: Landed[] } } };
+}
 
 export interface Setting {
   ask: Ask;
@@ -205,17 +212,27 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
     await ask("merge", how, { merge: input });
   }
 
-  const takeBack = (place: Place, { id, headRefName }: Proposed, body: string) =>
+  const takeBack = (
+    place: Place,
+    { id, headRefName }: Proposed,
+    pressed: Pressed,
+    why: string,
+    fault?: unknown,
+  ) =>
     ask("take back", withdraw, {
-      pull: { pullRequestId: id, state: "CLOSED", body },
+      pull: {
+        pullRequestId: id,
+        state: "CLOSED",
+        title: `${why}: ${titleOf(pressed)}`,
+        body: `${why}${fault ? `: ${messageOf(fault)}` : ""}. Atrium closed it.`,
+      },
       ...without(place, headRefName),
     });
 
   async function lookAt(number: number) {
-    const { found, main } = await inPlace<{
-      pullRequest: Pull;
-      newest: { target: { history: { nodes: Landed[] } } };
-    }>("follow", readPull, { number });
+    const { found, main } = await inPlace<{ pullRequest: Pull } & Newest>("follow", readPull, {
+      number,
+    });
     return { pull: withItsCommit(found.pullRequest, found.newest.target.history.nodes), main };
   }
 
@@ -237,20 +254,20 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
         fault = error;
       }
       if (isForbidden(fault)) {
-        await takeBack(place, made, notMerged(fault));
+        await takeBack(place, made, pressed, notMerged, fault);
         return "refused";
       }
-      if (String(fault).includes("clean status")) how = mergeNow;
+      if (readyAlready.test(messageOf(fault))) how = mergeNow;
       await pause(wait);
       const seen = await lookAt(made.number).catch(() => undefined);
       if (seen?.pull.state === "MERGED" || seen?.pull.autoMergeRequest) return saved;
       head = seen?.main.head ?? head;
     }
     if (head === base) {
-      await takeBack(place, made, notMerged(fault));
+      await takeBack(place, made, pressed, notMerged, fault);
       throw fault;
     }
-    await takeBack(place, made, cameLate);
+    await takeBack(place, made, pressed, cameLate);
     return "moved";
   }
 
@@ -278,14 +295,15 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
   }
 
   const pageAfter = (after: string | null) =>
-    inPlace<{ pullRequests: Page }>("list", listPulls, { after });
+    inPlace<{ pullRequests: Page } & Newest>("list", listPulls, { after });
 
   async function* lastChanges(): AsyncGenerator<Change> {
     let page = await pageAfter(null);
     for (let read = 1; ; read += 1) {
       const { nodes, pageInfo } = page.found.pullRequests;
+      const landed = page.found.newest.target.history.nodes;
       for (const one of nodes) {
-        const change = changeIn(one, page.main, now());
+        const change = changeIn(withItsCommit(one, landed), page.main, now());
         if (change) yield change;
       }
       if (!pageInfo.hasNextPage || read === mostPages) return;
@@ -311,7 +329,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
         const { pull, main } = await lookAt(Number(id));
         return changeIn(pull, main, now());
       } catch (error) {
-        if (error instanceof GitHubFault && error.about === "pullRequest") return undefined;
+        if (error instanceof GitHubFault && error.type === "NOT_FOUND") return undefined;
         throw error;
       }
     },

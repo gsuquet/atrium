@@ -2,7 +2,8 @@ interface Look {
   ask: (path: string) => Promise<Response>;
   version: string;
   pause: () => Promise<void>;
-  tries: number;
+  now: () => number;
+  patience: number;
 }
 
 export function deploymentIn(report: string): { address: string; version: string } {
@@ -26,11 +27,10 @@ async function whyNotYet({ ask, version }: Look): Promise<string | undefined> {
 }
 
 export async function whyNotLive(look: Look): Promise<string | undefined> {
-  let why: string | undefined;
-  for (let turn = 0; turn < look.tries; turn += 1) {
-    if (turn > 0) await look.pause();
-    why = await whyNotYet(look).catch((error: unknown) => String(error));
-    if (!why) return undefined;
+  const end = look.now() + look.patience;
+  while (true) {
+    const why = await whyNotYet(look).catch((error: unknown) => String(error));
+    if (!why || look.now() >= end) return why;
+    await look.pause();
   }
-  return why;
 }

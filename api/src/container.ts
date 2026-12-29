@@ -1,3 +1,4 @@
+import { openPretend } from "@atrium/adapters/pretend";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
@@ -5,7 +6,7 @@ import { createAtrium } from "./atrium.ts";
 
 const root = "website/dist";
 const { ATRIUM_PRETEND_PERSON: person, GITHUB_REPOSITORY: repository, PORT = 8787 } = process.env;
-const atrium = createAtrium({ person, repository });
+const atrium = createAtrium({ pretend: openPretend(person), repository });
 const site = new Hono();
 site.all("/api/*", (c) => atrium(c.req.raw));
 site.use(serveStatic({ root }));

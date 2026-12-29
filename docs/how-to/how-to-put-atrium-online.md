@@ -9,11 +9,14 @@ own GitHub key reaches GitHub, with the rights of that key. Atrium does not keep
 
 ## Connect Cloudflare
 
-You need a Cloudflare account. The free plan is enough.
+You need a Cloudflare account with a `workers.dev` address: the
+[Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page shows it, or offers to choose one.
+The free plan is enough.
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open **Workers & Pages**,
    select **Create application**, then **GitHub**, and choose this repository.
-2. Name the Worker `atrium`, as in [`api/wrangler.jsonc`](../../api/wrangler.jsonc). With another name the build fails.
+2. Name the Worker `atrium`, as in [`api/wrangler.jsonc`](../../api/wrangler.jsonc). With another name,
+   Cloudflare opens a pull request that changes the name in that file.
 3. Fill in the build. The root directory stays `/`.
 
     | Setting | Value |
@@ -69,9 +72,7 @@ This starts a project in a repository of yours, and tells how long each part too
    [`api/wrangler.jsonc`](../../api/wrangler.jsonc), change it there and merge the change.
 
 4. Create a [fine-grained key](https://github.com/settings/personal-access-tokens/new) for this repository only, for one
-   day, with **Contents** and **Pull requests** set to **Read and write**. If `main` has checks that must pass, add
-   **Commit statuses**, **Read-only**.
-5. Start a project with it.
+   day, with **Contents** and **Pull requests** set to **Read and write**. 5. Start a project with it.
 
     ```sh
     export ATRIUM_URL=https://atrium.<your subdomain>.workers.dev
@@ -79,8 +80,9 @@ This starts a project in a repository of yours, and tells how long each part too
     mise run measure:commit garden
     ```
 
-The first run after a few quiet minutes also starts the Worker, so do one run then, and one right after it. The page
-of the Worker in the dashboard, under **Metrics**, tells the processor time: the free plan allows 10 ms for a request.
+The first run after a few quiet minutes also starts the Worker, so do one run then, and one right after it: the last
+line, the question before the commit, holds that start. The page of the Worker in the dashboard, under **Metrics**,
+tells the processor time: the free plan allows 10 ms for a request.
 
 Use another name for each run. The repository then has one more merged pull request, and one more commit on `main` in
 your name.
@@ -96,11 +98,13 @@ two settings make sure that changes go in one by one:
 Without them, `mise run measure:commit` fails. The status of Atrium says that GitHub does not work, to a request that
 brings its key.
 
-Four more things to know:
+Five more things to know:
 
 * Write the rule as a ruleset. Atrium does not see the older branch protection rules.
 * Do not ask for a review or a merge queue in it: nobody would answer, and the change would wait.
-* When a change stopped because another one came first, close its pull request. If somebody updates its branch instead,
-  GitHub still merges it.
+* When a change stopped, because another one came first or because a check failed, close its pull request. If somebody
+  updates its branch or runs the check again instead, GitHub still merges it.
+* A fine-grained key cannot see the checks of GitHub Actions in a private repository. Atrium then says that the change
+  is stuck, not which check failed.
 * Atrium trusts everybody who can write to the repository: they can write a commit that looks like one of Atrium. It
   looks for its changes in the last 300 pull requests.

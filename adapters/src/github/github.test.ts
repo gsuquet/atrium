@@ -141,6 +141,16 @@ describe("What GitHub writes", () => {
     });
   });
 
+  it("reads its own file again when the same list is in it twice", async () => {
+    const { code } = connect();
+    const { revision: base } = await code.read();
+    const same = ["sam", "lea"];
+    const document = { owners: same, members: same };
+    const edit = { kind: "write", documents: { [garden]: document } } as const;
+    await code.save({ base, edit, pressed });
+    expect((await code.read()).documents.get(garden)).toEqual(document);
+  });
+
   it("keeps a long title under the hundred characters that a commit may have", async () => {
     const { github, code } = connect();
     const { revision } = await code.read();
@@ -223,6 +233,7 @@ describe("When something is in the way on GitHub", () => {
     github.loseNextAnswer("mergePullRequest");
     expect(await press({ code })).toEqual({ id: "1" });
     const { oid: revision } = github.head() ?? {};
+    expect(await code.changes(listed)).toMatchObject([{ state: "merged", revision }]);
     github.push({ "people/kim.yaml": "{}\n" });
     expect(github.pulls).toMatchObject([{ state: "OPEN" }]);
     expect(await code.change("1")).toMatchObject({ state: "merged", revision });
@@ -241,6 +252,23 @@ describe("When something is in the way on GitHub", () => {
     github.beforeNext("enablePullRequestAutoMerge", () => github.finishChecks("1"));
     expect(await press({ code })).toEqual({ id: "1" });
     expect(await code.change("1")).toMatchObject({ state: "merged" });
+  });
+
+  it("merges the change itself when only a check that need not pass is not green", async () => {
+    const { github, code } = connect(waits);
+    github.beforeNext("enablePullRequestAutoMerge", () => {
+      github.finishChecks("1");
+      throw new Error("Pull request is in unstable status");
+    });
+    expect(await press({ code })).toEqual({ id: "1" });
+    expect(await code.change("1")).toMatchObject({ state: "merged" });
+  });
+
+  it("still knows its change when somebody updates the branch", async () => {
+    const { github, code } = connect(waits);
+    await press({ code });
+    github.updateBranch("1");
+    expect(await code.change("1")).toMatchObject({ pressed, state: "checking" });
   });
 
   it("does not merge past the checks when GitHub does not take the wait", async () => {
@@ -278,11 +306,24 @@ describe("When something is in the way on GitHub", () => {
   });
 
   it("goes on when the key may not see the checks", async () => {
-    const { github, code } = connect({ ...waits, hidesChecks: true });
+    const { github, code } = connect({ ...waits, hides: "checks" });
     expect(await press({ code })).toEqual({ id: "1" });
     expect(await code.change("1")).toMatchObject({ state: "checking" });
     github.finishChecks("1");
     expect(await code.changes(listed)).toMatchObject([{ state: "merged" }]);
+  });
+
+  it("says that a change is stuck when a check failed that the key may not see", async () => {
+    const { github, code } = connect({ ...waits, hides: "checks" });
+    await press({ code });
+    github.finishChecks("1", "types");
+    expect(await code.change("1")).toMatchObject({ state: "stopped", because: "stuck" });
+  });
+
+  it("does not take a change that the key may not see for one that never was", async () => {
+    const { code } = connect({ hides: "pull requests" });
+    await press({ code });
+    await expect(code.change("1")).rejects.toThrow("not accessible");
   });
 
   it("says that it is refused only when nothing of the change is left", async () => {
@@ -327,6 +368,7 @@ describe("When something is in the way on GitHub", () => {
     await expect(press({ code })).rejects.toThrow("Commits must have verified signatures");
     gone(github);
     expect(github.pulls[0]?.body).toContain("Commits must have verified signatures");
+    expect(await code.changes(listed)).toMatchObject([{ state: "stopped", because: "stuck" }]);
   });
 
   it.each([
@@ -402,7 +444,7 @@ describe("What GitHub lists", () => {
     const { github, code } = connect();
     await press({ code });
     github.branch("fix-a-typo");
-    for (let made = 0; made < 120; made += 1) github.propose({ branch: "fix-a-typo" });
+    for (let made = 0; made < 250; made += 1) github.propose({ branch: "fix-a-typo" });
     expect((await code.changes({ ...listed, last: 1 })).map(({ id }) => id)).toEqual(["1"]);
   });
 

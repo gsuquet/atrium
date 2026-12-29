@@ -1,11 +1,11 @@
 import { createGitHub, type Told } from "@atrium/adapters/github";
-import { openPretend } from "@atrium/adapters/pretend";
+import type { openPretend } from "@atrium/adapters/pretend";
 import type { Adapters, Delivery } from "@atrium/core";
 import type { Open } from "./app.ts";
 
 export interface Setting {
   repository: string | undefined;
-  person?: string | undefined;
+  pretend: ReturnType<typeof openPretend>;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -18,8 +18,7 @@ const notYet: Delivery = {
 const keyIn = (request: Request) =>
   /^bearer +(\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
 
-export function openWith({ repository, person: pretended, fetch }: Setting) {
-  const pretend = openPretend(pretended);
+export function openWith({ repository, pretend, fetch }: Setting) {
   return (tell: (told: Told) => void): Open =>
     async (request) => {
       if (!request.headers.has("Authorization")) return pretend();
