@@ -1,6 +1,6 @@
 import type { Held, Preview, Version } from "@atrium/core";
 import type { Place } from "./place.ts";
-import { type Checked, checksOf, isFromAtrium, rollup } from "./pulls.ts";
+import { type Checked, checksOf, isOfAtrium, rollup } from "./pulls.ts";
 import { versionInside } from "./record.ts";
 
 export interface Merged {
@@ -65,7 +65,7 @@ export const waiting = `id number title headRefName isCrossRepository isDraft ba
 
 const plainLogin = (login: string) => login.replace(/\[bot\]$/, "");
 
-export const isMergedBy = ({ mergedBy }: Merged, viewer: string) =>
+export const isMergedBy = ({ mergedBy }: Pick<Merged, "mergedBy">, viewer: string) =>
   mergedBy !== null && viewer !== "" && plainLogin(mergedBy.login) === plainLogin(viewer);
 
 export interface Landed {
@@ -81,7 +81,7 @@ function versionIn(commit: Landing, viewer: string): Version | undefined {
     if (pulls.length > 0) return undefined;
     return { id: oid, name: oid.slice(0, 7), note: message.split("\n", 1)[0] ?? "" };
   }
-  const isOurs = isMergedBy(pull, viewer) || (isFromAtrium(pull) && pull.viewerDidAuthor);
+  const isOurs = isMergedBy(pull, viewer) || (isOfAtrium(pull) && pull.viewerDidAuthor);
   const written = isOurs ? versionInside(message) : undefined;
   return written ?? { id: pull.headRefOid, name: pull.headRefName, note: pull.title };
 }
@@ -134,7 +134,7 @@ function previewOf(found: Waiting, main: Place): Preview {
 const isPreview = (found: Waiting, main: Place) =>
   !found.isDraft &&
   !found.isCrossRepository &&
-  !isFromAtrium(found) &&
+  !isOfAtrium(found) &&
   found.baseRefName === main.branch;
 
 export const isReady = ({ checks, works, fits }: Preview) =>

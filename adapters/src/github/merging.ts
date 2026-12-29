@@ -38,8 +38,15 @@ export interface Newest {
 
 export type Content = { files: object[] } | { commit: string };
 
-const inRepository = (fields: string, more = "") =>
-  `query($owner: String!, $name: String!${more}) {
+interface Query {
+  fields?: string;
+  declared?: string;
+  fragments?: string;
+  variables?: object;
+}
+
+const inRepository = (fields: string, declared: string) =>
+  `query($owner: String!, $name: String!${declared}) {
     repository(owner: $owner, name: $name) { ${place} ${fields} }
   }`;
 
@@ -93,17 +100,20 @@ export function mergingIn({ ask, askToWrite, address, pause, alone }: MergingSet
   const [owner, name] = address.split("/");
   let known: Place | undefined;
 
-  async function inPlace<Found>(doing: string, fields: string, variables = {}, more = "") {
+  async function inPlace<Found>(
+    doing: string,
+    { fields = "", declared = "", fragments = "", variables = {} }: Query = {},
+  ) {
     const answer = await ask<{ repository: Repository & Found }>(
       doing,
-      inRepository(fields, more),
+      `${inRepository(fields, declared)} ${fragments}`,
       { owner, name, ...variables },
     );
     known = placeOf(answer.repository, { address, alone });
     return { found: answer.repository, main: known };
   }
 
-  const look = async () => (await inPlace("look", "")).main;
+  const look = async () => (await inPlace("look")).main;
   const lastSeen = async () => known ?? (await look());
 
   const without = ({ id, head: { length } }: Place, branch: string) => ({
@@ -114,12 +124,11 @@ export function mergingIn({ ask, askToWrite, address, pause, alone }: MergingSet
   });
 
   async function lookAt(number: number) {
-    const { found, main } = await inPlace<{ pullRequest: Pull } & Newest>(
-      "follow",
-      readPull,
-      { number },
-      ", $number: Int!",
-    );
+    const { found, main } = await inPlace<{ pullRequest: Pull } & Newest>("follow", {
+      fields: readPull,
+      declared: ", $number: Int!",
+      variables: { number },
+    });
     return { pull: withItsCommit(found.pullRequest, found.newest.target.history.nodes), main };
   }
 

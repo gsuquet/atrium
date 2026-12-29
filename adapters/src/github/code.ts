@@ -1,10 +1,20 @@
 import type { Change, Code, Proposal, Saved } from "@atrium/core";
-import { type Ask, isMissing, type Told } from "./client.ts";
+import { type Ask, isMissing, pullName, type Told } from "./client.ts";
 import type { Components } from "./components.ts";
 import { documentsIn, type Entry, fileOf, isWritten } from "./files.ts";
 import { mergingIn, type Newest, newest } from "./merging.ts";
-import { notOneByOne } from "./place.ts";
-import { changeIn, isCameLate, type Pull, pull, withItsCommit } from "./pulls.ts";
+import { notOneByOne, type Place } from "./place.ts";
+import {
+  changeIn,
+  isCameLate,
+  isOfAtrium,
+  type Landed,
+  type Pull,
+  pull,
+  pullFragment,
+  pullsNumbered,
+  withItsCommit,
+} from "./pulls.ts";
 import { recordOf } from "./record.ts";
 import { type Last, tidy } from "./tidy.ts";
 
@@ -30,12 +40,33 @@ const listPulls = `pullRequests(
 }
 ${newest}`;
 const mostPages = 3;
+const listNumbers = `pullRequests(
+  first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }
+) {
+  pageInfo { hasNextPage endCursor }
+  nodes { number state headRefName isCrossRepository viewerDidAuthor }
+}`;
+const mostAtOnce = 100;
+
+interface Numbered extends Pick<Page, "pageInfo"> {
+  nodes: Pick<Pull, "number" | "state" | "headRefName" | "isCrossRepository" | "viewerDidAuthor">[];
+}
+
+export interface Asked {
+  isFirst: boolean;
+  waiting: readonly string[];
+  settled: readonly string[];
+  repositories: readonly string[];
+}
+
+const isNumber = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 
 export interface Lately {
   revision: string;
   works: boolean;
-  changes: Change[];
+  changes: { change: Change; isOpen: boolean }[];
   gone: string[];
+  unread: readonly string[];
   tidy(): Promise<void>;
 }
 
@@ -63,7 +94,7 @@ export function createCode({
   components,
 }: Setting) {
   const main = mergingIn({ ask, askToWrite, address: repository, pause, alone });
-  const isOurs = ({ viewerDidAuthor }: Pull) => !alone || viewerDidAuthor;
+  const isOurs = ({ viewerDidAuthor }: Pick<Pull, "viewerDidAuthor">) => !alone || viewerDidAuthor;
 
   async function save(proposal: Proposal): Promise<Saved> {
     const { base, edit, pressed } = proposal;
@@ -88,58 +119,106 @@ export function createCode({
   }
 
   const pageAfter = (after: string | null) =>
-    main.inPlace<{ pullRequests: Page } & Newest>("list", listPulls, { after }, ", $after: String");
+    main.inPlace<{ pullRequests: Page } & Newest>("list", {
+      fields: listPulls,
+      declared: ", $after: String",
+      variables: { after },
+    });
 
-  async function* lastPulls(most: number): AsyncGenerator<Last> {
+  function lastOf(place: Place, landed: Landed[], pull: Pull): Last | undefined {
+    if (!isOurs(pull)) return undefined;
+    const change = changeIn(withItsCommit(pull, landed), place, now());
+    if (!change) return undefined;
+    const takeBack = (why: string) => main.takeBack(place, pull, change.pressed, why);
+    return { pull, change, takeBack };
+  }
+
+  async function* lastPulls(): AsyncGenerator<Last> {
     let page = await pageAfter(null);
     for (let read = 1; ; read += 1) {
       const { main: place, found } = page;
       const landed = found.newest.target.history.nodes;
       for (const one of found.pullRequests.nodes) {
-        if (!isOurs(one)) continue;
-        const change = changeIn(withItsCommit(one, landed), place, now());
-        if (!change) continue;
-        const takeBack = (why: string) => main.takeBack(place, one, change.pressed, why);
-        yield { pull: one, change, takeBack };
+        const last = lastOf(place, landed, one);
+        if (last) yield last;
       }
-      if (!found.pullRequests.pageInfo.hasNextPage || read === most) return;
+      if (!found.pullRequests.pageInfo.hasNextPage || read === mostPages) return;
       page = await pageAfter(found.pullRequests.pageInfo.endCursor);
     }
   }
 
   async function described(isAsked: (change: Change) => boolean, last: number) {
     const found: Change[] = [];
-    for await (const { pull, change } of lastPulls(mostPages)) {
+    for await (const { pull, change } of lastPulls()) {
       if (!isCameLate(pull) && isAsked(change)) found.push(change);
       if (found.length === last) break;
     }
     return found;
   }
 
-  async function readLately(most: number) {
-    const found: Last[] = [];
-    for await (const one of lastPulls(most)) found.push(one);
-    return { found, place: await main.lastSeen() };
+  async function lastNumbers(most: number, settled: ReadonlySet<string>): Promise<number[]> {
+    const numbers: number[] = [];
+    let after: string | null = null;
+    for (let read = 0; read < most; read += 1) {
+      const variables: { after: string | null } = { after };
+      const { found } = await main.inPlace<{ pullRequests: Numbered }>("list", {
+        fields: listNumbers,
+        declared: ", $after: String",
+        variables,
+      });
+      const { nodes, pageInfo } = found.pullRequests;
+      for (const one of nodes) {
+        const isSettled = one.state !== "OPEN" && settled.has(String(one.number));
+        if (isOurs(one) && isOfAtrium(one) && !isSettled) numbers.push(one.number);
+      }
+      if (!pageInfo.hasNextPage) break;
+      after = pageInfo.endCursor;
+    }
+    return numbers;
   }
 
-  async function lately({
-    isFirst,
-    repositories,
-  }: {
-    isFirst: boolean;
-    repositories: readonly string[];
-  }): Promise<Lately> {
-    const [{ found, place }, moved = []] = await Promise.all([
-      readLately(isFirst ? mostPages : 1),
-      components?.last(repositories).catch(() => []),
+  async function lookAtAll(numbers: readonly number[]): Promise<Last[]> {
+    const { found, main: place } = await main.inPlace<Record<string, Pull | null> & Newest>(
+      "follow",
+      { fields: `${pullsNumbered(numbers, "...pull")} ${newest}`, fragments: pullFragment },
+    );
+    const landed = found.newest.target.history.nodes;
+    return numbers.flatMap((number) => {
+      const pull = found[`${pullName}${number}`];
+      return (pull && lastOf(place, landed, pull)) ?? [];
+    });
+  }
+
+  async function ownLately({ isFirst, waiting, settled }: Asked): Promise<Last[]> {
+    const last = await lastNumbers(isFirst ? mostPages : 1, new Set(settled));
+    const numbers = [...new Set([...last, ...waiting.filter(isNumber).map(Number)])];
+    const parts = Array.from({ length: Math.ceil(numbers.length / mostAtOnce) }, (_, part) =>
+      numbers.slice(part * mostAtOnce, (part + 1) * mostAtOnce),
+    );
+    return (await Promise.all(parts.map(lookAtAll))).flat();
+  }
+
+  async function lately(asked: Asked): Promise<Lately> {
+    const waiting = asked.waiting.filter((id) => !isNumber(id));
+    const { repositories } = asked;
+    const [own, moved] = await Promise.all([
+      ownLately(asked),
+      repositories.length > 0
+        ? components?.last({ repositories, waiting, settled: asked.settled }).catch(() => undefined)
+        : undefined,
     ]);
-    const all = [...found, ...moved];
+    const place = await main.lastSeen();
+    const { found = [], unread = waiting } = moved ?? {};
+    const all = [...own, ...found];
     const isGone = ({ pull }: Last) => isCameLate(pull);
     return {
       revision: place.head,
       works: place.oneByOne,
-      changes: all.filter((one) => !isGone(one)).map(({ change }) => change),
+      changes: all
+        .filter((one) => !isGone(one))
+        .map(({ pull, change }) => ({ change, isOpen: pull.state === "OPEN" })),
       gone: all.filter(isGone).map(({ change }) => change.id),
+      unread,
       tidy: () => tidy(all, now()),
     };
   }
@@ -150,14 +229,14 @@ export function createCode({
     async read() {
       const { found, main: place } = await main.inPlace<{
         files: { target: { tree: { entries: Entry[] } } };
-      }>("read", readFiles);
+      }>("read", { fields: readFiles });
       const { entries } = found.files.target.tree;
       return { revision: place.head, documents: new Map(documentsIn(entries)) };
     },
     versions: async (repositories) => (await components?.versions(repositories)) ?? new Map(),
     save,
     async change(id) {
-      if (!/^\d{1,9}$/.test(id)) return components?.change(id);
+      if (!isNumber(id)) return components?.change(id);
       try {
         const { pull, main: place } = await main.lookAt(Number(id));
         return isOurs(pull) ? changeIn(pull, place, now()) : undefined;
@@ -169,11 +248,14 @@ export function createCode({
     async changes({ by, projects, repositories, last }) {
       const isAsked = ({ pressed }: Change) =>
         pressed.by === by || projects.includes(pressed.project);
-      const [own, moved = []] = await Promise.all([
+      const [own, moved] = await Promise.all([
         described(isAsked, last),
-        components?.last(repositories),
+        components?.last({ repositories, waiting: [], settled: [] }),
       ]);
-      return [...own, ...moved.filter(({ pull }) => !isCameLate(pull)).map(({ change }) => change)]
+      return [
+        ...own,
+        ...(moved?.found ?? []).filter(({ pull }) => !isCameLate(pull)).map(({ change }) => change),
+      ]
         .filter(isAsked)
         .sort((one, other) => pressedAt(other) - pressedAt(one))
         .slice(0, last);

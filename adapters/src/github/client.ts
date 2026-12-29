@@ -50,7 +50,13 @@ export const isMissing = (error: unknown, about: string) =>
 export const messageOf = (fault: unknown) =>
   fault instanceof Error ? fault.message : String(fault);
 
-const isHidden = (path: (string | number)[] = [], message = "") =>
+export const pullName = "pull_";
+
+const isOneMissing = (path: (string | number)[], type?: string) =>
+  type === "NOT_FOUND" && String(path.at(-1)).startsWith(pullName);
+
+const isHidden = (path: (string | number)[] = [], message = "", type?: string) =>
+  isOneMissing(path, type) ||
   path.includes("statusCheckRollup") ||
   path.includes("deployments") ||
   (path.at(-1) === "rules" && message.startsWith("Upgrade to GitHub"));
@@ -104,7 +110,7 @@ export function connectTo(connection: Connection): Ask {
     const { data, errors } = await answerOf(
       await send(connection, "graphql", { query, variables }),
     );
-    const first = errors?.find(({ path, message }) => !isHidden(path, message));
+    const first = errors?.find(({ path, message, type }) => !isHidden(path, message, type));
     if (first) throw new GitHubFault(first.message, first.type, first.path?.at(-1));
     return data as Data;
   }
@@ -119,8 +125,8 @@ export function connectToMany(connection: Connection): AskMany {
     );
     if (!data) throw new GitHubFault(errors[0]?.message ?? "GitHub answered nothing");
     const found = new Map(Object.entries(data as Record<string, Data | null>));
-    for (const { path, message } of errors) {
-      if (isHidden(path, message)) continue;
+    for (const { path, message, type } of errors) {
+      if (isHidden(path, message, type)) continue;
       const about = String(path?.[0]);
       connection.tell?.({ doing: `read ${about}`, milliseconds: 0, fault: message });
       found.delete(about);

@@ -1,4 +1,5 @@
 import type { Change, ChangeState, Preview } from "@atrium/core";
+import { pullName } from "./client.ts";
 import { lineIn, pressedIn } from "./record.ts";
 
 interface Check {
@@ -48,6 +49,13 @@ export const pull = `
   commits(first: 1) { nodes { commit { message parents(first: 1) { nodes { oid } } } } }
   ${rollup}`;
 
+export const pullFragment = `fragment pull on PullRequest { ${pull} }`;
+
+export const pullsNumbered = (numbers: readonly number[], fields: string) =>
+  numbers
+    .map((number) => `${pullName}${number}: pullRequest(number: ${number}) { ${fields} }`)
+    .join(" ");
+
 export const branchPrefix = "atrium/";
 export const cameLate = "Another change came first";
 export const notMerged = "GitHub did not merge this";
@@ -56,11 +64,13 @@ const stoppedByAnother = "Git changed first";
 
 const fine = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 const waiting = ["PENDING", "EXPECTED"];
+const notStarted = "9999";
 const longestWithoutMerge = 60_000;
 const longestAfterHiddenFailure = 3_600_000;
 
 function endsOf(checks: (Check | null)[]): (name: string) => string | undefined {
-  const startOf = ({ startedAt, createdAt }: Check) => startedAt ?? createdAt ?? "";
+  const startOf = ({ startedAt, createdAt, conclusion }: Check) =>
+    startedAt ?? createdAt ?? (conclusion ? "" : notStarted);
   const last = new Map<string, Check>();
   for (const check of checks) {
     if (!check) continue;
@@ -149,14 +159,11 @@ function stateOf(found: Pull, base: string | undefined, main: Main, now: number)
 export const isCameLate = ({ state, title }: Pull) =>
   state === "CLOSED" && title.startsWith(cameLate);
 
-export const isFromAtrium = ({
-  isCrossRepository,
-  headRefName,
-}: Pick<Pull, "isCrossRepository" | "headRefName">) =>
-  !isCrossRepository && headRefName.startsWith(branchPrefix);
+export const isOfAtrium = (one: Pick<Pull, "isCrossRepository" | "headRefName">) =>
+  !one.isCrossRepository && one.headRefName.startsWith(branchPrefix);
 
 export function changeIn(found: Pull, main: Main, now: number): Change | undefined {
-  if (!isFromAtrium(found)) return undefined;
+  if (!isOfAtrium(found)) return undefined;
   const [first] = found.commits.nodes;
   const pressed = pressedIn(first?.commit.message ?? "");
   if (!pressed) return undefined;

@@ -502,7 +502,7 @@ describe("What moved in a repository", () => {
 });
 
 describe("The last changes, for the index", () => {
-  const first = { isFirst: true, repositories: [site, other] };
+  const first = { isFirst: true, waiting: [], settled: [], repositories: [site, other] };
   const late = 5 * 60_000;
 
   it("are also those of the repositories of components", async () => {
@@ -511,7 +511,10 @@ describe("The last changes, for the index", () => {
     await move("live", photos?.id);
     const revision = place.head()?.oid;
     expect((await lately(first)).changes).toMatchObject([
-      { id: "sam.site.3", state: "merged", revision, repository: site },
+      {
+        change: { id: "sam.site.3", state: "merged", revision, repository: site },
+        isOpen: false,
+      },
     ]);
     expect((await lately({ ...first, repositories: [] })).changes).toEqual([]);
   });
@@ -521,7 +524,32 @@ describe("The last changes, for the index", () => {
     const [photos] = (await versions())?.previews ?? [];
     await move("live", photos?.id);
     projects.loseNextAnswer("r0: repository");
-    expect(await lately(first)).toMatchObject({ works: true, changes: [], gone: [] });
+    const waiting = ["7", "sam.site.3"];
+    expect(await lately({ ...first, waiting })).toMatchObject({
+      ...{ works: true, changes: [], gone: [] },
+      unread: ["sam.site.3"],
+    });
+  });
+
+  it("say which ones they did not look at, and which ones are not there", async () => {
+    const { lately } = start();
+    const waiting = ["sam.site.1", "sam.site.999", "sam.gone.4"];
+
+    expect((await lately({ ...first, waiting })).unread).toEqual(["sam.gone.4"]);
+    expect((await lately({ ...first, waiting, repositories: [] })).unread).toEqual(waiting);
+  });
+
+  it("include a way back that waits, however many came later", async () => {
+    const { place, lately, move, versions } = start();
+    const [hello] = (await versions())?.older ?? [];
+    await move("back", hello?.id);
+    for (let made = 0; made < 25; made += 1) place.propose({ branch: "photos" });
+    expect((await lately(first)).changes).toEqual([]);
+    const { changes, unread } = await lately({ ...first, waiting: ["sam.site.4"] });
+    expect(changes).toMatchObject([
+      { change: { id: "sam.site.4", state: "checking" }, isOpen: true },
+    ]);
+    expect(unread).toEqual([]);
   });
 
   it.each([
@@ -536,12 +564,16 @@ describe("The last changes, for the index", () => {
     written.length = 0;
     const { changes, tidy } = await lately(first);
     await tidy();
-    expect(changes).toMatchObject([{ id: "sam.site.4", state: "stopped", because }]);
+    expect(changes).toMatchObject([
+      { change: { id: "sam.site.4", state: "stopped", because }, isOpen: true },
+    ]);
     expect(place.pulls.map(({ state }) => state)).toEqual(["MERGED", "MERGED", "OPEN", "CLOSED"]);
     expect(place.branches()).toContain("photos");
     expect(place.branches().filter((name) => name.startsWith("atrium/"))).toEqual([]);
     expect(written).toEqual(["sam/site"]);
-    expect((await lately(first)).changes).toEqual(changes);
+    expect((await lately(first)).changes).toEqual(
+      changes.map((one) => ({ ...one, isOpen: false })),
+    );
   });
 });
 
