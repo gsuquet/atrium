@@ -16,7 +16,7 @@
   "timerProcessorMilliseconds": 10,
   "timerRowsWritten": 2,
   "websiteEveryPageCompressedKilobytes": 200,
-  "websiteFirstVisitCompressedKilobytes": 132,
+  "websiteFirstVisitCompressedKilobytes": 110,
   "websiteMainContentMilliseconds": 2000,
   "workerCompressedKilobytes": 150
 }
