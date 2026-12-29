@@ -44,6 +44,7 @@ export interface Platform {
   limits: Limits;
   retiredDays: number;
   notRetired: string[];
+  reserved: string[];
   places: ReadonlyMap<string, Place>;
 }
 
@@ -127,6 +128,20 @@ const limitsOf = (fields: Fields): Limits => ({
   cost: fields.number("cost"),
 });
 
+export const isAddress = (value: string) =>
+  value.length <= 253 &&
+  value.includes(".") &&
+  value.split(".").every((label) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(label));
+
+function reservedIn(fields: Fields): string[] {
+  const reserved = fields.texts("reserved").map((address) => address.toLowerCase());
+  const wrong = reserved.find((address) => !isAddress(address));
+  if (wrong !== undefined) {
+    throw new Unreadable(`spec.reserved holds “${wrong}”, which is not an address`);
+  }
+  return reserved;
+}
+
 function platformOf(fields: Fields): Platform {
   const places = fields.section("places");
   return {
@@ -135,6 +150,7 @@ function platformOf(fields: Fields): Platform {
     limits: limitsOf(fields.section("limits")),
     retiredDays: fields.whole("retiredDays", 3650),
     notRetired: fields.texts("notRetired"),
+    reserved: reservedIn(fields),
     places: new Map(
       places.keys().map((id) => {
         const place = places.section(id);
@@ -183,20 +199,33 @@ function retiredOf(fields: Fields): { retired?: Retired } {
   };
 }
 
+function hostIn(text: string): string {
+  let end = text.length;
+  for (;;) {
+    while (end > 0 && text[end - 1] === ".") end -= 1;
+    const colon = end > 0 ? text.lastIndexOf(":", end - 1) : -1;
+    if (colon >= 0 && /^0*(443|80|22)$/.test(text.slice(colon + 1, end))) end = colon;
+    else return text.slice(0, end).toLowerCase();
+  }
+}
+
+function nameIn(text: string): string {
+  let end = text.length;
+  for (;;) {
+    if (end > 0 && text[end - 1] === "/") end -= 1;
+    else if (text.slice(Math.max(0, end - 4), end).toLowerCase() === ".git") end -= 4;
+    else return text.slice(0, end);
+  }
+}
+
 export function repositoryAt(address: string): string {
   const [host = "", ...path] = address
     .trim()
-    .replace(/^git@([^:/]+):/i, "$1/")
-    .replace(/^(https?|ssh):\/\/(git@)?/i, "")
+    .replace(/^[^:/@]+@([^:/]+):(?!\d+\/)/, "$1/")
+    .replace(/^[a-z+]+:\/\//i, "")
+    .replace(/^[^/@]*@/, "")
     .split("/");
-  const name = path.join("/").replace(/\/$/, "");
-  return [
-    host
-      .toLowerCase()
-      .replace(/:(443|80|22)$/, "")
-      .replace(/\.$/, ""),
-    name.replace(/(\.git)+$/i, ""),
-  ].join("/");
+  return `${hostIn(host)}/${nameIn(path.join("/").replace(/^\/+/, ""))}`;
 }
 
 function sourceOf(fields: Fields): Component["source"] {
@@ -342,11 +371,14 @@ export function readDocuments(documents: Documents): Description {
         ...retiredOf(fields),
       }));
     } else {
-      add(endpoints, (fields) => ({
-        ...part,
-        to: componentIn(owner, fields.text("to")),
-        openTo: fields.oneOf("openTo", audiences),
-      }));
+      add(endpoints, (fields) => {
+        if (!isAddress(name)) throw new Unreadable(`${name} is not an address`);
+        return {
+          ...part,
+          to: componentIn(owner, fields.text("to")),
+          openTo: fields.oneOf("openTo", audiences),
+        };
+      });
     }
   }
 

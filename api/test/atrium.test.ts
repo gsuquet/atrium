@@ -58,10 +58,12 @@ it("shows the pretend projects without a key, and does not ask GitHub", async ()
   expect(lines).toEqual([]);
 });
 
-it.each(["Bearer another-key", "Bearer", "Basic c2FtOmtleQ=="])(
+it.each([`Bearer ${"another-key".repeat(9)}`, `Bearer ${key}!`, "Bearer", "Basic c2FtOmtleQ=="])(
   "does not let %s in",
   async (authorization) => {
-    expect((await start().ask("me", undefined, authorization)).status).toBe(401);
+    const { ask, lines } = start();
+    expect((await ask("me", undefined, authorization)).status).toBe(401);
+    expect(lines).toEqual([]);
   },
 );
 
@@ -83,6 +85,32 @@ it("says that GitHub does not answer when nobody can sign in", async () => {
   });
   expect(answer.headers.get("Cache-Control")).toBe("no-store");
   expect(lines.at(-1)).toContain("lost");
+});
+
+it("does not let a key in that GitHub does not know", async () => {
+  expect((await start({ people: {} }).ask("me")).status).toBe(401);
+});
+
+it("writes down a short line, however long the address is", async () => {
+  const { lines, ask } = start();
+  await ask("x".repeat(8000));
+  expect(lines.at(-1)?.length).toBeLessThan(1000);
+});
+
+it("does not read more than an answer can hold", async () => {
+  const { askAt } = start();
+  const text = JSON.stringify({ answers: { name: "x".repeat(70_000) } });
+  const stream = new Response(text).body;
+  for (const body of [text, stream]) {
+    const answer = await askAt("/api/v1/paths/project/prepare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      ...(body === stream ? { duplex: "half" } : {}),
+    });
+    expect(answer.status).toBe(413);
+    expect(await answer.json()).toEqual({ error: "Send less" });
+  }
 });
 
 it("writes down why it proposed nothing", async () => {
@@ -112,4 +140,8 @@ it("says why there is nothing to time", async () => {
   const time = (token: string) => timeCommit({ ask: askAt, key: token, name: "garden" });
   await expect(time(key)).rejects.toThrow("platform.yaml has a mistake");
   await expect(time("another-key")).rejects.toThrow("401");
+  const lost = start();
+  const withoutKey = (path: string, { method = "POST", body = null }: RequestInit) =>
+    lost.askAt(path, { method, body, headers: { "Content-Type": "application/json" } });
+  await expect(timeCommit({ ask: withoutKey, key, name: "garden" })).rejects.toThrow("pretend");
 });

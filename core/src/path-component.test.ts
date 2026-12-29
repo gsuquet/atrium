@@ -280,3 +280,20 @@ it("does not take the repository of a project that a person may only look at", (
   expect(prepareAs("lea", "component", asked, changes).fault("source")).toContain("somebody else");
   expect(prepareAs("sam", "component", asked, changes).state).toBe("ready");
 });
+
+it.each([
+  [
+    { source: "https://Code.example.com/lea/plants.git" },
+    "The repository",
+    "code.example.com/lea/plants",
+  ],
+  [{ from: "image", source: "a.example/b:1" }, "The image", "a.example/b:1"],
+])("names what it runs before you press: %j", (answers, name, value) => {
+  const { row, press } = prepareAs("lea", "component", {
+    project: "shop",
+    name: "gift-cards",
+    ...answers,
+  });
+  expect(row(name)).toBe(value);
+  expect(JSON.stringify(press?.edit)).toContain(value);
+});

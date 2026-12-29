@@ -1,4 +1,4 @@
-import { createGitHub, type Told } from "@atrium/adapters/github";
+import { createGitHub, isKey, type Told } from "@atrium/adapters/github";
 import type { openPretend } from "@atrium/adapters/pretend";
 import type { Adapters, Delivery } from "@atrium/core";
 import type { Open } from "./app.ts";
@@ -15,8 +15,10 @@ const notYet: Delivery = {
   progress: async () => new Map(),
 };
 
-const keyIn = (request: Request) =>
-  /^bearer +(\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
+function keyIn(request: Request): string | undefined {
+  const key = /^bearer +(\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
+  return key && isKey(key) ? key : undefined;
+}
 
 export function openWith({ repository, pretend, fetch }: Setting) {
   return (tell: (told: Told) => void): Open =>

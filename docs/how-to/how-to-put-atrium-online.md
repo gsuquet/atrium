@@ -1,7 +1,7 @@
 # How to put Atrium online
 
-Cloudflare builds Atrium from Git: each branch gets a preview, and `main` is live. You connect it once, in about ten
-minutes. After that, a merge is a deployment.
+Cloudflare builds Atrium from Git: what is on `main` is live. You connect it once, in about ten minutes. After that, a
+merge is a deployment.
 
 Until people can sign in, everybody who opens this Atrium sees the made-up projects of the pretend tools, and shares
 them: what one visitor starts, another may see, until Cloudflare restarts the Worker or 200 changes are made. Only a
@@ -13,28 +13,41 @@ You need a Cloudflare account with a `workers.dev` address: the
 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page shows it, or offers to choose one.
 The free plan is enough.
 
-1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open **Workers & Pages**,
+1. Create a [custom token](https://dash.cloudflare.com/profile/api-tokens) for the builds, for this account only and for
+   no zone. The one that Cloudflare makes by itself can also change the addresses of all your domains.
+
+    | Permission | Access |
+    |---|---|
+    | Account, Workers Scripts | Edit |
+    | Account, Account Settings | Read |
+    | User, User Details | Read |
+    | User, Memberships | Read |
+
+2. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open **Workers & Pages**,
    select **Create application**, then **GitHub**, and choose this repository.
-2. Name the Worker `atrium`, as in [`api/wrangler.jsonc`](../../api/wrangler.jsonc). With another name,
+3. Name the Worker `atrium`, as in [`api/wrangler.jsonc`](../../api/wrangler.jsonc). With another name,
    Cloudflare opens a pull request that changes the name in that file.
-3. Fill in the build. The root directory stays `/`.
+4. Fill in the build. The root directory stays `/`.
 
     | Setting | Value |
     |---|---|
     | Build command | `npx vite build website` |
     | Deploy command | `.mise/tasks/deploy` |
-    | Preview command | `npx wrangler preview --config api/wrangler.jsonc` |
+    | API token | The one of step 1 |
+    | Builds for other branches | Off |
 
-4. Select **Save and Deploy**, and look in the log of this first build that it uses the Node.js version of
+    A build runs the code of its branch, with the token of the live Atrium. So only `main` may build.
+
+5. Select **Save and Deploy**. Then open **Settings** > **Build** of the Worker, and check that **Enable Preview
+   Builds** is off and that the token is yours. Look in the log of the first build that it uses the Node.js version of
    [`.node-version`](../../.node-version).
 
 The deploy command waits until the new version answers. If it does not within three minutes, Atrium goes back to the
 version before and the build is red. The very first version has none before it, so it stays. Let one build run at a
-time, as the free plan does: two at once could take each other back. Cloudflare writes the address of each preview on
-its pull request.
+time, as the free plan does: two at once could take each other back.
 
-A preview does not get the variables of the live Atrium, so it knows no GitHub repository and shows the made-up
-projects only.
+To see a branch before it is merged, run it on your computer. Previews at Cloudflare are safe only from another account,
+where no live Atrium runs.
 
 ## Time a real commit
 
@@ -66,6 +79,7 @@ This starts a project in a repository of yours, and tells how long each part too
       name: platform
     spec:
       domains: [example.com]
+      reserved: [example.com, atrium.example.com]
       first: cheapest
       limits:
         projects: 20

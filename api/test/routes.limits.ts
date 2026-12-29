@@ -7,6 +7,7 @@ import {
   exampleGitHub,
   file,
   files,
+  people,
   repository,
   send,
 } from "./example-atrium.test-support.ts";
@@ -39,7 +40,7 @@ const pullRequestsOfOthers = 300;
 const changes = 100;
 
 async function busyGitHub() {
-  const github = exampleGitHub({ files });
+  const github = exampleGitHub({ files, people });
   const atrium = createAtrium({ pretend, repository, fetch: github.fetch }, () => {});
   const prepared = await atrium(send("paths/project/prepare", { answers }));
   const { seen } = (await prepared.json()) as { seen: string };

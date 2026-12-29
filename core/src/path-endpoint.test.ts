@@ -234,3 +234,107 @@ describe("Change who can reach it", () => {
     expect(choices("what")).toEqual(["shop.example.com"]);
   });
 });
+
+describe("An address that is not free to take", () => {
+  const platform = {
+    ...documentOf("platform.yaml"),
+    reserved: ["example.com", "login.example.com"],
+  };
+  const kept = { "platform.yaml": platform };
+  const open = (who: string, what: string, name: string, changes = {}) =>
+    prepareAs(who, "endpoint", { what, name }, { ...kept, ...changes });
+
+  it.each(["example.com", "login.example.com", "eu.login.example.com"])(
+    "is %s, which the platform keeps",
+    (name) => {
+      expect(open("lea", "storefront", name).fault("name")).toBe(
+        `The platform keeps ${name} for itself. Choose another address.`,
+      );
+    },
+  );
+
+  it("does not stop the others under a domain that the platform keeps", () => {
+    expect(open("lea", "storefront", "gifts.example.com").state).toBe("ready");
+  });
+
+  it("is not proposed", () => {
+    const path = `${shop}/components/login.yaml`;
+    const login = { ...documentOf(`${shop}/components/orders.yaml`), repository: "a.example/b/c" };
+    const { question } = prepareAs(
+      "lea",
+      "endpoint",
+      { what: "login" },
+      { ...kept, [path]: login },
+    );
+    expect(question("name")).toMatchObject({ value: "login-2.example.com" });
+    expect(question("name")?.fault).toBeUndefined();
+  });
+
+  it("is one under the address of another project, but not under your own", () => {
+    expect(open("sam", "atrium", "pay.shop.example.com").fault("name")).toBe(
+      "shop.example.com belongs to another project, so only that project can open pay.shop.example.com.",
+    );
+    expect(open("lea", "storefront", "pay.shop.example.com").state).toBe("ready");
+  });
+
+  it("stays yours when another project has the one above it", () => {
+    const own = {
+      "projects/atrium/endpoints/pay.shop.example.com.yaml": { to: "atrium", openTo: "nobody" },
+    };
+    const again = { what: "atrium", name: "pay.shop.example.com", who: "platform" };
+    expect(prepareAs("sam", "endpoint", again, own).state).toBe("ready");
+  });
+
+  it("is the one that projects at home share, and not what is under it", () => {
+    expect(open("lea", "storefront", "home.example.com").fault("name")).toBe(
+      "The platform keeps home.example.com for itself. Choose another address.",
+    );
+    const held = { "projects/atrium/endpoints/home.example.com.yaml": openTo("nobody") };
+    const reserved = { ...documentOf("platform.yaml"), reserved: ["home.example.com"] };
+    const changes = {
+      ...held,
+      "platform.yaml": reserved,
+      [`${shop}/project.yaml`]: homeShop,
+    };
+    const { question } = prepareAs("lea", "endpoint", { what: "orders" }, changes);
+    expect(question("name")).toMatchObject({ value: "orders.home.example.com" });
+    expect(question("name")?.fault).toBeUndefined();
+  });
+
+  it("does not stop the others when a project has the domain itself", () => {
+    const own = { [`${shop}/endpoints/example.com.yaml`]: openTo("internet") };
+    expect(prepareAs("sam", "endpoint", { what: "atrium", name: "a.example.com" }, own).state).toBe(
+      "ready",
+    );
+  });
+
+  it("does not stop a domain of the platform that lies under it", () => {
+    const platform = {
+      ...documentOf("platform.yaml"),
+      domains: ["apps.lab.example.com"],
+      reserved: ["example.com"],
+    };
+    const above = { "projects/blog/endpoints/lab.example.com.yaml": openTo("nobody") };
+    expect(
+      prepareAs(
+        "lea",
+        "endpoint",
+        { what: "orders" },
+        { ...above, "platform.yaml": platform },
+      ).question("name"),
+    ).not.toHaveProperty("fault");
+  });
+
+  it("cannot be opened again by the undo once it is closed", () => {
+    const own = { [`${shop}/endpoints/login.example.com.yaml`]: openTo("platform") };
+    const close = prepareAs(
+      "lea",
+      "reach",
+      { what: "login.example.com", who: "nobody" },
+      { ...kept, ...own },
+    );
+    expect(close.undo).toEqual({
+      never: "You cannot undo this. login.example.com is not an address that Atrium can open.",
+    });
+  });
+});

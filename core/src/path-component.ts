@@ -144,6 +144,7 @@ export const component: Path = {
     if (isObstacle(chosen)) return chosen;
 
     const { place, cost } = chosen;
+    const runsFrom = from === "repository" ? repositoryAt(source) : source;
     const store = stored && `${name}-${suffixes[stored]}`;
     const { check, obstacle } = costsOf(world, project.owner, cost);
     const storeTaken = store && takenName(world, store);
@@ -156,6 +157,7 @@ export const component: Path = {
       summary: `Add a ${lower(typeNames[type])} called ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, `${name}, in ${project.name}`),
+        row(from === "repository" ? "The repository" : "The image", runsFrom),
         runsRow(chosen),
         ...(store && stored
           ? [
@@ -184,7 +186,7 @@ export const component: Path = {
       edit: write({
         [partPath(project.name, "components", name)]: {
           type,
-          [from]: from === "repository" ? repositoryAt(source) : source,
+          [from]: runsFrom,
           runs: place.id,
           uses: store ? [store] : [],
         },

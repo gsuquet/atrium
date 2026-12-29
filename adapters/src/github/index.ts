@@ -2,7 +2,7 @@ import { type Connection, connectTo } from "./client.ts";
 import { createCode, type Setting } from "./code.ts";
 import { visitorOf } from "./sign-in.ts";
 
-export type { Told } from "./client.ts";
+export { isKey, type Told } from "./client.ts";
 
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));

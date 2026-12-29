@@ -12,7 +12,7 @@ import type {
   Type,
 } from "./description.ts";
 import { lastChanges, latestRuns } from "./follow.ts";
-import { answered, type Following, look } from "./look.ts";
+import { type Following, look, readVersions } from "./look.ts";
 import { isObstacle, type Obstacle, specAt } from "./path.ts";
 import { canComeBack, versionOf } from "./path-common.ts";
 import { canHaveEndpoint } from "./path-endpoint.ts";
@@ -200,14 +200,13 @@ const showsVersions = (world: World, component: Component) =>
 
 async function versionsSeen(adapters: Adapters, world: World, components: readonly Component[]) {
   const shown = components.filter((component) => showsVersions(world, component));
-  const repositories = [...new Set(shown.flatMap((one) => repositoryOf(one) ?? []))];
-  const found =
-    repositories.length > 0 ? await answered(adapters.code.versions(repositories)) : undefined;
+  const repositories = shown.flatMap((one) => repositoryOf(one) ?? []);
+  const found = repositories.length > 0 ? await readVersions(adapters, repositories) : undefined;
   const movable = previewed(world);
   return new Map(
     shown.map((component): [string, VersionsSeen | "unknown"] => {
       if (!found) return [component.name, "unknown"];
-      const versions = found.value.get(repositoryOf(component) ?? "");
+      const versions = found.get(repositoryOf(component) ?? "");
       const { live, previews = [], older = [] } = versions ?? {};
       const { runs, next, neverRan } = onLive(
         world.runs,

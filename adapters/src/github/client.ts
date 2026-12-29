@@ -29,6 +29,10 @@ export class GitHubFault extends Error {
   }
 }
 
+const key = /^(gh[a-z]|github_pat)_[\w.-]{20,1000}$/;
+
+export const isKey = (text: string) => key.test(text);
+
 export const isForbidden = (error: unknown) =>
   error instanceof GitHubFault && error.type === "FORBIDDEN";
 
