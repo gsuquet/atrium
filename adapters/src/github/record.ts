@@ -45,6 +45,8 @@ export function titleOf({ project, summary }: Pressed): string {
 
 const skipsChecks = /\[(?=(skip|no|ci|actions)\b)/gi;
 
+export const harmless = (text: string) => text.replace(skipsChecks, "(");
+
 const written = (value: object) => JSON.stringify(value).replace(skipsChecks, "\\u005b");
 
 export const recordOf = (pressed: Pressed) => mark + written(pressed);

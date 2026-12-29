@@ -8,6 +8,7 @@ export interface Merged {
   title: string;
   headRefName: string;
   headRefOid: string;
+  baseRefName: string;
   isCrossRepository: boolean;
   viewerDidAuthor: boolean;
   mergedBy: { __typename: string; login: string } | null;
@@ -50,7 +51,7 @@ export interface Waiting extends Checked {
   };
 }
 
-export const merged = `number title headRefName headRefOid isCrossRepository viewerDidAuthor
+export const merged = `number title headRefName headRefOid baseRefName isCrossRepository viewerDidAuthor
   mergedBy { __typename login }`;
 
 export const history = `history(first: 20) { nodes {
@@ -98,9 +99,11 @@ function versionSaidIn(pull: Merged & Proposed, message: string, viewer: string)
   return isMergedBy(pull, viewer) ? versionInside(message) : undefined;
 }
 
-function versionIn(commit: Landing, viewer: string): Version | undefined {
+function versionIn(commit: Landing, branch: string, viewer: string): Version | undefined {
   const { oid, message, associatedPullRequests } = commit;
-  const pulls = associatedPullRequests?.nodes.filter(({ mergeCommit }) => mergeCommit) ?? [];
+  const pulls = (associatedPullRequests?.nodes ?? []).filter(
+    ({ mergeCommit, baseRefName }) => mergeCommit && baseRefName === branch,
+  );
   const pull = pulls.find(({ mergeCommit }) => mergeCommit?.oid === oid);
   if (!pull) {
     if (pulls.length > 0) return undefined;
@@ -110,12 +113,16 @@ function versionIn(commit: Landing, viewer: string): Version | undefined {
   return said ?? { id: pull.headRefOid, name: pull.headRefName, note: pull.title };
 }
 
-export function landedIn(commits: readonly Landing[], head: string, viewer: string): Landed[] {
+export function landedIn(
+  commits: readonly Landing[],
+  { head, branch }: Place,
+  viewer: string,
+): Landed[] {
   const byId = new Map(commits.map((commit) => [commit.oid, commit]));
   const landed: Landed[] = [];
   let commit = byId.get(head);
   while (commit) {
-    const version = versionIn(commit, viewer);
+    const version = versionIn(commit, branch, viewer);
     if (version) landed.push({ version: textsOf(version), commit });
     commit = byId.get(commit.parents.nodes[0]?.oid ?? "");
   }

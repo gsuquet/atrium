@@ -1,4 +1,11 @@
-import type { Change, Code, Proposal, Saved, Versions } from "@atrium/core";
+import {
+  type Change,
+  type Code,
+  type Proposal,
+  type Saved,
+  unreadVersions,
+  type Versions,
+} from "@atrium/core";
 import { type Ask, isMissing, pullName, type Told } from "./client.ts";
 import type { Components } from "./components.ts";
 import { documentsIn, type Entry, fileOf, isWritten } from "./files.ts";
@@ -244,7 +251,10 @@ export function createCode({
       const { entries } = found.files.target.tree;
       return { revision: place.head, documents: new Map(documentsIn(entries)) };
     },
-    versions: async (repositories) => (await readVersions(repositories)).found,
+    async versions(repositories) {
+      const { found, unread } = await readVersions(repositories);
+      return new Map([...found, ...unread.map((one) => [one, unreadVersions] as const)]);
+    },
     save,
     async change(id) {
       if (!isNumber(id)) return components?.change(id);

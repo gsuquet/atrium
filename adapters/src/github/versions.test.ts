@@ -471,6 +471,32 @@ describe("Put it live, when it is hard", () => {
   });
 });
 
+describe("A title or a branch of others", () => {
+  it("cannot keep the main branch from being built", async () => {
+    const { place, move, versions } = start();
+    const pull = place.pulls[2];
+    if (pull) pull.title = "docs: words [skip ci]";
+    await move("live", (await versions())?.previews[0]?.id);
+    expect(place.head()?.message).toContain("docs: words (skip ci] (#3)");
+    expect(place.head()?.message).not.toContain("[skip ci]");
+  });
+
+  it("does not hide a commit that also went into another branch", async () => {
+    const { place, versions } = start();
+    const { oid } = place.push({ x: "1" }, "By hand");
+    place.branch("release-1");
+    place.propose({ branch: "release-1", into: "release" });
+    const pull = place.pulls.at(-1);
+    if (pull)
+      Object.assign(pull, {
+        state: "MERGED",
+        mergeCommit: place.pulls[0]?.mergeCommit,
+        brought: [oid],
+      });
+    expect((await versions())?.live?.id).toBe(oid);
+  });
+});
+
 describe("A preview that waits for more than checks", () => {
   it("is not ready, and does not go live", async () => {
     const { place, move, versions } = start();
@@ -608,6 +634,24 @@ describe("A repository that is hard to read", () => {
     );
   });
 
+  it("does not take the versions of the others with it when its answer is too long", async () => {
+    const { place, readVersions } = start();
+    const strangers = Array.from({ length: 30 }, (_, index) => `github.com/sam/site-${index}`);
+    place.push({ x: "1" }, "A long story. ".repeat(150_000));
+    const { found, unread } = await readVersions([site, ...strangers, other]);
+    expect([...found.keys()]).toEqual([other]);
+    expect(unread).toContain(site);
+    expect(unread.length).toBeLessThanOrEqual(1);
+  });
+
+  it("asks a few times more at most while GitHub is away", async () => {
+    const { projects, readVersions, told } = start();
+    const many = Array.from({ length: 40 }, (_, index) => `github.com/sam/site-${index}`);
+    projects.goAway();
+    expect((await readVersions(many)).unread).toEqual(many);
+    expect(told.filter(({ doing }) => doing === "versions").length).toBeLessThanOrEqual(12);
+  });
+
   it("does not lose its versions when GitHub stumbles over it, nor those of the others", async () => {
     const { place, readVersions, code, versions } = start();
     const [photos] = (await versions())?.previews ?? [];
@@ -736,10 +780,10 @@ describe("The last changes, for the index", () => {
   });
 
   it("stay there without the versions while those repositories do not answer", async () => {
-    const { projects, lately, move, versions } = start();
+    const { place, lately, move, versions } = start();
     const [photos] = (await versions())?.previews ?? [];
     await move("live", photos?.id);
-    projects.loseNextAnswer("r0: repository");
+    place.stumble(9);
     const waiting = ["7", "sam.site.3"];
     expect(await lately({ ...first, waiting })).toMatchObject({
       ...{ works: true, changes: [], gone: [] },

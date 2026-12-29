@@ -1,4 +1,4 @@
-import type { Change, Code, Edit, Pressed } from "@atrium/core";
+import { type Change, type Code, type Edit, type Pressed, unreadVersions } from "@atrium/core";
 import { describe, expect, it, vi } from "vitest";
 import {
   keepsTheContractOf,
@@ -1006,6 +1006,7 @@ spec: { type: web-app, repository: code.example.com/lea/${name}, runs: cloud }
     await all.refresh();
     const readVersions = async () => ({ found: new Map(), unread: ["code.example.com/new"] });
     const { code } = createIndexed({ ...all.setting, readVersions });
-    await expect(code.versions(["code.example.com/new"])).rejects.toThrow("Nobody could read");
+    const found = await code.versions([one, "code.example.com/new"]);
+    expect(found).toEqual(new Map([["code.example.com/new", unreadVersions]]));
   });
 });

@@ -21,7 +21,7 @@ import {
   pullsNumbered,
   withItsCommit,
 } from "./pulls.ts";
-import { pressedIn, recordOf, titleOf, versionLine } from "./record.ts";
+import { harmless, pressedIn, recordOf, titleOf, versionLine } from "./record.ts";
 import { inParts, type Last, type Settled, unsettledIn } from "./tidy.ts";
 import {
   history,
@@ -122,6 +122,7 @@ const listed = `${place} nameWithOwner
 const numbered = (numbers: readonly number[]) => pullsNumbered(numbers, `${pull} ${merged}`);
 
 const most = 20;
+const mostMore = 10;
 const isAddress = /^[\w-]+\/[\w.-]+$/;
 const isId = /^([\w-]+)\.([\w.-]+)\.(\d{1,9})$/;
 
@@ -192,14 +193,26 @@ export function createComponents({
       const address = addressIn(repository);
       return address && !isSame(address, except) ? [address] : [];
     });
-    try {
-      const parts = await Promise.all(
-        inParts(addresses, most).map((some) => ofSome<Found>(doing, fieldsOf, some)),
-      );
+    let more = mostMore;
+    async function inHalves(some: readonly string[]): ReturnType<typeof ofSome<Found>> {
+      try {
+        return await ofSome<Found>(doing, fieldsOf, some);
+      } catch (error) {
+        if (isForbidden(error)) throw error;
+        if (some.length === 1 || more < 2) return { read: [], unread: [...some] };
+        more -= 2;
+        return together(inParts(some, Math.ceil(some.length / 2)));
+      }
+    }
+    async function together(parts: readonly string[][]) {
+      const answers = await Promise.all(parts.map(inHalves));
       return {
-        read: parts.flatMap(({ read }) => read),
-        unread: parts.flatMap(({ unread }) => unread),
+        read: answers.flatMap(({ read }) => read),
+        unread: answers.flatMap(({ unread }) => unread),
       };
+    }
+    try {
+      return await together(inParts(addresses, most));
     } catch (error) {
       if (isForbidden(error)) return { read: [], unread: [] };
       throw error;
@@ -268,7 +281,7 @@ export function createComponents({
   type Read = Awaited<ReturnType<typeof readAll<Seen>>>["read"][number];
 
   const landedOf = ({ found, main, viewer }: Read) =>
-    landedIn(found.history.target.history.nodes, main.head, viewer);
+    landedIn(found.history.target.history.nodes, main, viewer);
 
   const names = ({ found }: Read, project: string) =>
     belongingIn(found.belonging, found.nameWithOwner).includes(project);
@@ -290,7 +303,7 @@ export function createComponents({
       pullRequestId: waits.id,
       expectedHeadOid: headRefOid,
       mergeMethod: "SQUASH",
-      commitHeadline: `${title} (#${number})`,
+      commitHeadline: `${harmless(title)} (#${number})`,
       commitBody: `${recordOf(pressed)}\n${versionLine(version)}`,
     };
     const saved = { id: idOf(address, number) };

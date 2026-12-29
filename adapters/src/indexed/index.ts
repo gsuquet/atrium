@@ -6,6 +6,7 @@ import {
   repositoriesIn,
   type Saved,
   type Snapshot,
+  unreadVersions,
   type Versions,
 } from "@atrium/core";
 import type { FoundChange, Kept, KeptFiles, State } from "./d1.ts";
@@ -228,8 +229,8 @@ export function createIndexed({
       if (missing.length > 0) {
         for (const [repository, versions] of await freshVersions(missing))
           found.set(repository, versions);
-        if (missing.some((repository) => !found.has(repository)))
-          throw new Error("Nobody could read these versions");
+        for (const repository of missing)
+          if (!found.has(repository)) found.set(repository, unreadVersions);
       }
       return known(found);
     },

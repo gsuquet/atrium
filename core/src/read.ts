@@ -249,7 +249,8 @@ async function versionsSeen(adapters: Adapters, world: World, components: readon
   const movable = previewed(world);
   return new Map(
     shown.map((component): [string, VersionsSeen | "unknown"] => {
-      if (!found) return [component.name, "unknown"];
+      const read = found?.get(repositoryOf(component) ?? "");
+      if (!found || read?.isUnread) return [component.name, "unknown"];
       const why = whyClosed(found, component);
       const held = heldIn(found, component);
       const { previews, older } = held;

@@ -187,11 +187,21 @@ export const runsNow = ({ description }: World, { project, runs }: Claim) =>
 
 type Read = ReadonlyMap<string, Versions>;
 
+export const unreadVersions: Versions = {
+  belongsTo: { projects: [], file: "" },
+  previews: [],
+  older: [],
+  isUnread: true,
+};
+
 export function whyClosed(read: Read, component: Component): string | undefined {
   const { name, project } = component;
   const found = read.get(repositoryOf(component) ?? "");
   if (!found) {
     return `Atrium has no access to the repository of ${name}. Ask the people who run the platform if it can have it.`;
+  }
+  if (found.isUnread) {
+    return `Atrium could not read the repository of ${name} now. What runs is the same. Try again later.`;
   }
   const { projects, file } = found.belongsTo;
   if (!projects.includes(project)) {
