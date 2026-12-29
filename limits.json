@@ -6,7 +6,7 @@
     "performance": 95
   },
   "websiteEveryPageCompressedKilobytes": 200,
-  "websiteFirstVisitCompressedKilobytes": 125,
+  "websiteFirstVisitCompressedKilobytes": 132,
   "websiteMainContentMilliseconds": 2000,
   "workerCompressedKilobytes": 150
 }

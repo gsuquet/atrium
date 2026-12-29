@@ -20,7 +20,9 @@ interface Route {
 const Paths = lazy(async () => ({ default: (await import("./pages/Paths.tsx")).Paths }));
 const Change = lazy(async () => ({ default: (await import("./pages/Change.tsx")).Change }));
 const Projects = lazy(async () => ({ default: (await import("./pages/Projects.tsx")).Projects }));
-const Project = lazy(async () => ({ default: (await import("./pages/Project.tsx")).Project }));
+
+import { Project } from "./pages/Project.tsx";
+
 const Settings = lazy(async () => ({ default: (await import("./pages/Settings.tsx")).Settings }));
 const OneComponent = lazy(async () => ({
   default: (await import("./pages/Component.tsx")).ComponentPage,
