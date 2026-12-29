@@ -1,6 +1,6 @@
 import type { Component } from "./description.ts";
 import { type Obstacle, ok, type Path, row } from "./path.ts";
-import { componentNamed, mistakeIn, namesOf, noProject, way } from "./path-common.ts";
+import { componentNamed, mistakeIn, namesOf, noProject, versionOf, way } from "./path-common.ts";
 import type { Preview } from "./ports.ts";
 import { agree, list } from "./words.ts";
 import { claimsOn, goesLive, repositoryOf, runsNow, versionsOf, type World } from "./world.ts";
@@ -143,7 +143,7 @@ export const live: Path = {
     const { live: now } = versionsOf(world, component);
     return {
       project: component.project,
-      things: served(world, component),
+      things: served(world, component).map(versionOf),
       summary: `Put ${preview.name} live on ${component.name}`,
       changes: [
         row("Goes live", preview.name),
@@ -218,7 +218,7 @@ export const back: Path = {
     if (!now || !version) throw new Error(`${component.name} has no version ${chosen}`);
     return {
       project: component.project,
-      things: served(world, component),
+      things: served(world, component).map(versionOf),
       summary: `Take ${component.name} back to ${version.name}`,
       changes: [row("On Live", `From ${now.name} to ${version.name}`)],
       checks: [ok(`${version.name} still exists`)],

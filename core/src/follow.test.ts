@@ -175,10 +175,27 @@ describe("who can see a run", () => {
         undo: { never: "You cannot undo this now. There is nothing to bring back." },
       });
     }
-    const back = { path: "live", undo: { text: "Go back", path: "back", answers: {} } };
-    expect(await undoFor("lea", document, back)).toMatchObject({ undo: { path: "back" } });
-    expect(await undoFor("kim", document, back)).toMatchObject({
-      undo: { never: "You can look at shop, not change it." },
+  });
+
+  it("offers to go back only to a version that is still there", async () => {
+    const undo = { text: "Go back", path: "back", answers: { what: "storefront", version: "r2" } };
+    const { adapters: tooled } = tools({
+      changes: [change(merged, { path: "live", undo })],
+      progress: { 1: { state: "works", at: now } },
+    });
+    const undoWith = async (older: string[], name = "lea") => {
+      const live = { id: "r3", name: "r3", note: "" };
+      const held = { live, previews: [], older: older.map((id) => ({ id, name: id, note: "" })) };
+      const versions = async () => new Map([["code.example.com/lea/storefront", held]]);
+      const adapters = { ...tooled, code: { ...tooled.code, versions } };
+      return follow(adapters, { who: { name, agent: false }, id: "1", now });
+    };
+    expect(await undoWith(["r2"])).toMatchObject({ undo });
+    expect(await undoWith(["r1"])).toMatchObject({
+      undo: { never: "You cannot undo this now. “r2” is not a choice here. Answer r1." },
+    });
+    expect(await undoWith(["r2"], "kim")).toMatchObject({
+      undo: { never: "You cannot undo this now. You can look, not change." },
     });
   });
 

@@ -127,6 +127,15 @@ describe("Retire something", () => {
     ]);
   });
 
+  it("does not ask to correct a file when nothing is counted", () => {
+    const broken = {
+      "projects/garden/project.yaml": { ...paidShop, privacy: "private" },
+      "projects/garden/components/x.yaml": { type: "robot" },
+    };
+    const { warnings } = prepareAs("lea", "retire", { what: "project:shop" }, broken);
+    expect(warnings).toEqual(["shop.example.com stops for everyone on the internet."]);
+  });
+
   it("asks for the name of a project alone", () => {
     expect(prepareAs("lea", "retire", { what: "project:shop" }).shown?.toType).toBe("shop");
   });

@@ -1,4 +1,4 @@
-import { answered, type Following, look, silent, unchanged } from "./look.ts";
+import { answered, type Following, look, silent, unchanged, withVersions } from "./look.ts";
 import type { Obstacle } from "./path.ts";
 import type {
   Adapters,
@@ -66,13 +66,11 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
   });
 }
 
-function undoNow(world: World, project: string, undo: Undo): Undo {
+const readsVersions = (undo: Undo) =>
+  !("never" in undo) && isPath(undo.path) && "readsVersions" in paths[undo.path];
+
+function undoNow(world: World, undo: Undo): Undo {
   if ("never" in undo || !isPath(undo.path)) return undo;
-  if ("readsVersions" in paths[undo.path]) {
-    return world.mayChange(project)
-      ? undo
-      : { never: `You can look at ${project}, not change it.` };
-  }
   const { preparation } = prepareIn(world, undo.path, undo.answers);
   if (preparation.state === "ready") return undo;
   const why =
@@ -104,7 +102,7 @@ function runOf(change: Change, progress: Progress | undefined, world: World): Ru
         finishedAt: progress.at,
         steps: stepsOf(pressed, finished),
         done,
-        undo: undoNow(world, project, pressed.undo),
+        undo: undoNow(world, pressed.undo),
       };
     case "failed":
       return {
@@ -119,7 +117,7 @@ function runOf(change: Change, progress: Progress | undefined, world: World): Ru
             ? `It is saved in Git, but it did not happen. ${stays}`
             : "It is saved in Git, but it is not finished. Look at what runs now",
         },
-        undo: undoNow(world, project, pressed.undo),
+        undo: undoNow(world, pressed.undo),
       };
     case "starting":
       return { ...run, state: "running", steps: stepsOf(pressed, 2) };
@@ -156,7 +154,10 @@ async function runsIn(
   const merged = changes.filter(isMerged);
   const progress =
     merged.length > 0 ? await answered(adapters.delivery.progress(merged)) : undefined;
-  return changes.map((change) => runOf(change, progress?.value.get(change.id), world));
+  const held = merged.some(({ pressed }) => readsVersions(pressed.undo))
+    ? await withVersions(adapters, world)
+    : world;
+  return changes.map((change) => runOf(change, progress?.value.get(change.id), held ?? world));
 }
 
 export const latestRuns = (adapters: Adapters, world: World, last: number) =>

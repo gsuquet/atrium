@@ -10,6 +10,7 @@ import {
   noProject,
   refusedForMistakes,
   retireWay,
+  versionOf,
   way,
 } from "./path-common.ts";
 import { closedTo, openWarning } from "./path-endpoint.ts";
@@ -89,6 +90,7 @@ function thingsOf(world: World, thing: Thing, parts: readonly Part[]): string[] 
   return [
     choiceOf(thing).value,
     ...names,
+    ...names.map(versionOf),
     ...used,
     ...[...world.description.endpoints.values()]
       .filter(({ to }) => names.includes(to))

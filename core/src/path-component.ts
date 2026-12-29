@@ -18,6 +18,7 @@ import {
   runsRow,
   suffixes,
   takenName,
+  versionOf,
 } from "./path-common.ts";
 import { whereItRuns } from "./places.ts";
 import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
@@ -148,7 +149,7 @@ export const component: Path = {
     const live = place.previews && from === "repository";
     return {
       project: project.name,
-      things: [name],
+      things: [versionOf(name)],
       summary: `Add a ${lower(typeNames[type])} called ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, `${name}, in ${project.name}`),

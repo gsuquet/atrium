@@ -24,7 +24,7 @@ function isDocument(value: Json | undefined): value is Document {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isAlmost(found: string, key: string): boolean {
+export function isAlmost(found: string, key: string): boolean {
   let start = 0;
   while (start < key.length && found[start] === key[start]) start += 1;
   const rest = key.slice(start);

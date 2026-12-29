@@ -246,6 +246,17 @@ it("keeps a component of a home project at home, and says when nothing is backed
   );
 });
 
+it.each(["repository", "Repository"])(
+  "keeps a repository with its owner when the field reads %s",
+  (key) => {
+    const source = "code.example.com/sam/atrium";
+    const broken = { "projects/atrium/components/atrium.yaml": { type: "web-app", [key]: source } };
+    expect(prepareAs("lea", "component", { ...answers, source }, broken).fault("source")).toContain(
+      "somebody else",
+    );
+  },
+);
+
 it("does not take the repository of a project that a person may only look at", () => {
   const changes = {
     "projects/garden/project.yaml": {

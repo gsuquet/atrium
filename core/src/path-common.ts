@@ -128,6 +128,8 @@ export function askPlace(
   return possible.find(({ place }) => place.id === chosen) ?? first;
 }
 
+export const versionOf = (component: string) => `live:${component}`;
+
 export const connection = (component: string, resource: string) => `${component}>${resource}`;
 
 export const backupOf = (place: Place) =>

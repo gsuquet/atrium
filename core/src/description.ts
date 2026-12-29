@@ -1,4 +1,11 @@
-import { type Documents, type Fields, fieldsOf, type Json, Unreadable } from "./documents.ts";
+import {
+  type Documents,
+  type Fields,
+  fieldsOf,
+  isAlmost,
+  type Json,
+  Unreadable,
+} from "./documents.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
@@ -209,16 +216,14 @@ function ownerIn(document: Json | undefined): string | undefined {
   return typeof document.owner === "string" ? document.owner : undefined;
 }
 
-function claimIn(document: Json | undefined) {
-  if (typeof document !== "object" || document === null || !("repository" in document)) return [];
-  const { repository } = document;
-  if (typeof repository !== "string") return [];
-  return [
-    {
-      repository: repositoryAt(repository),
-      runs: !("retired" in document) || document.retired === null,
-    },
-  ];
+function claimsIn(document: Json | undefined) {
+  if (typeof document !== "object" || document === null) return [];
+  const runs = !("retired" in document) || document.retired === null;
+  return Object.entries(document).flatMap(([key, value]) =>
+    typeof value === "string" && isAlmost(key.toLowerCase(), "repository")
+      ? [{ repository: repositoryAt(value), runs }]
+      : [],
+  );
 }
 
 const byProject = (one: string, other: string) => {
@@ -288,7 +293,7 @@ export function readDocuments(documents: Documents): Description {
       if (found) to.set(name, found);
     };
     if (kind === "components") {
-      const found = claimIn(documents.get(path));
+      const found = claimsIn(documents.get(path));
       claims.push(...found.map((claim) => ({ project: owner, component: name, ...claim })));
       add(components, (fields) => ({
         ...part,

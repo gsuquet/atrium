@@ -73,7 +73,8 @@ export function wayBackFault(
   const limits = world.limitsOf(owner);
   const missing = world.uncounted(owner);
   if (!limits || (cost === 0 && projects === 0)) return undefined;
-  if (missing) return `You can bring it back only once this is corrected: ${missing}`;
+  if (missing && (cost > 0 || world.unowned))
+    return `You can bring it back only once this is corrected: ${missing}`;
   const above =
     (cost > 0 && world.spent(owner) > limits.cost) ||
     (projects > 0 && world.owned(owner) > limits.projects);

@@ -127,7 +127,10 @@ describe("what a person is told", () => {
   it("still tells that something was not retired when a new version works", async () => {
     expect(await story(["works", live], ["failed", {}])).toEqual(["your-results", "needs-you"]);
     expect(
-      await story(["works", { things: ["project:shop", "storefront", "admin"] }], ["failed", live]),
+      await story(
+        ["works", { things: ["project:shop", "live:storefront", "live:admin"] }],
+        ["failed", live],
+      ),
     ).toEqual(["your-results"]);
   });
 
@@ -146,7 +149,7 @@ describe("what a person is told", () => {
   });
 
   it("does not forget a failure because of another component of the same repository", async () => {
-    const sibling = { things: ["admin"], path: "retire", summary: "Retire admin" };
+    const sibling = { things: ["admin", "live:admin"], path: "retire", summary: "Retire admin" };
     expect(await story(["works", sibling], ["failed", live])).toEqual([
       "your-results",
       "needs-you",

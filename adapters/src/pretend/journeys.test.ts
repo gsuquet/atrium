@@ -125,3 +125,16 @@ it("offers the way back, not another try, when what was merged does not work", a
   await undo(adapters, "lea", await look(adapters, "lea", id));
   expect(await notices(adapters, asked)).toMatchObject([{ level: "your-results" }]);
 });
+
+it("keeps what was not retired in sight when a version of it goes live", async () => {
+  const { adapters, finishChecks } = createPretend({ checks: "wait" });
+  const retire = await walk(adapters, "lea", "retire", { what: "storefront" });
+  const live = await walk(adapters, "lea", "live", {});
+  finishChecks(retire.id, "types");
+  finishChecks(live.id);
+  const found = await notices(adapters, { who: { name: "lea", agent: false }, now, last: 50 });
+  expect(found).toMatchObject([
+    { title: "gift-cards is live on storefront" },
+    { title: "Not done: Retire storefront" },
+  ]);
+});
