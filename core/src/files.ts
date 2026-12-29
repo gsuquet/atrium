@@ -8,6 +8,7 @@ import {
   type Json,
   Unreadable,
 } from "./documents.ts";
+import { asGroup, groupIn } from "./owners.ts";
 
 export const apiVersion = "atrium.gsuquet.com/v1alpha1";
 
@@ -32,6 +33,17 @@ export const groupPath = (group: string) => `groups/${group}.yaml`;
 export const projectPath = (project: string) => `projects/${project}/project.yaml`;
 export const partPath = (project: string, folder: PartFolder, name: string) =>
   `projects/${project}/${folder}/${name}.yaml`;
+
+export const holderPath = (owner: string) => {
+  const group = groupIn(owner);
+  return group === undefined ? personPath(owner) : groupPath(group);
+};
+
+export const holderAt = (path: string): string | undefined => {
+  const described = describedAt(path);
+  if (described?.kind === "Person") return described.name;
+  return described?.kind === "Group" ? asGroup(described.name) : undefined;
+};
 
 const personFile = /^people\/([^/]+)\.yaml$/;
 const groupFile = /^groups\/([^/]+)\.yaml$/;

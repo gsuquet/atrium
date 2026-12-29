@@ -67,6 +67,12 @@ export async function enter(
   if (!read) return { obstacle: silent(adapters, unchanged) };
   const description = readDocuments(read.value.documents);
   const path = personPath(who.name);
+  const holder = description.holderFor(who.name);
+  if (holder !== who.name) {
+    return {
+      obstacle: mistake(personPath(holder), `the sign-in writes this name as ${who.name}`),
+    };
+  }
   const fault = faultIn(description, path);
   return fault ? { obstacle: mistake(path, fault.text) } : { ...read.value, description, groups };
 }

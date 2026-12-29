@@ -3,6 +3,8 @@ import {
   type Described,
   describedAt,
   groupPath,
+  holderAt,
+  holderPath,
   partPath,
   platformPath,
   projectPath,
@@ -114,6 +116,7 @@ export interface Description {
   platform?: Platform;
   people: ReadonlyMap<string, Holder>;
   groups: ReadonlyMap<string, Holder>;
+  holderFor(owner: string): string;
   projects: ReadonlyMap<string, Project>;
   components: ReadonlyMap<string, Component>;
   resources: ReadonlyMap<string, Resource>;
@@ -276,8 +279,16 @@ const byProject = (one: string, other: string) => {
   return first < second ? -1 : 1;
 };
 
+function holdersIn(documents: Documents): Description["holderFor"] {
+  const all = [...documents.keys()].flatMap((path) => holderAt(path) ?? []);
+  const exact = new Set(all);
+  const anyCase = new Map(all.map((holder) => [holder.toLowerCase(), holder]));
+  return (owner) => (exact.has(owner) ? owner : (anyCase.get(owner.toLowerCase()) ?? owner));
+}
+
 export function readDocuments(documents: Documents): Description {
   const faults: Fault[] = [];
+  const holderFor = holdersIn(documents);
   const read = <T>(path: string, described: Described, make: (fields: Fields) => T) => {
     const { kind, name } = described;
     try {
@@ -285,7 +296,8 @@ export function readDocuments(documents: Documents): Description {
       return make(specOf(documents.get(path), described));
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
-      const owner = kind === "Project" ? ownerIn(documents.get(path)) : undefined;
+      const written = kind === "Project" ? ownerIn(documents.get(path)) : undefined;
+      const owner = written === undefined ? undefined : holderFor(written);
       const project = kind === "Project" ? name : projectOf(described);
       const changers = kind === "Project" ? changersIn(documents.get(path)) : [];
       faults.push({
@@ -384,6 +396,12 @@ export function readDocuments(documents: Documents): Description {
 
   const ownerOf = (fields: Fields) => {
     const owner = readName(fields.text("owner"), "spec.owner");
+    const holder = holderFor(owner);
+    if (holder !== owner) {
+      throw new Unreadable(
+        `spec.owner is “${owner}”, and the file with its limits is ${holderPath(holder)}`,
+      );
+    }
     const group = groupIn(owner);
     if (group === undefined) return owner;
     const path = groupPath(group);
@@ -424,6 +442,7 @@ export function readDocuments(documents: Documents): Description {
     platform,
     people,
     groups,
+    holderFor,
     projects,
     components,
     resources,

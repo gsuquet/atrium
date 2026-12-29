@@ -266,6 +266,22 @@ describe("The files", () => {
     },
   );
 
+  it.each([
+    ["Kim", "kim", "people/kim.yaml"],
+    ["group:Makers", "group:makers", "groups/makers.yaml"],
+  ])("count a project of “%s” for %s, whose limits are written", (owner, holder, file) => {
+    const world = worldFor("kim", { ...makers, [workshop]: { ...ofMakers, owner } });
+    const text = `spec.owner is “${owner}”, and the file with its limits is ${file}`;
+    expect(faultOf({ owner })).toMatchObject({ owner: holder, text });
+    expect(world.owned(holder)).toBe(1);
+    expect(world.uncounted(holder)).toContain("has a mistake");
+  });
+
+  it("take a name as it is written when a file has exactly that name", () => {
+    const changes = { "people/Kim.yaml": limited(2, 2), [workshop]: { ...ofMakers, owner: "Kim" } };
+    expect(readDocuments(documents(changes)).projects.get("workshop")?.owner).toBe("Kim");
+  });
+
   it("do not let a group in a folder own a project", () => {
     const text = "spec.owner is “group:org/makers”, and the name of a group has no / in it";
     const changes = { "groups/org/makers.yaml": {}, [workshop]: ofMakers };
@@ -290,6 +306,20 @@ describe("The files", () => {
 });
 
 describe("Who comes in", () => {
+  it("is stopped when their file has their name in another case, also when it has a mistake", async () => {
+    for (const held of [limited(1, 1), "none"]) {
+      const { adapters } = tools({ documents: documents({ "people/Tom.yaml": held }) });
+      const garden = { path: "project" as const, answers: { name: "garden" }, ...as("tom") };
+      const stopped = {
+        title: "people/Tom.yaml has a mistake",
+        text: "Ask the people who run the platform to correct it in Git.",
+        detail: "people/Tom.yaml: the sign-in writes this name as tom",
+      };
+      expect(await prepare(adapters, garden)).toMatchObject({ obstacle: stopped });
+      expect(await me(adapters, as("tom"))).toMatchObject(stopped);
+    }
+  });
+
   it("is said by the sign-in, and nobody needs a file", async () => {
     const { adapters } = tools();
     expect(await me(adapters, as("tom"))).toEqual({
