@@ -110,6 +110,7 @@ it("starts the first visit with a project, within your limits", async () => {
   const root = atrium({ person: "ana" }).visit("/");
   await see(root, "Welcome, Ana", "Your first visit", "Start with a project");
   await see(root, "You can start 2 projects, for up to €10 a month in all.");
+  expect(root.textContent).not.toContain("already");
   expect(root.textContent).not.toContain("Waiting changes");
   press(root, "Start a project");
   await isAt("/paths/project");
