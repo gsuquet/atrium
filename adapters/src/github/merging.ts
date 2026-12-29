@@ -177,7 +177,7 @@ export function mergingIn({ ask, askToWrite, address, pause, alone }: MergingSet
 
   const takeBack = (
     place: Place,
-    { id, headRefName }: Made,
+    { id, headRefName }: Pick<Made, "id" | "headRefName">,
     pressed: Pressed,
     why: string,
     fault?: unknown,
@@ -248,5 +248,5 @@ export function mergingIn({ ask, askToWrite, address, pause, alone }: MergingSet
     return bringIn(place, made, wanted);
   }
 
-  return { inPlace, look, lastSeen, lookAt, save };
+  return { inPlace, look, lastSeen, lookAt, save, takeBack };
 }

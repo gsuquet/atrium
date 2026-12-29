@@ -464,3 +464,7 @@ export function readDocuments(documents: Documents): Description {
     claims,
   };
 }
+
+export const repositoriesIn = (documents: Documents): string[] => [
+  ...new Set(readDocuments(documents).claims.map(({ repository }) => repository)),
+];

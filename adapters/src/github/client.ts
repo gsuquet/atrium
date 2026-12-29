@@ -52,6 +52,7 @@ export const messageOf = (fault: unknown) =>
 
 const isHidden = (path: (string | number)[] = [], message = "") =>
   path.includes("statusCheckRollup") ||
+  path.includes("deployments") ||
   (path.at(-1) === "rules" && message.startsWith("Upgrade to GitHub"));
 
 async function answerOf(response: Response): Promise<Answer> {

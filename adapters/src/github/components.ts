@@ -3,8 +3,9 @@ import { type Belonging, belongingIn, file } from "./belonging.ts";
 import { type Ask, type AskMany, isForbidden, messageOf, type Post, type Told } from "./client.ts";
 import { mergeNow, mergingIn, type Newest, newest, pauses } from "./merging.ts";
 import { notOneByOne, type Place, place, placeOf, type Repository } from "./place.ts";
-import { changeIn, isCameLate, isFromAtrium, type Pull, pull, withItsCommit } from "./pulls.ts";
+import { changeIn, isFromAtrium, type Pull, pull, withItsCommit } from "./pulls.ts";
 import { pressedIn, recordOf, titleOf, versionLine } from "./record.ts";
+import type { Last } from "./tidy.ts";
 import {
   history,
   isMergedBy,
@@ -25,7 +26,7 @@ export interface Writing {
 
 export interface Components {
   versions(repositories: readonly string[]): Promise<ReadonlyMap<string, Versions>>;
-  changes(repositories: readonly string[]): Promise<Change[]>;
+  last(repositories: readonly string[]): Promise<Last[]>;
   change(id: string): Promise<Change | undefined>;
   save(edit: Exclude<Edit, { kind: "write" }>, pressed: Pressed): Promise<Saved>;
 }
@@ -68,15 +69,15 @@ const seen = `${place} nameWithOwner
   folder: object(expression: "HEAD:.github") { oid }
   history: defaultBranchRef { target { ... on Commit { ${history} } } }
   open: pullRequests(first: 30, states: [OPEN], orderBy: { field: UPDATED_AT, direction: DESC }) {
-    nodes { ${pull} ${waiting} }
+    nodes { ${waiting} }
   }`;
 
 const listed = `${place} nameWithOwner ${newest}
-  open: pullRequests(first: 20, states: [OPEN], orderBy: { field: UPDATED_AT, direction: DESC }) {
+  open: pullRequests(first: 10, states: [OPEN], orderBy: { field: UPDATED_AT, direction: DESC }) {
     nodes { ${pull} ${merged} }
   }
   ended: pullRequests(
-    first: 30, states: [MERGED, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }
+    first: 10, states: [MERGED, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }
   ) { nodes { ${pull} ${merged} } }`;
 
 const one = (number: number) =>
@@ -146,7 +147,12 @@ export function createComponents({
     const parts = Array.from({ length: Math.ceil(addresses.length / most) }, (_, part) =>
       addresses.slice(part * most, (part + 1) * most),
     );
-    return (await Promise.all(parts.map((some) => ofSome<Found>(doing, fields, some)))).flat();
+    try {
+      return (await Promise.all(parts.map((some) => ofSome<Found>(doing, fields, some)))).flat();
+    } catch (error) {
+      if (isForbidden(error)) return [];
+      throw error;
+    }
   }
 
   function changeOf(
@@ -198,6 +204,9 @@ export function createComponents({
       landed: found.newest.target.history.nodes,
     });
   }
+
+  const bringingInto = (address: string, writing: Writing) =>
+    mergingIn({ ask, askToWrite: writing.ask, address, pause, alone });
 
   type Read = Awaited<ReturnType<typeof readAll<Seen>>>[number];
 
@@ -261,7 +270,7 @@ export function createComponents({
         tree: tree.sha,
         parents: [main.head],
       });
-      const bringing = mergingIn({ ask, askToWrite: writing.ask, address, pause, alone });
+      const bringing = bringingInto(address, writing);
       const wanted = { base: main.head, pressed, body };
       const saved = await bringing.save(main, wanted, { commit: made.sha });
       return typeof saved === "number" ? { id: `${address.replace("/", ".")}.${saved}` } : saved;
@@ -282,15 +291,19 @@ export function createComponents({
         }),
       );
     },
-    async changes(repositories) {
+    async last(repositories) {
       const read = await readAll<Listed>("list versions", listed, [...new Set(repositories)]);
-      return read.flatMap(({ found, main, viewer }) =>
-        [...found.open.nodes, ...found.ended.nodes].flatMap((pull) => {
-          if (isCameLate(pull)) return [];
-          const landed = found.newest.target.history.nodes;
-          return changeOf(pull, { main, viewer, address: found.nameWithOwner, landed }) ?? [];
-        }),
-      );
+      return read.flatMap(({ found, main, viewer }) => {
+        const address = found.nameWithOwner;
+        const landed = found.newest.target.history.nodes;
+        return [...found.open.nodes, ...found.ended.nodes].flatMap((pull): Last[] => {
+          const change = changeOf(pull, { main, viewer, address, landed });
+          if (!change) return [];
+          const takeBack = (why: string) =>
+            bringingInto(address, writingIn(address)).takeBack(main, pull, change.pressed, why);
+          return [{ pull, change, takeBack }];
+        });
+      });
     },
     async change(id) {
       const [, owner, name, number] = isId.exec(id) ?? [];

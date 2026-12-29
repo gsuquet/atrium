@@ -10,6 +10,7 @@ export interface AloneEnv {
   POLICY_AUD?: string;
   PEOPLE?: string;
   PASSKEYS?: Database;
+  INDEX?: Database;
 }
 
 const names = [
@@ -20,6 +21,7 @@ const names = [
   "POLICY_AUD",
   "PEOPLE",
   "PASSKEYS",
+  "INDEX",
 ] as const;
 
 function peopleIn(written: string): Record<string, string> | undefined {
@@ -54,6 +56,7 @@ export function aloneIn(
     TEAM_DOMAIN: domain = "",
     POLICY_AUD: audience = "",
     PASSKEYS: database,
+    INDEX: index,
   } = env;
   const team = domain.replace(/\/+$/, "");
   const missing = [
@@ -63,11 +66,12 @@ export function aloneIn(
     ...(domain && !/^https:\/\/[a-z0-9.-]+$/.test(team) ? ["TEAM_DOMAIN, as https://…"] : []),
     ...(/^[^/\s]+\/[^/\s]+$/.test(env.GITHUB_REPOSITORY ?? "") ? [] : ["GITHUB_REPOSITORY"]),
   ];
-  if (missing.length > 0 || !people || !database) return { missing };
+  if (missing.length > 0 || !people || !database || !index) return { missing };
   return {
     app: { id, installation, privateKey },
     access: { team, audience, people },
     passkeys: keptInD1(database),
+    index,
     memory,
   };
 }

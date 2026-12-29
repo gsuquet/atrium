@@ -17,7 +17,7 @@ export default defineConfig({
       {
         plugins: [
           cloudflareTest({
-            miniflare: { d1Databases: ["PASSKEYS"] },
+            miniflare: { d1Databases: ["PASSKEYS", "INDEX"] },
             wrangler: { configPath: "./api/wrangler.jsonc" },
           }),
         ],

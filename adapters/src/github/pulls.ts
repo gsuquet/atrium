@@ -11,6 +11,7 @@ interface Check {
 }
 
 export interface Pull {
+  id: string;
   number: number;
   state: "OPEN" | "CLOSED" | "MERGED";
   title: string;
@@ -36,18 +37,22 @@ export interface Main {
   mustPass: readonly string[];
 }
 
-export const pull = `
-  number state title headRefName isCrossRepository viewerDidAuthor createdAt
-  autoMergeRequest { enabledAt } mergedAt mergeCommit { oid message }
-  commits(first: 1) { nodes { commit { message parents(first: 1) { nodes { oid } } } } }
-  statusCheckRollup { state contexts(first: 100) { nodes {
+export const rollup = `statusCheckRollup { state contexts(first: 100) { nodes {
     ... on CheckRun { name conclusion startedAt }
     ... on StatusContext { context state createdAt }
   } } }`;
 
+export const pull = `
+  id number state title headRefName isCrossRepository viewerDidAuthor createdAt
+  autoMergeRequest { enabledAt } mergedAt mergeCommit { oid message }
+  commits(first: 1) { nodes { commit { message parents(first: 1) { nodes { oid } } } } }
+  ${rollup}`;
+
 export const branchPrefix = "atrium/";
 export const cameLate = "Another change came first";
 export const notMerged = "GitHub did not merge this";
+const stoppedByCheck = "A check failed";
+const stoppedByAnother = "Git changed first";
 
 const fine = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 const waiting = ["PENDING", "EXPECTED"];
@@ -66,9 +71,11 @@ function endsOf(checks: (Check | null)[]): (name: string) => string | undefined 
   return (name) => last.get(name)?.conclusion ?? last.get(name)?.state;
 }
 
-const checksIn = ({ statusCheckRollup }: Pull) => statusCheckRollup?.contexts.nodes ?? [];
+export type Checked = Pick<Pull, "statusCheckRollup">;
 
-function failedCheck(found: Pull, mustPass: readonly string[]): string | undefined {
+const checksIn = ({ statusCheckRollup }: Checked) => statusCheckRollup?.contexts.nodes ?? [];
+
+function failedCheck(found: Checked, mustPass: readonly string[]): string | undefined {
   const endOf = endsOf(checksIn(found));
   return mustPass.find((name) => {
     const end = endOf(name);
@@ -76,7 +83,7 @@ function failedCheck(found: Pull, mustPass: readonly string[]): string | undefin
   });
 }
 
-export function checksOf(found: Pull, mustPass: readonly string[]): Preview["checks"] {
+export function checksOf(found: Checked, mustPass: readonly string[]): Preview["checks"] {
   const end = found.statusCheckRollup?.state ?? "SUCCESS";
   if (failedCheck(found, mustPass)) return "failed";
   if (mustPass.length === 0 && (end === "FAILURE" || end === "ERROR")) return "failed";
@@ -93,8 +100,15 @@ function hasHiddenFailure({ statusCheckRollup: checks }: Pull): boolean {
   return checks.state === "FAILURE" || checks.state === "ERROR";
 }
 
+export function whyLeft(change: Change): string | undefined {
+  if (change.state !== "stopped") return undefined;
+  const { because } = change;
+  if (because === "check") return stoppedByCheck;
+  return because === "moved" ? stoppedByAnother : notMerged;
+}
+
 function whyClosed(title: string): "moved" | "stuck" | "closed" {
-  if (title.startsWith(cameLate)) return "moved";
+  if (title.startsWith(cameLate) || title.startsWith(stoppedByAnother)) return "moved";
   return title.startsWith(notMerged) ? "stuck" : "closed";
 }
 
@@ -117,11 +131,13 @@ function stateOf(found: Pull, base: string | undefined, main: Main, now: number)
   if (state === "MERGED") {
     return { state: "merged", at: mergedAt ?? "", revision: mergeCommit?.oid ?? "" };
   }
+  const check = failedCheck(found, main.mustPass);
   if (state === "CLOSED") {
-    return { state: "stopped", because: whyClosed(title) };
+    return check && title.startsWith(stoppedByCheck)
+      ? { state: "stopped", because: "check", check }
+      : { state: "stopped", because: whyClosed(title) };
   }
   if (base !== main.head) return { state: "stopped", because: "moved" };
-  const check = failedCheck(found, main.mustPass);
   if (check) return { state: "stopped", because: "check", check };
   const age = now - Date.parse(found.createdAt);
   const isStuck =

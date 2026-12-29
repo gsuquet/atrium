@@ -110,6 +110,7 @@ export interface Code extends Adapter {
   save(proposal: Proposal): Promise<Saved>;
   change(id: string): Promise<Change | undefined>;
   changes(asked: Listed): Promise<Change[]>;
+  toPress?(person: string): Promise<Code | "too-many">;
 }
 
 export type Progress =

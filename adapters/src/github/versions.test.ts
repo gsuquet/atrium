@@ -68,7 +68,7 @@ function start(rules: GitHubStart = {}) {
       "write sam/other": { login: bot, rights: "merge", repositories: ["other"] },
     },
   });
-  const { code } = createGitHub({
+  const { code, lately } = createGitHub({
     token: "read",
     tokenToWrite: "write",
     components: {
@@ -96,7 +96,7 @@ function start(rules: GitHubStart = {}) {
     const edit: Edit = { kind, repository: site, version, live };
     return code.save({ edit, base: "", pressed: { ...pressed, ...more } });
   };
-  return { place, another, projects, code, told, written, settle, versions, move };
+  return { place, another, projects, code, lately, told, written, settle, versions, move };
 }
 
 const pressed: Pressed = {
@@ -499,4 +499,55 @@ describe("What moved in a repository", () => {
     expect((await code.changes({ ...asked, last: 1 })).map(({ id }) => id)).toEqual(["sam.site.3"]);
     expect(await code.changes({ ...asked, by: "kim" })).toEqual([]);
   });
+});
+
+describe("The last changes, for the index", () => {
+  const first = { isFirst: true, repositories: [site, other] };
+  const late = 5 * 60_000;
+
+  it("are also those of the repositories of components", async () => {
+    const { place, lately, move, versions } = start();
+    const [photos] = (await versions())?.previews ?? [];
+    await move("live", photos?.id);
+    const revision = place.head()?.oid;
+    expect((await lately(first)).changes).toMatchObject([
+      { id: "sam.site.3", state: "merged", revision, repository: site },
+    ]);
+    expect((await lately({ ...first, repositories: [] })).changes).toEqual([]);
+  });
+
+  it("stay there without the versions while those repositories do not answer", async () => {
+    const { projects, lately, move, versions } = start();
+    const [photos] = (await versions())?.previews ?? [];
+    await move("live", photos?.id);
+    projects.loseNextAnswer("r0: repository");
+    expect(await lately(first)).toMatchObject({ works: true, changes: [], gone: [] });
+  });
+
+  it.each([
+    ["whose check failed", "check", (place: Example) => place.finishChecks("4", "types")],
+    ["that came late", "moved", (place: Example) => place.push({ "a.html": "a" })],
+  ])("close a way back %s, so that it cannot go in later", async (_, because, stop) => {
+    const { place, lately, move, versions, written } = start();
+    const [hello] = (await versions())?.older ?? [];
+    expect(await move("back", hello?.id)).toEqual({ id: "sam.site.4" });
+    stop(place);
+    place.wait(late);
+    written.length = 0;
+    const { changes, tidy } = await lately(first);
+    await tidy();
+    expect(changes).toMatchObject([{ id: "sam.site.4", state: "stopped", because }]);
+    expect(place.pulls.map(({ state }) => state)).toEqual(["MERGED", "MERGED", "OPEN", "CLOSED"]);
+    expect(place.branches()).toContain("photos");
+    expect(place.branches().filter((name) => name.startsWith("atrium/"))).toEqual([]);
+    expect(written).toEqual(["sam/site"]);
+    expect((await lately(first)).changes).toEqual(changes);
+  });
+});
+
+it("still shows the versions when GitHub hides where they were deployed", async () => {
+  const { versions } = start({ hides: "deployments" });
+  const [photos] = (await versions())?.previews ?? [];
+  expect(photos).toMatchObject({ name: "photos", checks: "passed", fits: true });
+  expect(photos).not.toHaveProperty("address");
 });

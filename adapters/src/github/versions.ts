@@ -1,6 +1,6 @@
 import type { Held, Preview, Version } from "@atrium/core";
 import type { Place } from "./place.ts";
-import { checksOf, isFromAtrium, type Pull } from "./pulls.ts";
+import { type Checked, checksOf, isFromAtrium, rollup } from "./pulls.ts";
 import { versionInside } from "./record.ts";
 
 export interface Merged {
@@ -11,7 +11,7 @@ export interface Merged {
   isCrossRepository: boolean;
   viewerDidAuthor: boolean;
   mergedBy: { login: string } | null;
-  mergeCommit: { oid: string; message: string } | null;
+  mergeCommit: { oid: string } | null;
 }
 
 export interface Landing {
@@ -26,8 +26,12 @@ interface Deployed {
   latestStatus: { state: string; environmentUrl: string | null } | null;
 }
 
-export interface Waiting extends Pull {
+export interface Waiting extends Checked {
   id: string;
+  number: number;
+  title: string;
+  headRefName: string;
+  isCrossRepository: boolean;
   isDraft: boolean;
   baseRefName: string;
   headRefOid: string;
@@ -42,14 +46,15 @@ export interface Waiting extends Pull {
 }
 
 export const merged = `number title headRefName headRefOid isCrossRepository viewerDidAuthor
-  mergedBy { login } mergeCommit { oid message }`;
+  mergedBy { login }`;
 
 export const history = `history(first: 20) { nodes {
   oid message tree { oid } parents(first: 1) { nodes { oid } }
-  associatedPullRequests(first: 3) { nodes { ${merged} } }
+  associatedPullRequests(first: 3) { nodes { ${merged} mergeCommit { oid } } }
 } }`;
 
-export const waiting = `id isDraft baseRefName headRefOid mergeable
+export const waiting = `id number title headRefName isCrossRepository isDraft baseRefName
+  headRefOid mergeable ${rollup}
   potentialMergeCommit { tree { oid } parents(first: 1) { nodes { oid } } }
   last: commits(last: 1) { nodes { commit {
     tree { oid }

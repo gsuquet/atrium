@@ -1,3 +1,4 @@
+import type { Database } from "@atrium/adapters/indexed";
 import { openPretend } from "@atrium/adapters/pretend";
 import { describe, expect, it } from "vitest";
 import {
@@ -5,8 +6,9 @@ import {
   exampleAccess,
   team,
 } from "../../adapters/src/cloudflare-access/example-access.test-support.ts";
+import { exampleDatabase } from "../../adapters/src/indexed/example-database.test-support.ts";
 import limits from "../../limits.json" with { type: "json" };
-import { createAtrium } from "../src/atrium.ts";
+import { createAtrium, createRefresh, type Setting } from "../src/atrium.ts";
 import {
   answers,
   appSettings,
@@ -42,6 +44,7 @@ for (let project = 0; project < projects; project += 1) {
 
 const another = { ...answers, name: "meadow" };
 const endpoint = { what: "web-0-0", name: "web.example.com", who: "sign-in" };
+const component = { what: "web-0-0" };
 const pullRequestsOfOthers = 300;
 const changes = 100;
 
@@ -55,24 +58,45 @@ const noPasskeys = {
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+const aloneWith = (fetch: Fetch, index: Database): Setting => ({
+  pretend,
+  repository,
+  fetch: (url, init) => (url.startsWith(team) ? access.fetch(url) : fetch(url, init)),
+  alone: {
+    app: settings,
+    access: { team, audience, people: { "sam@example.com": "sam" } },
+    passkeys: noPasskeys,
+    index,
+    memory: { keys: new Map(), certificates: new Map() },
+  },
+});
+
 const waysIn = {
   "a GitHub key": (fetch: Fetch) => createAtrium({ pretend, repository, fetch }, () => {}),
-  "its own key": (fetch: Fetch) =>
-    createAtrium(
-      {
-        pretend,
-        repository,
-        fetch: (url, init) => (url.startsWith(team) ? access.fetch(url) : fetch(url, init)),
-        alone: {
-          app: settings,
-          access: { team, audience, people: { "sam@example.com": "sam" } },
-          passkeys: noPasskeys,
-          memory: { keys: new Map(), certificates: new Map() },
-        },
-      },
-      () => {},
-    ),
+  "its own key": (fetch: Fetch, index: Database) => createAtrium(aloneWith(fetch, index), () => {}),
 };
+
+const landedInEach = 20;
+const openInEach = 10;
+
+function siteOf(project: number, author: string) {
+  const name = `web-${project}`;
+  const site = exampleGitHub({
+    address: `sam/${name}`,
+    checks: ["types"],
+    files: { ".github/atrium.yaml": file("Repository", name, `projects: [project-${project}]`) },
+  });
+  for (let made = 1; made <= landedInEach + openInEach; made += 1) {
+    const branch = `page-${made}`;
+    site.branch(branch);
+    site.push({ [`${branch}.html`]: branch }, `feat: add ${branch}`, branch);
+    const { number } = site.propose({ branch, title: `feat: add ${branch}`, author });
+    if (made <= landedInEach) site.mergeByHand(number);
+  }
+  site.updateBranch(String(landedInEach + openInEach));
+  site.finishChecks(String(landedInEach + openInEach));
+  return site;
+}
 
 type WayIn = keyof typeof waysIn;
 
@@ -85,10 +109,18 @@ function sendBy(wayIn: WayIn, address: string, body?: object) {
 
 async function busyGitHub(wayIn: WayIn) {
   const isAlone = wayIn === "its own key";
-  const github = exampleGitHub({ files, people, app, checks: isAlone ? ["files"] : [] });
+  const sites = Array.from({ length: projects }, (_, project) => siteOf(project, "lea"));
+  const github = exampleGitHub({
+    files,
+    people,
+    app,
+    checks: isAlone ? ["files"] : [],
+    beside: sites,
+  });
   const author = isAlone ? "atrium[bot]" : "sam";
   github.wait(Date.now() - github.time());
-  const atrium = waysIn[wayIn](github.fetch);
+  const index = exampleDatabase().kept;
+  const atrium = waysIn[wayIn](github.fetch, index);
   const prepared = await atrium(sendBy(wayIn, "paths/project/prepare", { answers }));
   const { seen } = (await prepared.json()) as { seen: string };
   await atrium(sendBy(wayIn, "paths/project/press", { answers, seen }));
@@ -104,67 +136,151 @@ async function busyGitHub(wayIn: WayIn) {
   for (let made = 0; made < pullRequestsOfOthers; made += 1) {
     github.propose({ branch: "by-hand", body: "A long story. ".repeat(500) });
   }
-  return github;
+  if (isAlone) await createRefresh(aloneWith(github.fetch, index), () => {})("timer");
+  return { github, index };
+}
+
+function recording<Asked extends unknown[]>(answers: string[], ask: (...asked: Asked) => unknown) {
+  return async (...asked: Asked) => {
+    const answer = await ask(...asked);
+    answers.push(JSON.stringify(answer));
+    return answer as never;
+  };
+}
+
+const askedIn = (url: string, { body }: RequestInit) =>
+  `${url} ${String(body).split('","variables":', 1)}`;
+
+function replaying(answers: readonly string[]) {
+  let next = 0;
+  return () => {
+    next += 1;
+    return answers[(next - 1) % answers.length] ?? "";
+  };
+}
+
+function recordedBy({ github, index }: Awaited<ReturnType<typeof busyGitHub>>) {
+  const answersOfGitHub: string[] = [];
+  const answersOfIndex: string[] = [];
+  const questionsToGitHub: string[] = [];
+  const fetch: Fetch = async (url, init) => {
+    const answer = await github.fetch(url, init);
+    questionsToGitHub.push(askedIn(url, init));
+    answersOfGitHub.push(await answer.clone().text());
+    return answer;
+  };
+  const database: Database = { ...index, batch: recording(answersOfIndex, index.batch) };
+  const forget = () => {
+    answersOfGitHub.length = 0;
+    questionsToGitHub.length = 0;
+    answersOfIndex.length = 0;
+  };
+  const replayed = (): [Fetch, Database] => {
+    const gitHub = new Map(
+      questionsToGitHub.map((question, index) => [question, answersOfGitHub[index]]),
+    );
+    const kept = replaying(answersOfIndex);
+    return [
+      async (url, init) => new Response(gitHub.get(askedIn(url, init))),
+      { ...index, batch: async () => JSON.parse(kept()) },
+    ];
+  };
+  return { fetch, database, forget, replayed, calls: () => answersOfGitHub.length };
+}
+
+async function middleTimeOf(prepare: () => Promise<() => Promise<void>>): Promise<number> {
+  const times: number[] = [];
+  for (let run = 0; run < runs; run += 1) {
+    const work = await prepare();
+    const start = process.cpuUsage();
+    await work();
+    const { user, system } = process.cpuUsage(start);
+    times.push((user + system) / 1000);
+  }
+  times.sort((one, other) => one - other);
+  return times[(runs - 1) / 2] ?? Number.POSITIVE_INFINITY;
+}
+
+interface Prepared {
+  seen: string;
+  questions: { key: string; value?: string }[];
 }
 
 async function measured(wayIn: WayIn, address: string, asked?: Record<string, string>) {
-  const github = await busyGitHub(wayIn);
-  const answersOfGitHub: string[] = [];
-  const recorded = () =>
-    waysIn[wayIn](async (url, init) => {
-      const answer = await github.fetch(url, init);
-      answersOfGitHub.push(await answer.clone().text());
-      return answer;
-    });
+  const { fetch, database, forget, replayed, calls } = recordedBy(await busyGitHub(wayIn));
+  const atrium = () => waysIn[wayIn](fetch, database);
   const body = asked && { answers: asked, seen: "" };
   if (body && address.endsWith("press")) {
-    const prepared = await recorded()(sendBy(wayIn, address.replace("press", "prepare"), body));
-    Object.assign(body, await prepared.json(), { answers: asked });
+    const prepared = await atrium()(sendBy(wayIn, address.replace("press", "prepare"), body));
+    const { seen, questions } = (await prepared.json()) as Prepared;
+    const all = Object.fromEntries(questions.map(({ key, value }) => [key, value ?? ""]));
+    Object.assign(body, { seen, answers: { ...all, ...asked } });
   }
-  answersOfGitHub.length = 0;
-  const first = await recorded()(sendBy(wayIn, address, body));
+  forget();
+  const first = await atrium()(sendBy(wayIn, address, body));
   expect(first.status).toBe(200);
   if (address.endsWith("press")) expect(await first.json()).toMatchObject({ outcome: "saved" });
-  const calls = answersOfGitHub.length;
 
-  let next = 0;
-  const replayed = () =>
-    waysIn[wayIn](async () => {
-      next += 1;
-      return new Response(answersOfGitHub[(next - 1) % calls]);
-    });
-  const times: number[] = [];
-  for (let run = 0; run < runs; run += 1) {
-    const atrium = replayed();
+  const milliseconds = await middleTimeOf(async () => {
+    const again = waysIn[wayIn](...replayed());
     const request = sendBy(wayIn, address, body);
-    const start = process.cpuUsage();
-    const answer = await atrium(request);
-    const { user, system } = process.cpuUsage(start);
-    times.push((user + system) / 1000);
-    expect(answer.status).toBe(200);
-  }
-  times.sort((one, other) => one - other);
-  return { calls, milliseconds: times[(runs - 1) / 2] ?? Number.POSITIVE_INFINITY };
+    return async () => expect((await again(request)).status).toBe(200);
+  });
+  return { calls: calls(), milliseconds };
 }
 
-describe.each(Object.keys(waysIn) as WayIn[])("With %s", (wayIn) => {
-  it.each([
-    ["status"],
-    ["me"],
-    ["projects"],
-    ["platform"],
-    ["paths"],
-    ["changes"],
-    ["changes/1"],
-    ["notices"],
-    ["paths/project/prepare", another],
-    ["paths/project/press", another],
-    ["paths/endpoint/prepare", endpoint],
-    ["paths/endpoint/press", endpoint],
-  ] as [string, Record<string, string>?][])("%s stays under the limits", async (...route) => {
+const everyWay: [string, Record<string, string>?][] = [
+  ["status"],
+  ["me"],
+  ["projects"],
+  ["platform"],
+  ["paths"],
+  ["changes"],
+  ["changes/1"],
+  ["notices"],
+  ["paths/project/prepare", another],
+  ["paths/project/press", another],
+  ["paths/endpoint/prepare", endpoint],
+  ["paths/endpoint/press", endpoint],
+];
+const withItsKey: typeof everyWay = [
+  ["paths/live/prepare", component],
+  ["paths/live/press", component],
+  ["paths/back/prepare", component],
+  ["paths/back/press", component],
+];
+
+describe.each([
+  ["a GitHub key", everyWay],
+  ["its own key", [...everyWay, ...withItsKey]],
+] as const)("With %s", (wayIn, routes) => {
+  it.each(routes)("%s stays under the limits", async (...route) => {
     const { calls, milliseconds } = await measured(wayIn, ...route);
     console.log(`${wayIn}, ${route[0]}: ${calls} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
-    expect(calls).toBeLessThanOrEqual(limits.routeCallsToGitHub);
+    const isPage = wayIn === "its own key" && !route[0].endsWith("press");
+    expect(calls).toBeLessThanOrEqual(isPage ? 0 : limits.routeCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
+  });
+});
+
+describe("The timer", () => {
+  it.each([
+    ["when nothing changed", {}],
+    ["when Git changed", { "people/kim.yaml": file("Person", "kim", "runsPlatform: false") }],
+  ])("stays under the limits %s", async (when, added) => {
+    const busy = await busyGitHub("its own key");
+    if (Object.keys(added).length > 0) busy.github.push(added);
+    const { fetch, database, replayed, calls } = recordedBy(busy);
+    const lines: string[] = [];
+    const log = (line: string) => void lines.push(line);
+    await createRefresh(aloneWith(fetch, database), log)("timer");
+    const milliseconds = await middleTimeOf(async () => {
+      const refresh = createRefresh(aloneWith(...replayed()), log);
+      return () => refresh("timer");
+    });
+    console.log(`The timer, ${when}: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    expect(lines.join()).not.toContain("fault");
+    expect(calls()).toBeLessThanOrEqual(limits.timerCallsToGitHub);
+    expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
   });
 });

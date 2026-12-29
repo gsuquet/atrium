@@ -6,6 +6,7 @@ import { mergingIn, type Newest, newest } from "./merging.ts";
 import { notOneByOne } from "./place.ts";
 import { changeIn, isCameLate, type Pull, pull, withItsCommit } from "./pulls.ts";
 import { recordOf } from "./record.ts";
+import { type Last, tidy } from "./tidy.ts";
 
 interface Page {
   nodes: Pull[];
@@ -30,6 +31,14 @@ const listPulls = `pullRequests(
 ${newest}`;
 const mostPages = 3;
 
+export interface Lately {
+  revision: string;
+  works: boolean;
+  changes: Change[];
+  gone: string[];
+  tidy(): Promise<void>;
+}
+
 const pressedAt = ({ pressed }: Change) => Date.parse(pressed.at);
 
 export interface Setting {
@@ -52,7 +61,7 @@ export function createCode({
   tell,
   alone = false,
   components,
-}: Setting): Code {
+}: Setting) {
   const main = mergingIn({ ask, askToWrite, address: repository, pause, alone });
   const isOurs = ({ viewerDidAuthor }: Pull) => !alone || viewerDidAuthor;
 
@@ -81,31 +90,61 @@ export function createCode({
   const pageAfter = (after: string | null) =>
     main.inPlace<{ pullRequests: Page } & Newest>("list", listPulls, { after }, ", $after: String");
 
-  async function* lastChanges(): AsyncGenerator<Change> {
+  async function* lastPulls(most: number): AsyncGenerator<Last> {
     let page = await pageAfter(null);
     for (let read = 1; ; read += 1) {
-      const { nodes, pageInfo } = page.found.pullRequests;
-      const landed = page.found.newest.target.history.nodes;
-      for (const one of nodes) {
-        if (isCameLate(one) || !isOurs(one)) continue;
-        const change = changeIn(withItsCommit(one, landed), page.main, now());
-        if (change) yield change;
+      const { main: place, found } = page;
+      const landed = found.newest.target.history.nodes;
+      for (const one of found.pullRequests.nodes) {
+        if (!isOurs(one)) continue;
+        const change = changeIn(withItsCommit(one, landed), place, now());
+        if (!change) continue;
+        const takeBack = (why: string) => main.takeBack(place, one, change.pressed, why);
+        yield { pull: one, change, takeBack };
       }
-      if (!pageInfo.hasNextPage || read === mostPages) return;
-      page = await pageAfter(pageInfo.endCursor);
+      if (!found.pullRequests.pageInfo.hasNextPage || read === most) return;
+      page = await pageAfter(found.pullRequests.pageInfo.endCursor);
     }
   }
 
   async function described(isAsked: (change: Change) => boolean, last: number) {
     const found: Change[] = [];
-    for await (const change of lastChanges()) {
-      if (isAsked(change)) found.push(change);
+    for await (const { pull, change } of lastPulls(mostPages)) {
+      if (!isCameLate(pull) && isAsked(change)) found.push(change);
       if (found.length === last) break;
     }
     return found;
   }
 
-  return {
+  async function readLately(most: number) {
+    const found: Last[] = [];
+    for await (const one of lastPulls(most)) found.push(one);
+    return { found, place: await main.lastSeen() };
+  }
+
+  async function lately({
+    isFirst,
+    repositories,
+  }: {
+    isFirst: boolean;
+    repositories: readonly string[];
+  }): Promise<Lately> {
+    const [{ found, place }, moved = []] = await Promise.all([
+      readLately(isFirst ? mostPages : 1),
+      components?.last(repositories).catch(() => []),
+    ]);
+    const all = [...found, ...moved];
+    const isGone = ({ pull }: Last) => isCameLate(pull);
+    return {
+      revision: place.head,
+      works: place.oneByOne,
+      changes: all.filter((one) => !isGone(one)).map(({ change }) => change),
+      gone: all.filter(isGone).map(({ change }) => change.id),
+      tidy: () => tidy(all, now()),
+    };
+  }
+
+  const code: Code = {
     tool: "GitHub",
     works: async () => (await main.look()).oneByOne,
     async read() {
@@ -132,11 +171,13 @@ export function createCode({
         pressed.by === by || projects.includes(pressed.project);
       const [own, moved = []] = await Promise.all([
         described(isAsked, last),
-        components?.changes(repositories),
+        components?.last(repositories),
       ]);
-      return [...own, ...moved.filter(isAsked)]
+      return [...own, ...moved.filter(({ pull }) => !isCameLate(pull)).map(({ change }) => change)]
+        .filter(isAsked)
         .sort((one, other) => pressedAt(other) - pressedAt(one))
         .slice(0, last);
     },
   };
+  return { code, lately };
 }

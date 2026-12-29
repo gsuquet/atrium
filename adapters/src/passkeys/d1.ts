@@ -1,13 +1,5 @@
+import type { Database } from "../database.ts";
 import type { KeptPasskeys, Passkey } from "./index.ts";
-
-interface Statement {
-  bind(...values: unknown[]): Statement;
-}
-
-export interface Database {
-  prepare(query: string): Statement;
-  batch(statements: Statement[]): Promise<{ results: unknown[]; meta: { changes?: number } }[]>;
-}
 
 const table = `CREATE TABLE IF NOT EXISTS passkeys (
   id TEXT PRIMARY KEY, person TEXT NOT NULL, algorithm INTEGER NOT NULL, key TEXT NOT NULL,

@@ -1,6 +1,6 @@
 import { generateKeyPairSync, webcrypto } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { type KeptKeys, keyOf } from "./app.ts";
+import { type KeptKeys, keysOf } from "./app.ts";
 import { exampleGitHub, type GitHubStart } from "./example-github.test-support.ts";
 import { createGitHub, type Told } from "./index.ts";
 
@@ -31,8 +31,10 @@ function start({
     tell: (one: Told) => void told.push(one),
     now: github.time,
   };
-  const keyFor = (may: "read" | "write") =>
-    keyOf({ ...shared, app: { ...app, installation, privateKey }, may, kept });
+  const { fetch, tell, now } = shared;
+  const keys = () => keysOf({ app: { ...app, installation, privateKey }, kept, fetch, tell, now });
+  const keyFor = (may: "read" | "write") => keys()(may, repository);
+  const keyToAll = () => keys()("read");
   const codeFor = (may: "read" | "write") =>
     createGitHub({
       ...shared,
@@ -41,7 +43,7 @@ function start({
       alone: true,
       pause: async () => {},
     }).code;
-  return { github, told, keyFor, codeFor };
+  return { github, told, keyFor, keyToAll, codeFor };
 }
 
 const garden = {
@@ -86,6 +88,23 @@ describe("The key of the App", () => {
         permissions: { ...only, contents: "write", pull_requests: "write" },
       },
     ]);
+  });
+
+  it("to read the repositories of components opens all that the App was given", async () => {
+    const { github, keyFor, keyToAll } = start();
+    await keyFor("read")();
+    expect(await keyToAll()()).toBe("key-of-atrium-2");
+    expect(await keyToAll()()).toBe("key-of-atrium-2");
+    expect(github.keysGiven[1]).toEqual({
+      token: "key-of-atrium-2",
+      permissions: {
+        checks: "read",
+        contents: "read",
+        deployments: "read",
+        pull_requests: "read",
+        statuses: "read",
+      },
+    });
   });
 
   it("to write is new for each change, and to read is kept ten minutes", async () => {

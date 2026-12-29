@@ -3,7 +3,7 @@ import { createCode, type Setting } from "./code.ts";
 import { createComponents } from "./components.ts";
 import { visitorOf } from "./sign-in.ts";
 
-export { type App, type KeptKeys, keyOf } from "./app.ts";
+export { type App, type KeptKeys, keysOf } from "./app.ts";
 export { isKey, type Told } from "./client.ts";
 
 const wait = (milliseconds: number) =>
@@ -47,7 +47,7 @@ export function createGitHub({
       alone,
     });
   return {
-    code: createCode({ ask, askToWrite, repository, pause, now, alone, tell, components }),
+    ...createCode({ ask, askToWrite, repository, pause, now, alone, tell, components }),
     visitor: () => visitorOf(ask, repository),
   };
 }

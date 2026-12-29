@@ -4,9 +4,10 @@ import {
   createGitHub,
   isKey,
   type KeptKeys,
-  keyOf,
+  keysOf,
   type Told,
 } from "@atrium/adapters/github";
+import { createIndexed, type Database, keptInD1 } from "@atrium/adapters/indexed";
 import { createPasskeys, type KeptPasskeys } from "@atrium/adapters/passkeys";
 import type { openPretend } from "@atrium/adapters/pretend";
 import type { Adapters, Delivery, SignIn } from "@atrium/core";
@@ -21,6 +22,7 @@ export interface Alone {
   app: App;
   access: { team: string; audience: string; people: Readonly<Record<string, string>> };
   passkeys: KeptPasskeys;
+  index: Database;
   memory: Memory;
 }
 
@@ -49,27 +51,58 @@ const noSignIn = (error: unknown): SignIn => ({
   confirms: () => Promise.reject(error),
 });
 
-function openAlone(
-  { app, access, passkeys, memory }: Alone,
-  { repository = "", pretend, fetch: given }: Setting,
-  tell: (told: Told) => void,
-): Open {
-  const fetch = given ? { fetch: given } : {};
-  const { visitor } = createAccess({ ...access, kept: memory.certificates, ...fetch });
+type Tell = (told: Told) => void;
 
-  const adaptersFor = (signIn: SignIn): Adapters => {
-    const keyTo = (may: "read" | "write") =>
-      keyOf({ app, repository, may, kept: memory.keys, tell, ...fetch });
-    const { code } = createGitHub({
+function indexOf(
+  { app, index, memory }: Alone,
+  { repository = "", fetch: given }: Setting,
+  tell: Tell,
+  behind: () => void,
+) {
+  const fetch = given ? { fetch: given } : {};
+  const keyTo = keysOf({ app, kept: memory.keys, tell, ...fetch });
+  const { code, lately } = createGitHub({
+    token: keyTo("read", repository),
+    tokenToWrite: keyTo("write", repository),
+    components: {
       token: keyTo("read"),
-      tokenToWrite: keyTo("write"),
-      repository,
-      tell,
-      alone: true,
-      ...fetch,
-    });
-    return { ...pretend().adapters, code, delivery: notYet, "sign-in": signIn };
-  };
+      tokenToWriteIn: (address) => keyTo("write", address),
+    },
+    repository,
+    tell,
+    alone: true,
+    ...fetch,
+  });
+  return createIndexed({ source: code, lately, kept: keptInD1(index, repository, tell), behind });
+}
+
+export async function refreshIndex(
+  alone: Alone,
+  setting: Setting,
+  tell: Tell,
+  by: "timer" | "page",
+): Promise<void> {
+  const { refresh, catchUp } = indexOf(alone, setting, tell, () => {});
+  if (by === "page") return catchUp();
+  const { tidy } = await refresh();
+  await tidy();
+}
+
+function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: () => void): Open {
+  const { app, access, passkeys, memory } = alone;
+  const { pretend, fetch } = setting;
+  const { visitor } = createAccess({
+    ...access,
+    kept: memory.certificates,
+    ...(fetch ? { fetch } : {}),
+  });
+
+  const adaptersFor = (signIn: SignIn): Adapters => ({
+    ...pretend().adapters,
+    code: indexOf(alone, setting, tell, behind).code,
+    delivery: notYet,
+    "sign-in": signIn,
+  });
 
   return async (request) => {
     const assertion = request.headers.get("Cf-Access-Jwt-Assertion");
@@ -90,7 +123,7 @@ function openAlone(
   };
 }
 
-function toldWhenAway(kept: KeptPasskeys, tell: (told: Told) => void): KeptPasskeys {
+function toldWhenAway(kept: KeptPasskeys, tell: Tell): KeptPasskeys {
   const told = <T>(asked: Promise<T>) =>
     asked.catch((error: unknown) => {
       tell({ doing: "passkeys", milliseconds: 0, fault: String(error) });
@@ -102,11 +135,11 @@ function toldWhenAway(kept: KeptPasskeys, tell: (told: Told) => void): KeptPassk
   };
 }
 
-export function openWith(setting: Setting) {
+export function openWith(setting: Setting, behind: () => void) {
   const { alone, repository, pretend, fetch } = setting;
-  return (tell: (told: Told) => void): Open => {
+  return (tell: Tell): Open => {
     if (alone && "missing" in alone) return () => undefined;
-    if (alone) return openAlone(alone, setting, tell);
+    if (alone) return openAlone(alone, setting, tell, behind);
     return async (request) => {
       if (!request.headers.has("Authorization")) return pretend();
       const token = keyIn(request);

@@ -10,6 +10,7 @@ import {
   answers,
   appSettings,
   exampleGitHub,
+  file,
   files,
   repository,
   send,
@@ -26,19 +27,47 @@ interface Found {
   challenge?: string;
   ask?: { challenge: string };
   passkeys?: object[];
+  questions?: { key: string; choices: { value: string }[] }[];
 }
 
 beforeEach(async () => {
   await database.batch([database.prepare("DROP TABLE IF EXISTS passkeys")]);
+  const tables = ["files_1", "changes_1", "versions_1", "state_1", "presses_1"];
+  await env.INDEX.batch(tables.map((name) => env.INDEX.prepare(`DROP TABLE IF EXISTS ${name}`)));
 });
 afterEach(() => vi.unstubAllGlobals());
 
-async function start() {
+const nameOf = (project: string) =>
+  file("Repository", "site", `projects: [${project}]`).replace("\n\n", "\n");
+
+function siteOfGarden() {
+  const site = exampleGitHub({
+    address: "lea/site",
+    checks: ["types"],
+    files: { ".github/atrium.yaml": nameOf("garden"), "index.html": "start" },
+  });
+  for (const branch of ["hello", "photos"]) {
+    site.branch(branch);
+    site.push({ [`${branch}.html`]: branch }, `feat: add ${branch}`, branch);
+    const { number } = site.propose({ branch, title: `feat: add ${branch}` });
+    site.finishChecks(String(number));
+    if (branch === "hello") site.mergeByHand(number);
+  }
+  return site;
+}
+
+async function start(rules: { lacks?: string } = {}) {
   vi.resetModules();
   const worker = (await import("../src/worker.ts")).default;
   const { app, settings } = await appSettings();
-  const github = exampleGitHub({ files, app, checks: ["files"] });
-  github.wait(Date.now() - github.time());
+  const site = siteOfGarden();
+  const github = exampleGitHub({
+    files,
+    app: { ...app, ...rules },
+    checks: ["files"],
+    beside: [site],
+  });
+  for (const place of [github, site]) place.wait(Date.now() - place.time());
   const access = await exampleAccess(Date.now);
   vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
     url.startsWith(team) ? access.fetch(url) : github.fetch(url, init),
@@ -54,7 +83,11 @@ async function start() {
     POLICY_AUD: audience,
     PEOPLE: JSON.stringify({ "sam@example.com": "sam", "lea@example.com": "lea" }),
     PASSKEYS: database,
+    INDEX: env.INDEX,
   };
+  const timer = () => worker.scheduled({}, all as never);
+  const later: Promise<void>[] = [];
+  const context = { waitUntil: (work: Promise<void>) => void later.push(work) };
   const as = async (email: string) => access.sign({ email });
   const askWith = (
     pass: string | undefined,
@@ -64,7 +97,7 @@ async function start() {
   ) => {
     const request = send(address, body, "");
     if (pass) request.headers.set("Cf-Access-Jwt-Assertion", pass);
-    return worker.fetch(request, setting as never);
+    return worker.fetch(request, setting as never, context);
   };
   const askAs = async (who: string, address: string, body?: object) =>
     askWith(await as(`${who}@example.com`), address, body);
@@ -73,7 +106,12 @@ async function start() {
   const walk = async (who: string, path: string, given: object, more: object = {}) => {
     const { seen } = await jsonAs(who, `paths/${path}/prepare`, { answers: given });
     const found = await jsonAs(who, `paths/${path}/press`, { answers: given, seen, ...more });
-    if (found.run) github.finishChecks(found.run);
+    if (found.run) {
+      const [number, , inSite] = found.run.split(".");
+      if (inSite && site.pulls[Number(inSite) - 1]?.state === "OPEN") site.finishChecks(inSite);
+      if (!inSite) github.finishChecks(number ?? "");
+      await timer();
+    }
     return found;
   };
   const addPasskey = async (who: string, id: string) => {
@@ -82,7 +120,10 @@ async function start() {
     const added = await jsonAs(who, "passkeys", { made: await phone.make(challenge) });
     return { phone, added };
   };
-  return { github, access, lines, all, askWith, askAs, jsonAs, as, walk, addPasskey };
+  return {
+    ...{ github, site, access, lines, all, askWith, askAs, jsonAs, as, walk, addPasskey },
+    ...{ timer, later },
+  };
 }
 
 describe("Atrium with its own key", () => {
@@ -183,6 +224,156 @@ describe("Atrium with its own key", () => {
     ]) {
       expect((await askWith(pass, "me", undefined, { ...all, ...wrong })).status).toBe(503);
     }
+  });
+});
+
+describe("The versions of a component", () => {
+  const withSite = {
+    "projects/garden/project.yaml": file(
+      "Project",
+      "garden",
+      "owner: lea\n  members: {}\n  privacy: private\n  runs: cloudflare",
+    ),
+    "projects/garden/components/site.yaml": file(
+      "Component",
+      "site",
+      "type: web-app\n  repository: github.com/lea/site\n  runs: cloudflare\n  uses: []",
+    ),
+  };
+
+  type Json = Awaited<ReturnType<typeof start>>["jsonAs"];
+  const newestIn = async (jsonAs: Json, path: "live" | "back") => {
+    const { questions = [] } = await jsonAs("lea", `paths/${path}/prepare`, {
+      answers: { what: "site" },
+    });
+    const version = questions.find(({ key }) => key === "version")?.choices[0]?.value;
+    return { what: "site", version: version ?? "" };
+  };
+
+  it("go live and back in its own repository, with a key that writes only there", async () => {
+    const { github, site, jsonAs, timer, walk } = await start();
+    github.push(withSite);
+    await timer();
+    const before = github.keysGiven.length;
+    const live = await newestIn(jsonAs, "live");
+    expect(await walk("lea", "live", live)).toEqual({ outcome: "saved", run: "lea.site.2" });
+    expect(site.file("photos.html")).toBe("photos");
+    expect(site.head()?.message).toContain('"by":"lea"');
+    expect(await jsonAs("lea", "changes/lea.site.2")).toMatchObject({ state: "running" });
+    const back = await newestIn(jsonAs, "back");
+    expect(await walk("lea", "back", back)).toEqual({ outcome: "saved", run: "lea.site.3" });
+    expect(site.file("photos.html")).toBeUndefined();
+    expect(site.file("hello.html")).toBe("hello");
+    expect(github.pulls).toEqual([]);
+    expect(github.keysGiven.slice(before)).toMatchObject([
+      { repositories: ["site"], permissions: { contents: "write" } },
+      { repositories: ["site"], permissions: { contents: "write" } },
+    ]);
+  });
+
+  it("move for nobody who may not change the project", async () => {
+    const { github, site, jsonAs, timer } = await start();
+    github.push(withSite);
+    await timer();
+    const live = await newestIn(jsonAs, "live");
+    const { seen } = await jsonAs("lea", "paths/live/prepare", { answers: live });
+    const { outcome } = await jsonAs("sam", "paths/live/press", { answers: live, seen });
+    expect(outcome).toBe("look-again");
+    expect(site.pulls).toMatchObject([{ state: "MERGED" }, { state: "OPEN" }]);
+  });
+
+  it("do not stop the rest while the App may not read where they were deployed", async () => {
+    const { github, walk, askAs, timer, lines } = await start({ lacks: "deployments" });
+    github.push(withSite);
+    await timer();
+    const before = github.keysGiven.length;
+    for (const address of pages) expect((await askAs("sam", address)).status).toBe(200);
+    expect(github.keysGiven).toHaveLength(before);
+    expect(await walk("lea", "project", { ...answers, name: "meadow" })).toMatchObject({
+      outcome: "saved",
+    });
+    expect(lines.join()).toContain("gave the App no key: 422");
+  });
+});
+
+const pages = ["me", "projects", "platform", "paths", "changes", "notices", "status"];
+
+describe("The index of Atrium", () => {
+  it("opens every page without a call to GitHub", async () => {
+    const { github, askAs, timer } = await start();
+    await timer();
+    github.goAway();
+    for (const address of [...pages, "passkeys"]) {
+      expect((await askAs("sam", address)).status).toBe(200);
+    }
+  });
+
+  it("is filled by the first page when the timer did not come yet", async () => {
+    const { askAs } = await start();
+    const answers = await Promise.all(pages.map((address) => askAs("sam", address)));
+    expect(answers.map(({ status }) => status)).toEqual(pages.map(() => 200));
+  });
+
+  it("follows a change behind the page while it moves", async () => {
+    const { github, jsonAs, timer, later } = await start();
+    await timer();
+    const { seen } = await jsonAs("lea", "paths/project/prepare", { answers });
+    await jsonAs("lea", "paths/project/press", { answers, seen });
+    expect(await jsonAs("lea", "changes/1")).toMatchObject({ state: "saved" });
+    github.finishChecks("1");
+    const time = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => time + 11_000);
+    expect(await jsonAs("lea", "changes/1")).toMatchObject({ state: "saved" });
+    expect(later).toHaveLength(1);
+    await Promise.all(later);
+    expect(await jsonAs("lea", "changes/1")).toMatchObject({ state: "running" });
+    expect(JSON.stringify(await jsonAs("lea", "projects"))).toContain("garden");
+    vi.restoreAllMocks();
+  });
+
+  it("closes on GitHub what stopped", async () => {
+    const { github, jsonAs, timer } = await start();
+    const { seen } = await jsonAs("lea", "paths/project/prepare", { answers });
+    await jsonAs("lea", "paths/project/press", { answers, seen });
+    github.finishChecks("1", "files");
+    github.wait(300_000);
+    const time = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => time + 300_000);
+    await timer();
+    vi.restoreAllMocks();
+    expect(github.pulls).toMatchObject([{ state: "CLOSED" }]);
+    expect(await jsonAs("lea", "changes/1")).toMatchObject({ state: "stopped" });
+  });
+
+  it("says in the log why the timer did not work, and tells no secret", async () => {
+    const { github, timer, lines, all } = await start();
+    github.goAway();
+    await timer();
+    expect(lines.join()).toContain('"refresh":"timer"');
+    expect(lines.join()).toContain("The network connection was lost");
+    expect(lines.join()).not.toContain(all.GITHUB_APP_PRIVATE_KEY.slice(40, 80));
+  });
+
+  it("does nothing on the timer while Atrium is not set up", async () => {
+    const { github, all } = await start();
+    const { default: worker } = await import("../src/worker.ts");
+    await worker.scheduled({}, {});
+    await worker.scheduled({}, { ...all, PEOPLE: undefined } as never);
+    expect(github.keysGiven).toEqual([]);
+  });
+
+  it("stops who presses too often, and nobody else", async () => {
+    const { github, jsonAs, timer } = await start();
+    await timer();
+    const press = (who: string) => jsonAs(who, "paths/project/press", { answers, seen: "" });
+    for (let time = 0; time < 60; time += 1) await press("lea");
+    github.goAway();
+    expect(await press("lea")).toMatchObject({
+      outcome: "refused",
+      obstacle: { title: "You pressed many times in a short while" },
+    });
+    github.comeBack();
+    expect(await press("sam")).toMatchObject({ outcome: "look-again" });
   });
 });
 

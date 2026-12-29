@@ -13,7 +13,8 @@ export interface KeptPasskeys {
   add(person: string, passkey: Passkey, how: { onlyAsFirst: boolean }): Promise<boolean>;
 }
 
-export { type Database, keptInD1 } from "./d1.ts";
+export type { Database } from "../database.ts";
+export { keptInD1 } from "./d1.ts";
 
 const url = { alphabet: "base64url", omitPadding: true } as const;
 const longest = 5 * 60_000;

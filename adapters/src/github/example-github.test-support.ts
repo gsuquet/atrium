@@ -82,9 +82,9 @@ export interface GitHubStart {
   upToDate?: boolean;
   strictWithoutChecks?: boolean;
   mergesItself?: boolean;
-  hides?: "checks" | "pull requests" | "rules" | "everything";
+  hides?: "checks" | "deployments" | "pull requests" | "rules" | "everything";
   people?: Readonly<Record<string, Person>>;
-  app?: { id: string; installation: string; publicKey: CryptoKey };
+  app?: { id: string; installation: string; publicKey: CryptoKey; lacks?: string };
 }
 
 class Fault extends Error {
@@ -277,9 +277,12 @@ export function exampleGitHub({
               .filter((pull) => pull.mergeCommit === oid || pull.brought?.includes(oid))
               .map(pullOf),
           }),
-          deployments: () => ({
-            nodes: (found.deployments ?? []).map((latestStatus) => ({ latestStatus })),
-          }),
+          deployments: () => {
+            if (hides === "deployments") throw notAllowed();
+            return {
+              nodes: (found.deployments ?? []).map((latestStatus) => ({ latestStatus })),
+            };
+          },
         }
       : null;
   };
@@ -654,15 +657,22 @@ export function exampleGitHub({
     return crypto.subtle.verify("RSASSA-PKCS1-v1_5", app.publicKey, read(signature), said);
   }
 
-  async function giveKey(address: string, init: RequestInit): Promise<Response> {
+  async function giveKey(asked: string, init: RequestInit): Promise<Response> {
     const headers = new Headers(init.headers);
     if (!(await isSignedByApp(headers.get("Authorization")))) {
       return Response.json({ message: "A JSON web token could not be decoded" }, { status: 401 });
     }
-    if (address !== `/app/installations/${app?.installation}/access_tokens`) {
+    if (asked !== `/app/installations/${app?.installation}/access_tokens`) {
       return Response.json({ message: "Not Found" }, { status: 404 });
     }
     const { repositories, permissions } = JSON.parse(String(init.body));
+    const names = [address, ...beside.map((one) => one.asNeighbour.address)].map(
+      (one) => one.split("/")[1],
+    );
+    const isGiven = (repositories ?? []).every((name: string) => names.includes(name));
+    if (!isGiven || (app?.lacks && app.lacks in permissions)) {
+      return Response.json({ message: "Not granted to this installation" }, { status: 422 });
+    }
     const token = `key-of-atrium-${keysGiven.length + 1}`;
     keysGiven.push({ token, repositories, permissions });
     people[token] = {
@@ -760,7 +770,7 @@ export function exampleGitHub({
     head: () => commits.get(mainHead()),
     file: (path: string) => commits.get(mainHead())?.files[path],
     beforeNext: (mutation: keyof Inputs, interrupt: () => void) => before.set(mutation, interrupt),
-    loseNextAnswer: (mutation: keyof Inputs) => losesAnswerTo.add(mutation),
+    loseNextAnswer: (mutation: keyof Inputs | "r0: repository") => losesAnswerTo.add(mutation),
     goAway: () => {
       isAway = true;
     },
