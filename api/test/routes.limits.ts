@@ -2,7 +2,14 @@ import { openPretend } from "@atrium/adapters/pretend";
 import { describe, expect, it } from "vitest";
 import limits from "../../limits.json" with { type: "json" };
 import { createAtrium } from "../src/atrium.ts";
-import { answers, exampleGitHub, files, repository, send } from "./example-atrium.test-support.ts";
+import {
+  answers,
+  exampleGitHub,
+  files,
+  people,
+  repository,
+  send,
+} from "./example-atrium.test-support.ts";
 
 const projects = 10;
 const componentsOfEach = 4;
@@ -25,7 +32,7 @@ const pullRequestsOfOthers = 300;
 const changes = 100;
 
 async function busyGitHub() {
-  const github = exampleGitHub({ files });
+  const github = exampleGitHub({ files, people });
   const atrium = createAtrium({ pretend, repository, fetch: github.fetch }, () => {});
   const prepared = await atrium(send("paths/project/prepare", { answers }));
   const { seen } = (await prepared.json()) as { seen: string };
