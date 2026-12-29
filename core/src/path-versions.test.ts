@@ -91,6 +91,25 @@ describe("Put it live", () => {
     expect(prepareAs("lea", "live", {}, changes).press).toBeUndefined();
   });
 
+  it("tells the others of a project no name of another one that shares its repository", () => {
+    const hidden = { type: "web-app", repository: storefront, runs: "cloud" };
+    const changes = {
+      "projects/garden/project.yaml": { ...paidShop, members: {}, runs: "cloud" },
+      "projects/garden/components/hidden.yaml": hidden,
+      [`${shop}/components/admin.yaml`]: hidden,
+    };
+    const { press, warnings } = prepareAs("lea", "live", { what: "storefront" }, changes);
+    expect(press?.pressed.things).toEqual(["live:admin", "live:storefront"]);
+    expect(JSON.stringify(press)).not.toContain("hidden");
+    expect(warnings).toEqual(["hidden and admin come from the same repository, and change too."]);
+    for (const path of ["live", "back"] as const) {
+      const { obstacle } = prepareAs("sam", path, {}, changes);
+      expect(obstacle?.text).toContain(
+        "A project of somebody else uses the repository of storefront",
+      );
+    }
+  });
+
   it("says before the press that going back leaves the data", () => {
     const using = { [file]: { ...documentOf(file), uses: ["shop-db"] } };
     expect(prepareAs("lea", "live", {}, using).warnings).toEqual([

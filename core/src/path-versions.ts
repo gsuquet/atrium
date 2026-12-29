@@ -26,12 +26,12 @@ function whyNoVersions(world: World, component: Component): string | undefined {
 }
 
 const served = (world: World, component: Component) =>
-  claimsOn(world, repositoryOf(component))
-    .filter((claim) => runsNow(world, claim))
-    .map((claim) => claim.component);
+  claimsOn(world, repositoryOf(component)).filter((claim) => runsNow(world, claim));
 
 function together(world: World, component: Component): string[] {
-  const others = served(world, component).filter((name) => name !== component.name);
+  const others = served(world, component)
+    .map((claim) => claim.component)
+    .filter((name) => name !== component.name);
   if (others.length === 0) return [];
   const names = list(others);
   return [
@@ -69,6 +69,11 @@ const refusedOf = (world: World, chosen: Component[], why: (name: string) => str
       text: component.name,
       why: whyNoVersions(world, component) ?? why(component.name),
     }));
+
+const leftToGit = (world: World) =>
+  world.components
+    .filter((component) => goesLive(world, component) && sharesWithOthers(world, component))
+    .flatMap((component) => whyNoVersions(world, component) ?? []);
 
 function repositoryNamed(component: Component): string {
   const repository = repositoryOf(component);
@@ -108,7 +113,7 @@ export const live: Path = {
     );
     return {
       title: "Nothing is ready",
-      text: waiting.join(" ") || "No preview is waiting to go live.",
+      text: [...waiting, ...leftToGit(world)].join(" ") || "No preview is waiting to go live.",
     };
   },
   plan(world, ask) {
@@ -143,7 +148,9 @@ export const live: Path = {
     const { live: now } = versionsOf(world, component);
     return {
       project: component.project,
-      things: served(world, component).map(versionOf),
+      things: served(world, component)
+        .filter(({ project }) => project === component.project)
+        .map((claim) => versionOf(claim.component)),
       summary: `Put ${preview.name} live on ${component.name}`,
       changes: [
         row("Goes live", preview.name),
@@ -190,7 +197,7 @@ export const back: Path = {
     if (none || withOlderVersions(world).length > 0) return none;
     return {
       title: "There is no older version yet",
-      text: "Nothing of yours has had two versions on Live.",
+      text: leftToGit(world).join(" ") || "Nothing of yours has had two versions on Live.",
     };
   },
   plan(world, ask) {
@@ -218,7 +225,9 @@ export const back: Path = {
     if (!now || !version) throw new Error(`${component.name} has no version ${chosen}`);
     return {
       project: component.project,
-      things: served(world, component).map(versionOf),
+      things: served(world, component)
+        .filter(({ project }) => project === component.project)
+        .map((claim) => versionOf(claim.component)),
       summary: `Take ${component.name} back to ${version.name}`,
       changes: [row("On Live", `From ${now.name} to ${version.name}`)],
       checks: [ok(`${version.name} still exists`)],

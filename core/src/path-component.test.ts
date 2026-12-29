@@ -246,7 +246,7 @@ it("keeps a component of a home project at home, and says when nothing is backed
   );
 });
 
-it.each(["repository", "Repository"])(
+it.each(["repository_", "Repository"])(
   "keeps a repository with its owner when the field reads %s",
   (key) => {
     const source = "code.example.com/sam/atrium";
