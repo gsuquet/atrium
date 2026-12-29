@@ -4,6 +4,7 @@ import {
   exampleGitHub,
   files,
   key,
+  people,
   repository,
   send,
 } from "./example-atrium.test-support.ts";
@@ -51,7 +52,7 @@ it("takes no key when it knows no repository", async () => {
 });
 
 it("reads the repository that the settings name, with the key of who asks", async () => {
-  const github = exampleGitHub({ files });
+  const github = exampleGitHub({ files, people });
   const asked: string[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     asked.push(`${new Headers(init.headers).get("Authorization")} ${init.body}`);

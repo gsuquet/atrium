@@ -6,7 +6,8 @@ import {
 import { createAtrium } from "../src/atrium.ts";
 
 export { exampleGitHub };
-export const key = "key-of-sam";
+export const key = `github_pat_${"a".repeat(82)}`;
+export const people = { [key]: { login: "sam", rights: "merge" } } as const;
 export const repository = "example/projects";
 export const answers = { name: "garden", audience: "me", need: "nothing", home: "no" };
 export const file = (kind: string, name: string, spec: string) =>
@@ -42,7 +43,7 @@ export const send = (address: string, body?: object, authorization = `Bearer ${k
   });
 
 export function start(setting: GitHubStart = {}) {
-  const github = exampleGitHub({ files, ...setting });
+  const github = exampleGitHub({ files, people, ...setting });
   const lines: string[] = [];
   const atrium = createAtrium(
     { pretend: openPretend(), repository, version: "version-1", fetch: github.fetch },

@@ -120,6 +120,20 @@ describe("What GitHub reads", () => {
     });
   });
 
+  it("gives a file with a number too long to write back as it is", async () => {
+    const long = "owner: sam\ncount: 12345678901234567890\n";
+    const { code } = connect({
+      files: {
+        "projects/a/project.yaml": long,
+        "projects/b/project.yaml": "days: 1234567890123456\n",
+      },
+    });
+    expect(Object.fromEntries((await code.read()).documents)).toEqual({
+      "projects/a/project.yaml": long,
+      "projects/b/project.yaml": { days: 1234567890123456 },
+    });
+  });
+
   it("asks GitHub once for the whole description", async () => {
     const { code, told } = connect({ files: { "people/sam.yaml": "{}\n" } });
     await code.read();
@@ -304,6 +318,15 @@ describe("When something is in the way on GitHub", () => {
     const { github, code } = connect(waits);
     await press({ code });
     github.push({}, "docs: say more (#12)\n\nSee #1 (#1)");
+    expect(await code.change("1")).toMatchObject({ state: "stopped", because: "moved" });
+  });
+
+  it("does not take a commit for its own by its number alone", async () => {
+    const { github, code } = connect(waits);
+    github.push({}, "docs: say more (#1)");
+    await press({ code });
+    expect(await code.change("1")).toMatchObject({ state: "checking" });
+    github.push({}, "docs: say more (#1)");
     expect(await code.change("1")).toMatchObject({ state: "stopped", because: "moved" });
   });
 

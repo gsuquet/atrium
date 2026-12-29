@@ -1,7 +1,7 @@
 import { type Connection, connectTo, GitHubFault } from "./client.ts";
 import { createCode, type Setting } from "./code.ts";
 
-export type { Told } from "./client.ts";
+export { isKey, type Told } from "./client.ts";
 
 const wait = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));

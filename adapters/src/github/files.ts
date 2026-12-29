@@ -13,10 +13,18 @@ export interface Entry {
 
 const described = /^(platform|people\/.+|projects\/.+)\.yaml$/;
 
+const mayBeTooLong = /[\da-f_]{14}/i;
+
+function isExact(value: Json): boolean {
+  if (typeof value === "number") return !Number.isInteger(value) || Number.isSafeInteger(value);
+  return typeof value !== "object" || value === null || Object.values(value).every(isExact);
+}
+
 function documentOf({ text, isTruncated }: Partial<Blob>): Json {
   if (!text || isTruncated) return text ?? "";
   try {
-    return load(text, { schema: CORE_SCHEMA, maxAliases: 0 }) as Json;
+    const document = load(text, { schema: CORE_SCHEMA, maxAliases: 0 }) as Json;
+    return mayBeTooLong.test(text) && !isExact(document) ? text : document;
   } catch {
     return text;
   }

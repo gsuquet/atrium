@@ -10,7 +10,7 @@ export default defineConfig({
       {
         test: {
           name: "api-container",
-          include: ["api/test/app.test.ts", "api/test/container/*.test.ts"],
+          include: ["api/test/{app,atrium}.test.ts", "api/test/container/*.test.ts"],
         },
       },
       { test: { name: "limits", include: ["api/test/routes.limits.ts"] } },

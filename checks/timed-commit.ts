@@ -42,5 +42,7 @@ export async function timeCommit({ ask, key, name }: Asked) {
   if (found.outcome !== "saved") {
     throw new Error(`Atrium did not save it: ${JSON.stringify(found, null, 2)}`);
   }
-  return { run: String(found.run), first, parts: partsIn(timing), milliseconds };
+  const parts = partsIn(timing);
+  if (parts.length === 0) throw new Error("The key got lost: only the pretend tools answered");
+  return { run: String(found.run), first, parts, milliseconds };
 }
