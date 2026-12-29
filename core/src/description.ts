@@ -10,7 +10,7 @@ import {
   specOf,
   textsAnywhere,
 } from "./files.ts";
-import { asGroup, groupIn, meant, readName } from "./owners.ts";
+import { asGroup, groupIn, isGroupWord, meant, readName } from "./owners.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
@@ -207,10 +207,13 @@ function sourceOf(fields: Fields): Component["source"] {
 
 function ownerIn(document: Json | undefined): string | undefined {
   const { owner } = specIn(document);
-  if (typeof owner === "string" && owner !== "") {
-    return groupIn(meant(owner)) === "" ? undefined : meant(owner);
+  if (typeof owner === "string" && owner !== "") return meant(owner);
+  if (isDocument(owner)) {
+    const [[key, name] = [], ...more] = Object.entries(owner);
+    if (key === undefined || typeof name !== "string" || more.length > 0) return undefined;
+    if (isGroupWord(key)) return meant(asGroup(name));
+    return key === "name" ? meant(name) : undefined;
   }
-  if (isDocument(owner) && typeof owner.group === "string") return asGroup(owner.group);
   const named = textsAnywhere(document, "owner", ["metadata", "members"]).filter(Boolean);
   const [one, ...others] = new Set(named);
   return others.length === 0 ? one : undefined;
@@ -218,9 +221,10 @@ function ownerIn(document: Json | undefined): string | undefined {
 
 function changersIn(document: Json | undefined): string[] {
   const members = specIn(document).members ?? (isDocument(document) ? document.members : {});
-  return Object.entries(members ?? {}).flatMap(([name, may]) =>
-    may === "change" ? [meant(name)] : [],
-  );
+  return Object.entries(members ?? {}).flatMap(([name, may]) => {
+    const known = may === "change" ? meant(name) : undefined;
+    return known === undefined ? [] : [known];
+  });
 }
 
 function claimedBy(component: Component | undefined, document: Json | undefined): string[] {

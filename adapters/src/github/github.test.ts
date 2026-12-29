@@ -79,6 +79,7 @@ describe("What GitHub reads", () => {
         "people/notes.md": "notes",
         "groups/makers.yaml": "{}\n",
         "people/kim.yml": "{}\n",
+        "projects/shop/ci.yml": "{}\n",
         "projects/shop/project.yaml": "owner: lea\n",
         "projects/shop/components/web.yaml": "type: web-app\n",
         "projects/shop/components/deep/er.yaml": "type: web-app\n",

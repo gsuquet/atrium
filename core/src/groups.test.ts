@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readDocuments } from "./description.ts";
+import type { Json } from "./documents.ts";
 import { documents, shop, worldFor } from "./example.test-support.ts";
 import { type Changes, limited, prepareAs, retired } from "./example-paths.test-support.ts";
 import { noAnswer, tools } from "./example-tools.test-support.ts";
@@ -210,21 +211,28 @@ describe("The files", () => {
     });
   });
 
-  it.each(["group:", "Group:makers", "groups:makers", "group: makers"])(
-    "do not take “%s” for a person",
-    (name) => {
-      const how = `is “${name}”, a group is written as group:makers`;
-      expect(faultOf({ owner: name })?.text).toBe(`spec.owner ${how}`);
-      expect(faultOf({ members: { [name]: "look" } })?.text).toBe(`a name in spec.members ${how}`);
-    },
-  );
+  it.each([
+    "group:",
+    "Group:makers",
+    "groups:makers",
+    "group: makers",
+    "team:makers",
+    "group makers",
+    "group/makers",
+  ])("do not take “%s” for a person", (name) => {
+    const how = `is “${name}”, write the name of a person, or a group as group:makers`;
+    expect(faultOf({ owner: name })?.text).toBe(`spec.owner ${how}`);
+    expect(faultOf({ members: { [name]: "look" } })?.text).toBe(`a name in spec.members ${how}`);
+  });
 
   it("still know the group when it is written as a field", () => {
     expect(faultOf({ owner: { group: "makers" } })?.owner).toBe("group:makers");
+    expect(faultOf({ owner: { Group: " makers" } })?.owner).toBe("group:makers");
+    expect(faultOf({ owner: { groups: "makers" } })?.owner).toBe("group:makers");
     expect(faultOf({ owner: { name: "mia" } })?.owner).toBe("mia");
   });
 
-  it.each(["Group:makers", "groups:makers", "group: makers", " group:makers"])(
+  it.each(["Group:makers", "groups:makers", "group: makers", "  group:makers"])(
     "count a project of “%s” for the group that is meant, and tell its people",
     (owner) => {
       const changes = { ...makers, "groups/makers.yaml": limited(1, 10) };
@@ -238,8 +246,15 @@ describe("The files", () => {
     },
   );
 
-  it("do not hide a project of a group without a name from the limits", () => {
-    expect(worldFor("lea", { [workshop]: { ...ofMakers, owner: "group:" } }).unowned).toBe(true);
+  it.each<[Json]>([
+    ["group:"],
+    ["team:makers"],
+    ["group makers"],
+    [{ group: "" }],
+    [{ team: "makers" }],
+    [{ name: "mia", group: "makers" }],
+  ])("do not hide a project from the limits when its owner is unclear: %j", (owner) => {
+    expect(worldFor("lea", { [workshop]: { ...ofMakers, owner } }).unowned).toBe(true);
   });
 
   it.each(["people/kim.yml", "people/team/kim.yaml", "groups/org/makers.yaml"])(
