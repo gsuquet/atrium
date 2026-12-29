@@ -1,4 +1,5 @@
 import {
+  type Claim,
   type Component,
   type Description,
   type Endpoint,
@@ -40,6 +41,7 @@ export interface World {
   limitsOf(owner: string): Limits | undefined;
   spent(owner: string): number;
   uncounted(owner: string): string | undefined;
+  unowned: boolean;
 }
 
 export function worldOf({
@@ -79,19 +81,21 @@ export function worldOf({
     const person = people.get(owner);
     return person ? person.limits : platform.limits;
   };
-  const ownerOf = (name: string) => faults.find((one) => one.path === projectPath(name))?.owner;
+  const ownerOf = (name: string) =>
+    projects.get(name)?.owner ?? faults.find((one) => one.path === projectPath(name))?.owner;
   const unreadable = (owner: string) => faults.filter((fault) => fault.owner === owner);
   const uncounted = (owner: string) => {
     const mistake = faults.find(
       ({ path, project: name }) =>
-        path === personPath(owner) ||
-        (name !== undefined && (projects.get(name)?.owner ?? ownerOf(name)) === owner),
+        path === personPath(owner) || (name !== undefined && (ownerOf(name) ?? owner) === owner),
     );
     if (!mistake) return undefined;
     const { project: name, path } = mistake;
-    return name === undefined || right(name) !== undefined
+    return name === undefined || right(name) !== undefined || ownerOf(name) === who
       ? `${path} has a mistake.`
-      : `A file of ${owner} has a mistake.`;
+      : ownerOf(name) === undefined
+        ? "The file of a project has a mistake, and Atrium cannot tell whose it is."
+        : `A file of ${owner} has a mistake.`;
   };
   const spent = (owner: string) =>
     [...running(components), ...running(resources)]
@@ -108,10 +112,7 @@ export function worldOf({
     components: myComponents,
     resources: running(resources).filter((thing) => usable(thing.project)),
     endpoints: [...endpoints.values()].filter(
-      (one) =>
-        one.openTo !== "nobody" &&
-        usable(one.project) &&
-        myComponents.some(({ name }) => name === one.to),
+      (one) => one.openTo !== "nobody" && myComponents.some(({ name }) => name === one.to),
     ),
     faults: faults.filter(
       (fault) => fault.owner === who || (fault.project !== undefined && mayChange(fault.project)),
@@ -127,16 +128,20 @@ export function worldOf({
     limitsOf,
     spent,
     uncounted,
+    unowned: faults.some(({ project: name }) => name !== undefined && ownerOf(name) === undefined),
   };
 }
 
 export const repositoryOf = ({ source }: Component) =>
   "repository" in source ? source.repository : undefined;
 
-export const sharing = (world: World, repository: string | undefined): Component[] =>
-  [...world.description.components.values()].filter(
-    (component) => repositoryOf(component)?.toLowerCase() === repository?.toLowerCase(),
+export const claimsOn = (world: World, repository: string | undefined): Claim[] =>
+  world.description.claims.filter(
+    (claim) => claim.repository.toLowerCase() === repository?.toLowerCase(),
   );
+
+export const runsNow = ({ description }: World, { project, runs }: Claim) =>
+  runs && !description.projects.get(project)?.retired;
 
 export const versionsOf = (world: World, component: Component): Versions =>
   world.versions.get(repositoryOf(component) ?? "") ?? { previews: [], older: [] };

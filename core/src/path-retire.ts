@@ -1,13 +1,22 @@
 import { addDays, dayInWords } from "./days.ts";
 import type { Component, Endpoint, Project, Resource } from "./description.ts";
-import { aboveLimits, costsOf, projectsObstacle } from "./limits.ts";
+import { costsOf, projectsObstacle, wayBackFault } from "./limits.ts";
 import { documentAt, type Obstacle, ok, type Path, row, write } from "./path.ts";
-import { canComeBack, keepsData, noProject, retireWay, way } from "./path-common.ts";
+import {
+  canComeBack,
+  connection,
+  keepsData,
+  mistakeIn,
+  noProject,
+  refusedForMistakes,
+  retireWay,
+  way,
+} from "./path-common.ts";
 import { closedTo, openWarning } from "./path-endpoint.ts";
 import { costAt } from "./places.ts";
 import type { Way } from "./ports.ts";
 import { agree, euros, list, monthly, peopleOf } from "./words.ts";
-import type { World } from "./world.ts";
+import { repositoryOf, type World } from "./world.ts";
 
 type Part = Component | Resource;
 type Thing = Project | Part;
@@ -57,14 +66,43 @@ function leftAlone(world: World, parts: readonly Part[]): string[] {
   ];
 }
 
+function noWayBack(world: World, thing: Thing, parts: readonly Part[]): string[] {
+  const project = world.project(projectOf(thing));
+  const cost = costOf(world, parts);
+  const limited = wayBackFault(world, project.owner, { cost, projects: isPart(thing) ? 0 : 1 });
+  const open = tooOpen(project, openTo(world, parts));
+  return [
+    ...(limited ? [limited] : []),
+    ...(open ? [`You cannot bring it back as it is now: ${open.title}.`] : []),
+  ];
+}
+
+function thingsOf(world: World, thing: Thing, parts: readonly Part[]): string[] {
+  const names = parts.map(({ name }) => name);
+  const used = [...world.description.components.values()].flatMap(({ name, uses }) =>
+    uses
+      .filter((resource) => names.includes(name) || names.includes(resource))
+      .map((resource) => connection(name, resource)),
+  );
+  return [
+    choiceOf(thing).value,
+    ...names,
+    ...used,
+    ...parts.flatMap((part) =>
+      isComponent(part) ? (repositoryOf(part)?.toLowerCase() ?? []) : [],
+    ),
+    ...[...world.description.endpoints.values()]
+      .filter(({ to }) => names.includes(to))
+      .map(({ name }) => name),
+  ];
+}
+
 function warningsOf(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const { owner } = world.project(projectOf(thing));
   return [
     ...openTo(world, parts).map((one) => `${one.name} stops for ${peopleOf(one.openTo, owner)}.`),
     ...leftAlone(world, parts),
-    ...(aboveLimits(world, owner)
-      ? ["You can bring it back only within the limit, and what you have is above it now."]
-      : []),
+    ...noWayBack(world, thing, parts),
   ];
 }
 
@@ -135,10 +173,12 @@ export const retire: Path = {
   missing(world) {
     const none = noProject(world);
     if (none || retirable(world).length > 0) return none;
-    return {
-      title: "There is nothing you can retire",
-      text: [...new Set(refusals(world).map(({ why }) => why))].join(" "),
-    };
+    return (
+      mistakeIn(world) ?? {
+        title: "There is nothing you can retire",
+        text: [...new Set(refusals(world).map(({ why }) => why))].join(" "),
+      }
+    );
   },
   plan(world, ask) {
     const things = retirable(world);
@@ -150,7 +190,10 @@ export const retire: Path = {
         hint: "You see what stops with it before anything happens.",
         missing: "Choose what you want to retire.",
         choices: things.map(choiceOf),
-        refused: refusals(world),
+        refused: [
+          ...refusals(world),
+          ...refusedForMistakes(world, (project) => `project:${project}`),
+        ],
       }),
     );
 
@@ -164,7 +207,7 @@ export const retire: Path = {
     const warnings = warningsOf(world, thing, parts);
     return {
       project: projectOf(thing),
-      thing: choiceOf(thing).value,
+      things: thingsOf(world, thing, parts),
       summary: `Retire ${named(thing)}`,
       changes: [
         row("Stops now", isPart(thing) || parts.length === 0 ? name : namesIn(parts)),
@@ -326,7 +369,7 @@ export const bring: Path = {
     const { retired: _, ...document } = documentAt(world, path);
     return {
       project: projectOf(thing),
-      thing: choiceOf(thing).value,
+      things: thingsOf(world, thing, parts),
       summary: `Bring ${named(thing)} back`,
       changes: [
         row("Starts again", isPart(thing) || parts.length === 0 ? name : namesIn(parts)),

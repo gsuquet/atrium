@@ -95,7 +95,10 @@ export async function press(
     if (!ready || preparation.state !== "ready" || preparation.seen !== asked.seen) {
       return { outcome: "look-again", preparation };
     }
-    if (ready.toType !== undefined && String(asked.typed ?? "").trim() !== ready.toType) {
+    if (
+      ready.toType !== undefined &&
+      (typeof asked.typed !== "string" || asked.typed.trim() !== ready.toType)
+    ) {
       return {
         outcome: "refused",
         obstacle: {
@@ -109,6 +112,15 @@ export async function press(
     if (!saved) {
       const text = "It may be saved already. Look in Activity before you try again.";
       return { outcome: "refused", obstacle: silent(adapters, text) };
+    }
+    if (saved.value === "refused") {
+      return {
+        outcome: "refused",
+        obstacle: {
+          title: "Git does not let you do this",
+          text: "Nothing changed. Ask the people who run the platform for the right to do it.",
+        },
+      };
     }
     if (saved.value !== "moved") return { outcome: "saved", run: saved.value.id };
   }

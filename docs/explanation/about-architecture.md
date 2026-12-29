@@ -37,6 +37,7 @@ What these two ports promise, beyond what the contract tests can check:
 * The API gives the core adapters that act for the person who is signed in, so that a change is merged in their name.
 * An adapter answers or gives up in time. The core has no clock, so it would wait forever.
 * The changes are found in the tool, not in memory, so that a restart loses nothing.
+* When Git does not let the person do it, the adapter says that it was refused.
 * A file that is not good YAML is given as the text it is. Only its own project stops.
 * The revision of a merged change is the commit that delivery brings to life. A version keeps its id when it goes live.
 
@@ -113,14 +114,14 @@ through Atrium once, to the secret store, and are never written to a commit or a
 
 [Decision 5](../decisions/0005-one-file-for-each-thing.md) says why. A file that cannot be read stops the paths of its
 own project only, and Atrium names the file and its fault. It also stops what would cost its owner more, because their
-costs cannot be counted.
+costs cannot be counted. When a project file does not even say who owns it, that holds for everyone with a limit.
 
 The name of a component or a resource is used once in the whole platform, and stays taken while it is retired. An
 address that was closed can lead to another component of the same project. When a name is written twice by hand, the
 project that comes second in the alphabet stops.
 
-Whoever may change every project that uses a repository can change its versions here. When another project uses it too,
-Atrium leaves them to Git.
+A repository serves the projects of one owner. When a file written by hand uses it in the project of somebody else too,
+Atrium leaves its versions to Git.
 
 ## Who may do what
 

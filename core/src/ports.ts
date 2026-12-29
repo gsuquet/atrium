@@ -67,7 +67,7 @@ export interface Pressed {
   by: string;
   at: string;
   project: string;
-  thing: string;
+  things: readonly string[];
   summary: string;
   steps: readonly [string, string];
   done: { title: string; rows: Row[] };
@@ -91,7 +91,7 @@ export type Change = { id: string; pressed: Pressed } & ChangeState;
 
 export type MergedChange = Extract<Change, { state: "merged" }>;
 
-export type Saved = { id: string } | "moved";
+export type Saved = { id: string } | "moved" | "refused";
 
 export interface Listed {
   by: string;

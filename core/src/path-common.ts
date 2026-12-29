@@ -19,16 +19,29 @@ export const retireWay = (world: World, project: string, what: string): Undo =>
     ? { never: `Atrium does not retire anything of ${project}. You can undo it in Git.` }
     : way("Retire it", "retire", { what });
 
-export function noProject(world: World): Obstacle | undefined {
-  if (world.projects.length > 0) return undefined;
-  const [fault] = world.faults;
-  if (fault) {
-    return {
+export function mistakeIn({ faults: [fault] }: World): Obstacle | undefined {
+  return (
+    fault && {
       title: `A file of ${fault.project} has a mistake`,
       text: `Correct it in Git, or ${askPlatform}.`,
       detail: `${fault.path}: ${fault.text}`,
-    };
-  }
+    }
+  );
+}
+
+export const refusedForMistakes = (world: World, valueFor = (project: string) => project) =>
+  [...new Map(world.faults.map((fault) => [fault.project ?? "", fault]))].map(
+    ([name, { path, text }]) => ({
+      value: valueFor(name),
+      text: name,
+      why: `${path} has a mistake: ${text}. Correct it in Git first.`,
+    }),
+  );
+
+export function noProject(world: World): Obstacle | undefined {
+  if (world.projects.length > 0) return undefined;
+  const mistake = mistakeIn(world);
+  if (mistake) return mistake;
   const all = [...world.description.projects.values()];
   const seen = all.filter(({ name, retired }) => !retired && world.mayLook(name));
   if (seen.length > 0) {
@@ -48,6 +61,13 @@ export function noProject(world: World): Obstacle | undefined {
       way: way("Bring it back", "bring", { what: `project:${retired.name}` }),
     };
   }
+  const unclear = world.uncounted(world.who);
+  if (unclear) {
+    return {
+      title: "A project cannot be read",
+      text: `${unclear} If it is yours, ${askPlatform}.`,
+    };
+  }
   return {
     title: "First, start a project",
     text: "Everything lives in a project. You have none yet.",
@@ -62,17 +82,12 @@ export const namesOf = (things: readonly { name: string }[]) =>
   things.map(({ name }) => ({ value: name, text: name }));
 
 export function askProject(world: World, ask: Ask): Project {
-  const broken = new Map(world.faults.map((fault) => [fault.project ?? "", fault]));
   return world.project(
     ask.choice({
       key: "project",
       label: "To which project?",
       choices: namesOf(world.projects),
-      refused: [...broken].map(([name, { path, text }]) => ({
-        value: name,
-        text: name,
-        why: `${path} has a mistake: ${text}. Correct it in Git first.`,
-      })),
+      refused: refusedForMistakes(world),
     }),
   );
 }
@@ -112,6 +127,8 @@ export function askPlace(
   });
   return possible.find(({ place }) => place.id === chosen) ?? first;
 }
+
+export const connection = (component: string, resource: string) => `${component}>${resource}`;
 
 export const backupOf = (place: Place) =>
   place.backups ? "Backed up every night" : "No backup yet";

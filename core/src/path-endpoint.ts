@@ -1,7 +1,7 @@
 import type { Choice, Refused } from "./ask.ts";
 import { type Audience, type Component, type Project, partPath } from "./description.ts";
 import { documentAt, ok, type Path, row, write } from "./path.ts";
-import { componentNamed, namesOf, noProject, way } from "./path-common.ts";
+import { componentNamed, mistakeIn, namesOf, noProject, way } from "./path-common.ts";
 import { peopleOf, upper } from "./words.ts";
 import { goesLive, type World } from "./world.ts";
 
@@ -70,6 +70,11 @@ const underDomain = (world: World, address: string) =>
     (domain) => address === domain || address.endsWith(`.${domain}`),
   );
 
+const canOpenAgain = (world: World, address: string, to: string) =>
+  isAddress(address) &&
+  underDomain(world, address) &&
+  answering(world).some(({ name }) => name === to);
+
 function addressFault(world: World, address: string, component: Component): string | undefined {
   const { domains } = world.description.platform;
   if (!isAddress(address)) {
@@ -91,11 +96,13 @@ export const endpoint: Path = {
     const none = noProject(world);
     if (none) return none;
     if (answering(world).length === 0) {
-      return {
-        title: "First, add a component",
-        text: "An address needs something that answers: a web app or a service.",
-        way: way("Add a component", "component"),
-      };
+      return (
+        mistakeIn(world) ?? {
+          title: "First, add a component",
+          text: "An address needs something that answers: a web app or a service.",
+          way: way("Add a component", "component"),
+        }
+      );
     }
     return world.description.platform.domains.length > 0
       ? undefined
@@ -135,7 +142,7 @@ export const endpoint: Path = {
     const people = peopleOf(audience, project.owner);
     return {
       project: component.project,
-      thing: address,
+      things: [address],
       summary: `Open ${address} to ${people}`,
       changes: [
         row(before ? "Opens again" : "New address", address),
@@ -177,11 +184,13 @@ export const reach: Path = {
   missing(world) {
     const none = noProject(world);
     if (none || world.endpoints.length > 0) return none;
-    return {
-      title: "No address is open",
-      text: "Only its own project can reach what you have.",
-      way: way("Open an endpoint", "endpoint"),
-    };
+    return (
+      mistakeIn(world) ?? {
+        title: "No address is open",
+        text: "Only its own project can reach what you have.",
+        way: way("Open an endpoint", "endpoint"),
+      }
+    );
   },
   plan(world, ask) {
     const address = ask.choice({
@@ -215,15 +224,15 @@ export const reach: Path = {
     const people = peopleOf(audience, owner);
     const lost =
       closedTo(project, openTo) ??
-      (closes && !underDomain(world, address)
-        ? `The platform does not have the domain of ${address} any more.`
+      (closes && !canOpenAgain(world, address, to)
+        ? `${address} is not an address that Atrium can open.`
         : undefined);
     const back = closes
       ? way("Open it again", "endpoint", { what: to, name: address, who: openTo })
       : way("Put it back", "reach", { what: address, who: openTo });
     return {
       project: found.project,
-      thing: address,
+      things: [address],
       summary: closes ? `Close ${address}` : `Open ${address} to ${people}`,
       changes: [
         row("Address", address),

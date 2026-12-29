@@ -13,6 +13,7 @@ import {
   askPlace,
   askProject,
   backupOf,
+  connection,
   costRow,
   keepsData,
   namesOf,
@@ -70,7 +71,7 @@ function connect(
   const names = list(users.map(({ name }) => name));
   return {
     project: project.name,
-    thing: resource,
+    things: users.map((user) => connection(user.name, resource)),
     summary: `Connect ${names} to ${resource}`,
     changes: [row("Connects to", resource), ...restartRows(users), costRow(0)],
     checks: [ok(`${resource} exists`)],
@@ -148,7 +149,7 @@ export const resource: Path = {
     const { check, obstacle } = costsOf(world, project.owner, cost);
     return {
       project: project.name,
-      thing: name,
+      things: [name],
       summary: `Add ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, gigabytes ? `${name}, ${gigabytes} GB` : name),

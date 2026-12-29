@@ -163,3 +163,15 @@ it("reads a domain in small letters", () => {
   const platform = { ...(documents().get("platform.yaml") as Document), domains: ["Example.com"] };
   expect(read(documents({ "platform.yaml": platform })).platform?.domains).toEqual(["example.com"]);
 });
+
+it("lets the project that comes first keep a name, whatever its case", () => {
+  const queue = { type: "queue", runs: "cloud" };
+  const { faults } = read(
+    documents({
+      "projects/garden/resources/seeds.yaml": queue,
+      "projects/garden-two/resources/Seeds.yaml": queue,
+    }),
+  );
+  expect(faults.map(({ path }) => path)).toContain("projects/garden-two/resources/Seeds.yaml");
+  expect(faults.map(({ path }) => path)).not.toContain("projects/garden/resources/seeds.yaml");
+});

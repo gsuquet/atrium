@@ -61,6 +61,21 @@ describe("Put it live", () => {
     }
   });
 
+  it("does not touch a shared repository when the other file has a mistake, or name what is retired", () => {
+    const mirror = (more: object) => ({
+      [`${shop}/project.yaml`]: { ...paidShop, members: {} },
+      "projects/blog/components/mirror.yaml": { repository: storefront, ...more },
+    });
+    expect(prepareAs("lea", "live", {}, mirror({ type: "robot" })).press).toBeUndefined();
+    const gone = {
+      type: "web-app",
+      runs: "cloud",
+      retired: { on: "2026-12-01", until: "2026-12-31", by: "sam" },
+    };
+    const { state, warnings } = prepareAs("lea", "live", {}, mirror(gone));
+    expect([state, warnings]).toEqual(["ready", []]);
+  });
+
   it("says before the press that going back leaves the data", () => {
     const using = { [file]: { ...documentOf(file), uses: ["shop-db"] } };
     expect(prepareAs("lea", "live", {}, using).warnings).toEqual([

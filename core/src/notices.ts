@@ -30,7 +30,7 @@ const sentence = (text: string) => `${text.replace(/\.+$/, "")}.`;
 
 export function noticeOf(run: Run): Notice | undefined {
   const about = {
-    cause: run.thing,
+    cause: run.things.join(" "),
     project: run.project,
     stopsLive: false,
     run: run.id,
@@ -39,9 +39,10 @@ export function noticeOf(run: Run): Notice | undefined {
     return { ...about, level: "your-results", title: run.done.title, text: "", button: "See it" };
   }
   if (run.state !== "stopped") return undefined;
-  const { by, why, stays } = run.stopped;
+  const { by, why, stays, stillRuns } = run.stopped;
   return {
     ...about,
+    stopsLive: (run.path === "live" || run.path === "back") && !stillRuns,
     level: by === "check" ? "your-results" : "needs-you",
     title: `Not done: ${run.summary}`,
     text: `${sentence(why)} ${sentence(stays)}`,
@@ -50,15 +51,30 @@ export function noticeOf(run: Run): Notice | undefined {
   };
 }
 
-const ends = ({ path }: Run) => path === "retire" || path === "bring";
+const reachedGit = (run: Run) => run.state !== "stopped" || run.stopped.by === "delivery";
 
-const overtakes = (later: Run, run: Run) =>
-  later.thing === run.thing &&
-  (later.by === run.by || (run.state === "stopped" && later.state === "done")) &&
-  (ends(later) || !ends(run));
+const isAbout = (later: Run, run: Run) =>
+  run.things.every((thing) => later.things.includes(thing)) ||
+  (later.path === "retire" &&
+    later.state === "done" &&
+    later.things.includes(`project:${run.project}`));
+
+function overtakes(later: Run, run: Run): boolean {
+  if (!isAbout(later, run) || (reachedGit(run) && !reachedGit(later))) return false;
+  return later.by === run.by || (run.state === "stopped" && later.state === "done");
+}
+
+function repeats(run: Run, before: readonly Run[]): boolean {
+  const last = before.find((one) => reachedGit(one) && isAbout(one, run));
+  return !reachedGit(run) && last?.by === run.by && last.summary === run.summary;
+}
 
 const current = (runs: readonly Run[]) =>
-  runs.filter((run, index) => !runs.slice(0, index).some((later) => overtakes(later, run)));
+  runs.filter(
+    (run, index) =>
+      !runs.slice(0, index).some((later) => overtakes(later, run)) &&
+      !repeats(run, runs.slice(index + 1)),
+  );
 
 const soon = 7;
 

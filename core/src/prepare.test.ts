@@ -89,3 +89,48 @@ it("names the file to correct when a project cannot be read", () => {
   expect(sam.fault("project")).toContain("orders.yaml has a mistake");
   expect(prepareAs("noa", "component", {}, changes).obstacle?.title).toBe("First, start a project");
 });
+
+it.each(["reach", "endpoint", "live", "back", "retire"] as const)(
+  "names the broken project in %s, even when another one is fine",
+  (path) => {
+    const changes = {
+      [`${shop}/components/orders.yaml`]: { type: "service" },
+      "projects/garden/project.yaml": { ...homeShop, runs: "home" },
+    };
+    const { obstacle, fault } = prepareAs(
+      "lea",
+      path,
+      path === "retire" ? { what: "project:shop" } : {},
+      changes,
+    );
+    if (path === "retire") expect(fault("what")).toContain("orders.yaml has a mistake");
+    else expect(obstacle?.title).toBe("A file of shop has a mistake");
+  },
+);
+
+it("lifts no limit when a project file cannot say whose it is", () => {
+  const broken = {
+    [`${shop}/project.yaml`]: "owner: lea: runs",
+    "projects/garden/project.yaml": { ...homeShop, privacy: "private", runs: "paid" },
+  };
+  expect(prepareAs("lea", "project", {}, broken).obstacle?.title).toBe(
+    "Your projects cannot be counted",
+  );
+  const paid = { project: "garden", name: "c", source: "a.example/b/c", place: "paid" };
+  expect(prepareAs("lea", "component", paid, broken).obstacle?.title).toBe(
+    "Your costs cannot be counted",
+  );
+  expect(prepareAs("lea", "component", { ...paid, place: "home" }, broken).state).toBe("ready");
+  expect(prepareAs("sam", "component", { ...paid, project: "blog" }, broken).state).toBe("ready");
+  const only = { [`${shop}/project.yaml`]: "owner: lea: runs" };
+  expect(prepareAs("lea", "component", {}, only).obstacle?.title).toBe("A project cannot be read");
+});
+
+it("does not tell that a name is retired in a project that a person cannot look at", () => {
+  const retiredPart = { type: "service", image: "a.example/b:1", runs: "cloud", retired };
+  const changes = { "projects/blog/components/secret.yaml": retiredPart };
+  const named = { project: "shop", name: "secret" };
+  expect(prepareAs("lea", "component", named, changes).fault("name")).toBe(
+    "secret exists already. Choose another name.",
+  );
+});

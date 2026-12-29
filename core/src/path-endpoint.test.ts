@@ -139,6 +139,10 @@ describe("Change who can reach it", () => {
       who: "nobody",
     });
     expect(written).toEqual({ [file]: openTo("nobody") });
+    const noted = { [file]: { ...openTo("internet"), note: "by hand" } };
+    expect(prepareAs("lea", "reach", { who: "nobody" }, noted).written).toEqual({
+      [file]: { ...openTo("nobody"), note: "by hand" },
+    });
     expect(warnings).toEqual(["shop.example.com stops working for everyone on the internet."]);
     expect(undo).toEqual({
       text: "Open it again",
@@ -197,8 +201,7 @@ describe("Change who can reach it", () => {
     const platform = { ...documentOf("platform.yaml"), domains: ["example.org"] };
     const close = prepareAs("lea", "reach", { who: "nobody" }, { "platform.yaml": platform });
     expect(close.undo).toEqual({
-      never:
-        "You cannot undo this. The platform does not have the domain of shop.example.com any more.",
+      never: "You cannot undo this. shop.example.com is not an address that Atrium can open.",
     });
   });
 

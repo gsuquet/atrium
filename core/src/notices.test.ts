@@ -9,7 +9,7 @@ const run = {
   id: "1",
   path: "live",
   project: "shop",
-  thing: "storefront",
+  things: ["storefront"],
   summary: "Put gift-cards live on storefront",
   by: "lea",
   at: "2026-12-29T12:00:00Z",
@@ -25,7 +25,12 @@ const done: Run = {
 const stopped = (by: "check" | "git" | "delivery"): Run => ({
   ...run,
   state: "stopped",
-  stopped: { by, why: "No answer", stays: "Live still runs delivery-dates" },
+  stopped: {
+    by,
+    why: "No answer",
+    stillRuns: by !== "delivery",
+    stays: "Live still runs delivery-dates",
+  },
 });
 
 const notice = (level: Notice["level"], more: Partial<Notice> = {}): Notice => ({
@@ -52,7 +57,7 @@ it("tells the result once there is one", () => {
 it("needs you when something could not go live, not when a check fails on your change", () => {
   expect(noticeOf(stopped("delivery"))).toMatchObject({
     level: "needs-you",
-    stopsLive: false,
+    stopsLive: true,
     title: "Not done: Put gift-cards live on storefront",
     text: "No answer. Live still runs delivery-dates.",
     button: "Look at it",
@@ -99,15 +104,21 @@ describe("what a person is told", () => {
     );
     return (await told({ changes, progress })).map(([level]) => level);
   };
-  const live = { path: "live", summary: "Put gift-cards live on storefront" };
+  const live = {
+    path: "live",
+    things: ["repository"],
+    summary: "Put gift-cards live on storefront",
+  };
 
   it("forgets a failure once the same thing works, by any path and by anyone", async () => {
     expect(await story(["failed", live])).toEqual(["needs-you"]);
-    expect(await story(["works", { path: "back", by: "sam" }], ["failed", live])).toEqual([]);
-    expect(await story(["failed", { path: "back", by: "sam" }], ["failed", live])).toEqual([
-      "needs-you",
-    ]);
-    expect(await story(["works", { ...live, thing: "orders" }], ["failed", live])).toEqual([
+    expect(await story(["works", { ...live, path: "back", by: "sam" }], ["failed", live])).toEqual(
+      [],
+    );
+    expect(await story(["failed", { ...live, path: "back", by: "sam" }], ["failed", live])).toEqual(
+      ["needs-you"],
+    );
+    expect(await story(["works", { ...live, things: ["orders"] }], ["failed", live])).toEqual([
       "your-results",
       "needs-you",
     ]);
@@ -115,7 +126,63 @@ describe("what a person is told", () => {
 
   it("still tells that something was not retired when a new version works", async () => {
     expect(await story(["works", live], ["failed", {}])).toEqual(["your-results", "needs-you"]);
-    expect(await story(["works", {}], ["failed", live])).toEqual(["your-results"]);
+    expect(
+      await story(["works", { things: ["storefront", "repository"] }], ["failed", live]),
+    ).toEqual(["your-results"]);
+  });
+
+  it("does not forget a broken Live because the way back failed its check", async () => {
+    const back = { ...live, path: "back", summary: "Take storefront back" };
+    const failed = { state: "failed", while: "starting", error: "No", stillRuns: false } as const;
+    const check = { state: "stopped", because: "check", check: "types" } as const;
+    const changes = [change(check, back, "2"), change(merged, live, "1")];
+    const { adapters } = tools({ changes, progress: { 1: failed } });
+    const found = await notices(adapters, asked);
+    if (!Array.isArray(found)) throw new Error(found.title);
+    expect(found.map(({ run, stopsLive }) => [run, stopsLive])).toEqual([
+      ["2", false],
+      ["1", true],
+    ]);
+  });
+
+  it("does not mourn the second of two equal presses", async () => {
+    const twice = [change(moved, live, "2"), change(merged, live, "1")];
+    const works = { 1: { state: "works", at: asked.now } } as const;
+    expect(await told({ changes: twice, progress: works })).toHaveLength(1);
+    const other = [
+      change(moved, { ...live, summary: "Put x live" }, "2"),
+      change(merged, live, "1"),
+    ];
+    expect(await told({ changes: other, progress: works })).toHaveLength(2);
+  });
+
+  it("forgets everything of a project that is retired", async () => {
+    const gone = { things: ["project:shop"], by: "sam" };
+    expect(await story(["works", gone], ["failed", { things: ["c"], path: "component" }])).toEqual(
+      [],
+    );
+    expect(await story(["failed", gone], ["failed", { things: ["c"], path: "component" }])).toEqual(
+      ["needs-you"],
+    );
+  });
+
+  it("tells no one who may only look about what is deleted in a retired project", async () => {
+    const retired = { on: "2026-12-01", until: "2027-01-01", by: "lea" };
+    const { adapters } = tools({
+      documents: documents({
+        [`${shop}/project.yaml`]: {
+          owner: "lea",
+          members: { sam: "change", kim: "look" },
+          privacy: "public",
+          runs: "cloud",
+          retired,
+        },
+        [`${shop}/resources/shop-db.yaml`]: { type: "database", runs: "cloud", retired },
+      }),
+    });
+    for (const name of ["sam", "kim"]) {
+      expect(await notices(adapters, { ...asked, who: { name, agent: false } })).toEqual([]);
+    }
   });
 
   it("keeps a result when somebody else goes on with the same thing", async () => {

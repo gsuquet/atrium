@@ -103,7 +103,7 @@ export function prepareIn(world: World, id: PathId, answers: Answers): Prepared 
 
   const shown = shownOf(plan);
   if (plan.obstacle) return blocked(id, questions, plan.obstacle, shown);
-  const { project: of, thing, summary, steps, done, stays, undo, edit, toType } = plan;
+  const { project: of, things, summary, steps, done, stays, undo, edit, toType } = plan;
   const resolved = Object.fromEntries(questions.map(({ key, value }) => [key, value]));
   return {
     preparation: {
@@ -120,7 +120,7 @@ export function prepareIn(world: World, id: PathId, answers: Answers): Prepared 
         path: id,
         answers: resolved,
         project: of,
-        thing,
+        things,
         summary,
         steps,
         done,

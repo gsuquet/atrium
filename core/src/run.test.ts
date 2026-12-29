@@ -69,6 +69,13 @@ describe("the press", () => {
     expect(saved).toHaveLength(2);
   });
 
+  it("says when Git refuses, and does not try again", async () => {
+    const { adapters, saved } = tools({ saves: ["refused", { id: "1" }] });
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toMatchObject({ obstacle: { title: "Git does not let you do this" } });
+    expect(saved).toHaveLength(1);
+  });
+
   it("stops trying when Git keeps moving", async () => {
     const { adapters, saved } = tools({ saves: [] });
     const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
@@ -124,10 +131,11 @@ describe("the press", () => {
     }
     const answers = { what: "storefront" };
     const seen = await seenBy(lea, { ...asked, answers });
-    const typed = 5 as unknown as string;
-    expect(await press(from.adapters, { ...asked, answers, seen, typed })).toMatchObject({
-      outcome: "refused",
-    });
+    for (const typed of [5, { toString: 1, valueOf: 1 }, ["storefront"]] as unknown as string[]) {
+      expect(await press(from.adapters, { ...asked, answers, seen, typed })).toMatchObject({
+        outcome: "refused",
+      });
+    }
   });
 
   it("asks to look again when only what would be written is another thing", async () => {

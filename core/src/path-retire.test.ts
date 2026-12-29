@@ -99,8 +99,32 @@ describe("Retire something", () => {
       ).warnings;
     expect(warnings(3)).toHaveLength(1);
     expect(warnings(2)).toContain(
-      "You can bring it back only within the limit, and what you have is above it now.",
+      "You can bring it back only once you are within the limit again.",
     );
+  });
+
+  it("warns about the way back only when something stands in it", () => {
+    const warnings = (what: string, projects: number, cost: number, changes = {}, who = "lea") =>
+      prepareAs(who, "retire", { what }, { "people/lea.yaml": limited(projects, cost), ...changes })
+        .warnings;
+    const again = "within the limit again.";
+    const about = (found: string[] | undefined) => found?.filter((one) => one.includes("bring it"));
+    const garden = { "projects/garden/project.yaml": paidShop };
+    const paid = { [file]: { ...documentOf(file), runs: "paid" } };
+    expect(about(warnings("storefront", 1, 0, garden))).toEqual([]);
+    expect(about(warnings("project:shop", 2, 0, garden))).toEqual([]);
+    expect(about(warnings("project:shop", 1, 0, garden))).toEqual([expect.stringContaining(again)]);
+    expect(about(warnings("storefront", 5, 2, paid, "sam"))).toEqual([
+      `You can bring it back only once lea is ${again}`,
+    ]);
+    const broken = { ...paid, "projects/garden/project.yaml": { owner: "lea" } };
+    expect(about(warnings("storefront", 5, 20, broken))).toEqual([
+      "You can bring it back only once this is corrected: projects/garden/project.yaml has a mistake.",
+    ]);
+    const closed = { [`${shop}/project.yaml`]: { ...paidShop, privacy: "private" } };
+    expect(about(warnings("storefront", 5, 20, closed))).toEqual([
+      "You cannot bring it back as it is now: shop.example.com would open to too many people.",
+    ]);
   });
 
   it("asks for the name of a project alone", () => {
@@ -212,6 +236,16 @@ describe("Bring it back", () => {
     const more = { ...changes, [file]: { ...documentOf(file), retired } };
     expect(prepareAs("sam", "bring", { what: "project:blog" }, more).fault("what")).toContain(
       "site.yaml has a mistake",
+    );
+  });
+
+  it("counts against the limit of the owner, also when a member does it", () => {
+    const changes = {
+      [file]: { ...documentOf(file), runs: "paid", retired },
+      "people/lea.yaml": limited(5, 2),
+    };
+    expect(prepareAs("sam", "bring", { what: "storefront" }, changes).obstacle?.title).toBe(
+      "This is above the limit of lea",
     );
   });
 

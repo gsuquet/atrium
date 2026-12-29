@@ -89,6 +89,13 @@ export interface Fault {
   text: string;
 }
 
+export interface Claim {
+  project: string;
+  component: string;
+  repository: string;
+  runs: boolean;
+}
+
 export interface Description {
   platform?: Platform;
   people: ReadonlyMap<string, Person>;
@@ -98,6 +105,7 @@ export interface Description {
   endpoints: ReadonlyMap<string, Endpoint>;
   taken: ReadonlySet<string>;
   faults: Fault[];
+  claims: Claim[];
 }
 
 export const platformPath = "platform.yaml";
@@ -200,6 +208,22 @@ function ownerIn(document: Json | undefined): string | undefined {
   return typeof document.owner === "string" ? document.owner : undefined;
 }
 
+function claimIn(document: Json | undefined) {
+  if (typeof document !== "object" || document === null || !("repository" in document)) return [];
+  const { repository } = document;
+  if (typeof repository !== "string") return [];
+  return [{ repository: repositoryAt(repository), runs: !("retired" in document) }];
+}
+
+const byProject = (one: string, other: string) => {
+  const [first, second] = [one, other].map((path) => path.replaceAll("/", "\0")) as [
+    string,
+    string,
+  ];
+  if (first === second) return 0;
+  return first < second ? -1 : 1;
+};
+
 export function readDocuments(documents: Documents): Description {
   const faults: Fault[] = [];
   const read = <T>(path: string, project: string | undefined, make: (fields: Fields) => T) => {
@@ -231,9 +255,10 @@ export function readDocuments(documents: Documents): Description {
   const resources = new Map<string, Resource>();
   const endpoints = new Map<string, Endpoint>();
   const taken = new Set<string>();
+  const claims: Claim[] = [];
   const mentioned = new Set<string>();
 
-  for (const path of [...documents.keys()].sort()) {
+  for (const path of [...documents.keys()].sort(byProject)) {
     const person = personFile.exec(path)?.[1];
     if (person) {
       const found = read(path, undefined, (fields) => personOf(person, fields, platform));
@@ -246,7 +271,7 @@ export function readDocuments(documents: Documents): Description {
     taken.add(`project ${owner}`);
     if (!kind) continue;
     const part = { name, path, project: owner };
-    const used = kind === "endpoints" ? `endpoint ${name}` : name;
+    const used = (kind === "endpoints" ? `endpoint ${name}` : name).toLowerCase();
     const twice = taken.has(used);
     taken.add(used);
     const add = <T>(to: Map<string, T>, make: (fields: Fields) => T) => {
@@ -257,6 +282,8 @@ export function readDocuments(documents: Documents): Description {
       if (found) to.set(name, found);
     };
     if (kind === "components") {
+      const found = claimIn(documents.get(path));
+      claims.push(...found.map((claim) => ({ project: owner, component: name, ...claim })));
       add(components, (fields) => ({
         ...part,
         type: fields.oneOf("type", componentTypes),
@@ -300,5 +327,5 @@ export function readDocuments(documents: Documents): Description {
     if (found) projects.set(name, found);
   }
 
-  return { platform, people, projects, components, resources, endpoints, taken, faults };
+  return { platform, people, projects, components, resources, endpoints, taken, faults, claims };
 }

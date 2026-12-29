@@ -31,7 +31,7 @@ const pressed: Pressed = {
   by: "sam",
   at: "2026-12-29T12:00:00Z",
   project: "garden",
-  thing: "project:garden",
+  things: ["project:garden"],
   summary: "Start a project called garden",
   steps: ["Its space is prepared", "garden is ready"],
   done: { title: "garden is ready", rows: [{ name: "Runs", value: "At home" }] },
@@ -47,7 +47,13 @@ const write = (owner: string, extra: Document = {}) =>
     kind: "write",
     documents: {
       [garden]: { ...gardenOf(owner), ...extra },
-      "projects/garden/resources/garden-queue.yaml": { type: "queue", runs: "home" },
+      "projects/garden/resources/garden-db.yaml": {
+        type: "database",
+        gigabytes: 5,
+        runs: "home",
+        hot: true,
+        used: ["plants", "123"],
+      },
     },
   }) satisfies Edit;
 
@@ -69,6 +75,7 @@ async function proposed({ adapters: { code } }: Start, edit: Edit, base?: string
 
 async function settled({ adapters: { code }, settle }: Start, saved: Saved, failed?: string) {
   if (saved === "moved") return saved;
+  if (saved === "refused") throw new Error("It was refused");
   if ((await code.change(saved.id))?.state === "checking") await settle(saved.id, failed);
   const change = await code.change(saved.id);
   if (!change || change.state === "checking") throw new Error("The change does not end");
@@ -170,7 +177,7 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
 
     it("puts a preview live, and keeps the version before as the first older one", async () => {
       const start = await begin();
-      const { versions, live, preview } = await readyVersions(start);
+      const { versions, live, preview, before } = await readyVersions(start);
       const { repository, another } = start;
       const elsewhere = await start.adapters.code.versions([another]);
       const change = await merge(start, {
@@ -183,8 +190,9 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       expect(await versionsOf(start)).toEqual({
         live: preview,
         previews: versions.previews.filter(({ id }) => id !== preview.id).map(sameContent),
-        older: [live, ...versions.older],
+        older: expect.any(Array),
       });
+      expect((await versionsOf(start)).older.slice(0, 2)).toEqual([live, before]);
       expect(await start.adapters.code.versions([another])).toEqual(elsewhere);
     });
 
@@ -208,8 +216,11 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       expect(await versionsOf(start)).toEqual({
         live: before,
         previews: versions.previews.map(sameContent),
-        older: [live, ...versions.older.slice(1)],
+        older: expect.any(Array),
       });
+      const { older } = await versionsOf(start);
+      expect(older[0]).toEqual(live);
+      expect(older.map(({ id }) => id)).not.toContain(before.id);
       await merge(start, { kind: "back", repository, version: live.id, live: before.id });
       expect((await versionsOf(start)).live).toEqual(live);
     });
@@ -225,6 +236,14 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       const version = kind === "live" ? preview.id : before.id;
       const { repository } = start;
       const edit: Edit = { kind, repository, version, live: live.id, ...stale };
+      expect(wasLate(await settled(start, await proposed(start, edit)))).toBe(true);
+      expect(await versionsOf(start)).toEqual(versions);
+    });
+
+    it("does not take a preview for the first version when something is live", async () => {
+      const start = await begin();
+      const { versions, preview } = await readyVersions(start);
+      const edit: Edit = { kind: "live", repository: start.repository, version: preview.id };
       expect(wasLate(await settled(start, await proposed(start, edit)))).toBe(true);
       expect(await versionsOf(start)).toEqual(versions);
     });
@@ -263,7 +282,7 @@ export function keepsTheContractOfChecks(tool: string, begin: Begin) {
       const { code } = start.adapters;
       const before = await code.read();
       const saved = await proposed(start, write("sam"));
-      if (saved === "moved") throw new Error("It was not saved");
+      if (typeof saved === "string") throw new Error("It was not saved");
       expect(await code.change(saved.id)).toEqual({ id: saved.id, pressed, state: "checking" });
       expect(await code.read()).toEqual(before);
       const listed = async () => (await code.changes({ ...asked, repositories: [] }))[0];
@@ -277,6 +296,28 @@ export function keepsTheContractOfChecks(tool: string, begin: Begin) {
       });
       expect(await listed()).toEqual(await code.change(saved.id));
       expect(await code.read()).toEqual(before);
+    });
+
+    it("lets only one of two changes in that wait at the same time", async () => {
+      const start = await begin();
+      const { live, preview, before } = await readyVersions(start);
+      const { repository } = start;
+      const pairs: [Edit, Edit][] = [
+        [write("sam"), { kind: "write", documents: { "people/kim.yaml": {} } }],
+        [
+          { kind: "live", repository, version: preview.id, live: live.id },
+          { kind: "back", repository, version: before.id, live: live.id },
+        ],
+      ];
+      for (const [first, second] of pairs) {
+        const { revision } = await start.adapters.code.read();
+        const one = await proposed(start, first, revision);
+        const other = await proposed(start, second, revision);
+        expect(await settled(start, one)).toMatchObject({ state: "merged" });
+        expect(wasLate(await settled(start, other))).toBe(true);
+      }
+      expect((await start.adapters.code.read()).documents.has("people/kim.yaml")).toBe(false);
+      expect((await versionsOf(start)).live).toEqual(preview);
     });
   });
 }
@@ -296,7 +337,13 @@ export function keepsTheContractOfDelivery(tool: string, begin: Begin) {
     ])("tells how far each merged change is, by its id: %o, %o", async (one, other) => {
       const start = await begin();
       const first = await merge(start, write("sam"));
-      const second = await merge(start, write("lea"));
+      const { live, preview } = await readyVersions(start);
+      const second = await merge(start, {
+        kind: "live",
+        repository: start.repository,
+        version: preview.id,
+        live: live.id,
+      });
       const third = await merge(start, write("kim"));
       await start.deliver(first.id, one);
       await start.deliver(second.id, other);

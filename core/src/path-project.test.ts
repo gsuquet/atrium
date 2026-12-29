@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 import type { Document } from "./documents.ts";
 import { shop } from "./example.test-support.ts";
-import { documentOf, limited, paidShop, prepareAs, retired } from "./example-paths.test-support.ts";
+import {
+  type Changes,
+  documentOf,
+  limited,
+  paidShop,
+  prepareAs,
+  retired,
+} from "./example-paths.test-support.ts";
 
 const yard = { owner: "kim", members: {}, privacy: "private", runs: "cloud" };
 
@@ -85,11 +92,12 @@ it("refuses a name that is taken, also by a retired project or by one that canno
     "projects/blog/project.yaml": { ...documentOf("projects/blog/project.yaml"), retired },
     "projects/lost/components/x.yaml": {},
   };
-  const fault = (who: string, name: string) =>
-    prepareAs(who, "project", { name }, changes).fault("name");
-  expect(fault("lea", "lost")).toBe("lost exists already. Choose another name.");
+  const fault = (who: string, name: string, held: Changes = changes) =>
+    prepareAs(who, "project", { name }, held).fault("name");
+  const blog = { "projects/blog/project.yaml": changes["projects/blog/project.yaml"] };
+  expect(fault("sam", "lost")).toBe("lost exists already. Choose another name.");
   expect(fault("sam", "blog")).toBe("blog is retired, and its name is kept. Choose another name.");
-  expect(fault("lea", "blog")).toBe("blog exists already. Choose another name.");
+  expect(fault("lea", "blog", blog)).toBe("blog exists already. Choose another name.");
 });
 
 it("stops at the number of projects a person can have, retired ones aside", () => {

@@ -111,7 +111,14 @@ it("does not take the repository of a project that a person cannot change", () =
   expect(prepareAs("lea", "component", { ...answers, source }).fault("source")).toContain(
     "A project of somebody else uses this repository",
   );
-  expect(prepareAs("sam", "component", { ...answers, source }).state).toBe("ready");
+  expect(prepareAs("sam", "component", { ...answers, source }).fault("source")).toContain(
+    "or add it to that project",
+  );
+  expect(prepareAs("sam", "component", { ...answers, source, project: "blog" }).state).toBe(
+    "ready",
+  );
+  const broken = { "projects/atrium/components/atrium.yaml": { repository: source } };
+  expect(prepareAs("lea", "component", { ...answers, source }, broken).state).toBe("asking");
 });
 
 it("stops above the limit of the owner, and shows a member no amount", () => {

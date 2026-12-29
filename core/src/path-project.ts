@@ -101,7 +101,7 @@ export const project: Path = {
     const limits = world.limitsOf(world.who);
     return {
       project: name,
-      thing: `project:${name}`,
+      things: [`project:${name}`],
       summary: `Start a project called ${name}`,
       changes: [
         row("New project", name),
@@ -140,7 +140,7 @@ export const project: Path = {
           row("Who can open it", "Nobody yet. Open an endpoint to choose who"),
         ],
       },
-      stays: "Nothing changed",
+      stays: `Nothing of ${name} runs yet`,
       undo: retireWay(world, name, `project:${name}`),
     };
   },

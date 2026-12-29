@@ -22,13 +22,14 @@ export interface Stopped {
   by: "check" | "git" | "delivery";
   why: string;
   stays: string;
+  stillRuns: boolean;
 }
 
 export type Run = {
   id: string;
   path: string;
   project: string;
-  thing: string;
+  things: readonly string[];
   summary: string;
   by: string;
   at: string;
@@ -42,12 +43,18 @@ export type Run = {
 
 function whyStopped(change: Pressed & Extract<ChangeState, { state: "stopped" }>): Stopped {
   const { stays } = change;
+  const still = { stays, stillRuns: true };
   if (change.because === "check") {
-    return { by: "check", why: `The check “${change.check}” failed`, stays };
+    return { ...still, by: "check", why: `The check “${change.check}” failed` };
   }
   return change.because === "moved"
-    ? { by: "git", why: "Another change came first", stays: "Nothing of this change was applied" }
-    : { by: "git", why: "Somebody closed it in Git", stays };
+    ? {
+        ...still,
+        by: "git",
+        why: "Another change came first",
+        stays: "Nothing of this change was applied",
+      }
+    : { ...still, by: "git", why: "Somebody closed it in Git" };
 }
 
 const finished = 3;
@@ -61,8 +68,8 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
 
 function runOf(change: Change, progress: Progress | undefined, who: string): Run {
   const { id, pressed } = change;
-  const { path, answers, project, thing, summary, by, at, done, undo, stays } = pressed;
-  const run = { id, path, project, thing, summary, by, at };
+  const { path, answers, project, things, summary, by, at, done, undo, stays } = pressed;
+  const run = { id, path, project, things, summary, by, at };
   if (change.state === "checking") return { ...run, state: "saved", steps: stepsOf(pressed, 0) };
   if (change.state === "stopped") {
     return {
@@ -91,6 +98,7 @@ function runOf(change: Change, progress: Progress | undefined, who: string): Run
         stopped: {
           by: "delivery",
           why: progress.error,
+          stillRuns: progress.stillRuns,
           stays: progress.stillRuns
             ? `It is saved in Git, but it did not happen. ${stays}`
             : "It is saved in Git, but it is not finished. Look at what runs now",

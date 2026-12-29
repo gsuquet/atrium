@@ -1,5 +1,6 @@
 import {
   componentTypes,
+  type Project,
   partPath,
   type ResourceType,
   repositoryAt,
@@ -20,7 +21,7 @@ import {
 } from "./path-common.ts";
 import { whereItRuns } from "./places.ts";
 import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
-import { sharing, type World } from "./world.ts";
+import { claimsOn, type World } from "./world.ts";
 
 const longestSource = 200;
 const isHost = (text: string) => /^[a-z0-9.-]+(:\d+)?$/i.test(text) && text.includes(".");
@@ -41,14 +42,18 @@ function isImage(value: string): boolean {
   );
 }
 
-function repositoryFault(world: World, value: string): string | undefined {
+function repositoryFault(world: World, project: Project, value: string): string | undefined {
   if (!value) return "Paste the address of the repository.";
   if (value.length > longestSource || !isRepository(value)) {
     return "Write a full address, for example code.example.com/lea/gift-cards.";
   }
-  return sharing(world, repositoryAt(value)).every(({ project }) => world.mayChange(project))
+  return claimsOn(world, repositoryAt(value)).every(
+    (claim) =>
+      world.description.projects.get(claim.project)?.owner === project.owner &&
+      world.mayChange(claim.project),
+  )
     ? undefined
-    : "A project of somebody else uses this repository. Choose another one, or ask to join that project.";
+    : "A project of somebody else uses this repository. Choose another one, or add it to that project.";
 }
 
 function imageFault(value: string): string | undefined {
@@ -95,7 +100,7 @@ export const component: Path = {
             key: "source",
             label: "Address of the repository",
             hint: "For example code.example.com/lea/gift-cards.",
-            check: (value) => repositoryFault(world, value),
+            check: (value) => repositoryFault(world, project, value),
           }
         : {
             key: "source",
@@ -143,7 +148,7 @@ export const component: Path = {
     const live = place.previews && from === "repository";
     return {
       project: project.name,
-      thing: name,
+      things: [from === "repository" ? repositoryAt(source).toLowerCase() : name],
       summary: `Add a ${lower(typeNames[type])} called ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, `${name}, in ${project.name}`),

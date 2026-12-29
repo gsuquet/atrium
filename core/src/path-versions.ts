@@ -1,12 +1,14 @@
 import type { Component } from "./description.ts";
 import { type Obstacle, ok, type Path, row } from "./path.ts";
-import { componentNamed, namesOf, noProject, way } from "./path-common.ts";
+import { componentNamed, mistakeIn, namesOf, noProject, way } from "./path-common.ts";
 import type { Preview } from "./ports.ts";
 import { agree, list } from "./words.ts";
-import { goesLive, repositoryOf, sharing, versionsOf, type World } from "./world.ts";
+import { claimsOn, goesLive, repositoryOf, runsNow, versionsOf, type World } from "./world.ts";
 
 const sharesWithOthers = (world: World, component: Component) =>
-  sharing(world, repositoryOf(component)).some(({ project }) => !world.mayChange(project));
+  claimsOn(world, repositoryOf(component)).some(
+    (claim) => runsNow(world, claim) && !world.mayChange(claim.project),
+  );
 
 export const previewed = (world: World) =>
   world.components.filter(
@@ -24,11 +26,11 @@ function whyNoVersions(world: World, component: Component): string | undefined {
 }
 
 function together(world: World, component: Component): string[] {
-  const others = sharing(world, repositoryOf(component)).filter(
-    ({ name, retired }) => name !== component.name && !retired,
+  const others = claimsOn(world, repositoryOf(component)).filter(
+    (claim) => claim.component !== component.name && runsNow(world, claim),
   );
   if (others.length === 0) return [];
-  const names = list(others.map(({ name }) => name));
+  const names = list(others.map((claim) => claim.component));
   return [
     `${names} ${agree(others, "comes", "come")} from the same repository, and ${agree(others, "changes", "change")} too.`,
   ];
@@ -73,6 +75,8 @@ function repositoryNamed(component: Component): string {
 
 function needsVersions(world: World): Obstacle | undefined {
   if (previewed(world).length > 0) return undefined;
+  const mistake = mistakeIn(world);
+  if (mistake) return mistake;
   if (world.components.length > 0) {
     return {
       title: "Atrium cannot do this here yet",
@@ -136,7 +140,7 @@ export const live: Path = {
     const { live: now } = versionsOf(world, component);
     return {
       project: component.project,
-      thing: component.name,
+      things: [repositoryNamed(component).toLowerCase()],
       summary: `Put ${preview.name} live on ${component.name}`,
       changes: [
         row("Goes live", preview.name),
@@ -211,7 +215,7 @@ export const back: Path = {
     if (!now || !version) throw new Error(`${component.name} has no version ${chosen}`);
     return {
       project: component.project,
-      thing: component.name,
+      things: [repositoryNamed(component).toLowerCase()],
       summary: `Take ${component.name} back to ${version.name}`,
       changes: [row("On Live", `From ${now.name} to ${version.name}`)],
       checks: [ok(`${version.name} still exists`)],
