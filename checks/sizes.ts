@@ -69,7 +69,8 @@ const [heaviest] = later
   .toSorted((a, b) => b.kilobytes - a.kilobytes);
 if (!heaviest) throw new Error(`${website}/${page} leads to no page`);
 const all = readdirSync(join(website, "assets")).map((file) => join("assets", file));
-const unknown = all.filter((file) => !/\.(?:js|woff2)$/.test(file) && !linked.includes(file));
+const counted = new Set([...linked, ...styled]);
+const unknown = all.filter((file) => !/\.(?:js|woff2)$/.test(file) && !counted.has(file));
 if (unknown.length > 0) throw new Error(`No first visit counts ${unknown.join(", ")}`);
 
 const sizes = [
