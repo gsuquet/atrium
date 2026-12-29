@@ -82,6 +82,14 @@ async function startAProject(page: Page, address: string) {
   await says(page, "garden is ready");
 }
 
+async function checkAndTypeGarden(page: Page) {
+  await tabTo(page, "Check it");
+  await page.keyboard.press("Enter");
+  await says(page, "Type garden to go on");
+  await tabTo(page, "Type garden to go on");
+  await page.keyboard.type("garden");
+}
+
 async function retireIt(page: Page, address: string) {
   await page.goto(`${address}/projects/garden/settings`);
   await heading(page, "Settings of garden");
@@ -89,11 +97,7 @@ async function retireIt(page: Page, address: string) {
   await page.keyboard.press("Enter");
   await tabTo(page, "Retire garden");
   await page.keyboard.press("Enter");
-  await tabTo(page, "Check it");
-  await page.keyboard.press("Enter");
-  await says(page, "Type garden to go on");
-  await tabTo(page, "Type garden to go on");
-  await page.keyboard.type("garden");
+  await checkAndTypeGarden(page);
   await tabTo(page, "Retire garden");
   await page.keyboard.press("Enter");
   await says(page, "Bring it back");
@@ -124,9 +128,8 @@ async function confirmWithAPasskey(page: Page, address: string) {
     },
   });
   await startAProject(page, address);
-  await page.goto(`${address}/paths/retire?what=project:garden#check`);
-  await tabTo(page, "Type garden to go on");
-  await page.keyboard.type("garden");
+  await page.goto(`${address}/paths/retire?what=project:garden`);
+  await checkAndTypeGarden(page);
   await tabTo(page, "Retire garden");
   await page.keyboard.press("Enter");
   await says(page, "Add a passkey first");
@@ -137,9 +140,8 @@ async function confirmWithAPasskey(page: Page, address: string) {
   await tabTo(page, "Add a passkey");
   await page.keyboard.press("Enter");
   await says(page, "Add another passkey");
-  await page.goto(`${address}/paths/retire?what=project:garden#check`);
-  await tabTo(page, "Type garden to go on");
-  await page.keyboard.type("garden");
+  await page.goto(`${address}/paths/retire?what=project:garden`);
+  await checkAndTypeGarden(page);
   await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
   await tabTo(page, "Retire garden");
   await page.keyboard.press("Enter");
