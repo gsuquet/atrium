@@ -4,7 +4,15 @@ import { componentNamed, mistakeIn, namesOf, noProject, versionOf, way } from ".
 import type { Preview, Undo, Version } from "./ports.ts";
 import { onLive } from "./what-runs.ts";
 import { agree, list } from "./words.ts";
-import { claimsOn, goesLive, repositoryOf, runsNow, versionsOf, type World } from "./world.ts";
+import {
+  claimsOn,
+  goesLive,
+  repositoryOf,
+  runsNow,
+  sharing,
+  versionsOf,
+  type World,
+} from "./world.ts";
 
 const sharesWithOthers = (world: World, component: Component) =>
   claimsOn(world, repositoryOf(component)).some(
@@ -107,7 +115,7 @@ function needsVersions(world: World): Obstacle | undefined {
 
 function liveNow(world: World, component: Component) {
   const versions = versionsOf(world, component);
-  const { runs, next } = onLive(world.runs, component.name, versions);
+  const { runs, next } = onLive(world.runs, component.name, sharing(world, component), versions);
   const { live: held } = versions;
   return { held, runs, didNotWork: next?.state === "failed" };
 }

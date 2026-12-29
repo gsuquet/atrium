@@ -32,6 +32,7 @@ export interface Path {
   gives: string;
   group: "Create" | "Change" | "End";
   listedWhenPossible?: true;
+  readsRuns?: true;
   readsVersions?: true;
   missing(world: World): Obstacle | undefined;
   plan(world: World, ask: Ask): Plan | Obstacle;

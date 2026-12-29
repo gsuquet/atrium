@@ -119,6 +119,26 @@ it("is no first visit once something of yours needs you", async () => {
   expect(root.textContent).not.toContain("Your first visit");
 });
 
+it("tells of your own change while it runs and when it stopped", async () => {
+  const { walk, finishChecks, visit } = atrium({ person: "ana", checks: "wait" });
+  const id = await walk("project", { name: "garden" });
+  const root = visit("/");
+  await see(root, "1 change of yours is on the way", "Start a project called garden");
+  expect(hrefOf(root, "Start a project called garden")).toBe(`/changes/${id}`);
+  finishChecks(id, "names");
+  dispatchEvent(new Event("online"));
+  await see(root, "1 change of yours stopped");
+  expect(root.textContent).not.toContain("Nothing needs you");
+});
+
+it("says of a project what the page of the projects says", async () => {
+  const { walk, visit } = atrium({ checks: "wait" });
+  await walk("live", { what: "storefront", version: "c4" });
+  const root = visit("/");
+  await see(root, "Changing");
+  expect(find(root, 'a[href="/projects/shop"]').textContent).toContain("Changing");
+});
+
 it("does not say that nothing waits when the versions cannot be read", async () => {
   const { adapters, visit } = atrium();
   adapters.code.versions = async () => {

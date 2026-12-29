@@ -146,6 +146,11 @@ export const claimsOn = (world: World, repository: string | undefined): Claim[] 
     (claim) => claim.repository.toLowerCase() === repository?.toLowerCase(),
   );
 
+export const sharing = (world: World, component: Component): string[] => [
+  component.name,
+  ...claimsOn(world, repositoryOf(component)).map((claim) => claim.component),
+];
+
 export const runsNow = ({ description }: World, { project, runs }: Claim) =>
   runs && !description.projects.get(project)?.retired;
 

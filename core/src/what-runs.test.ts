@@ -3,9 +3,9 @@ import { documents, shop } from "./example.test-support.ts";
 import { change, tools } from "./example-tools.test-support.ts";
 import { runs as latest } from "./follow.ts";
 import { isObstacle } from "./path.ts";
-import type { Change, Pressed, Progress, Versions } from "./ports.ts";
+import type { Answers, Change, Pressed, Progress, Versions } from "./ports.ts";
 import { projects } from "./read.ts";
-import { prepare } from "./run.ts";
+import { pathsFor, prepare } from "./run.ts";
 
 const now = "2026-12-29T12:00:00Z";
 const as = { who: { name: "lea", agent: false }, now };
@@ -182,6 +182,16 @@ describe("the version that runs", () => {
       { live: "c9", next: undefined, older: ["c4 never ran", "c3"] },
     ],
     [
+      "does not forget that a version ran once",
+      [
+        [works, up],
+        [failed, undone],
+        [works, up],
+      ],
+      held("c4", "c3"),
+      { live: "c4", next: undefined, older: ["c3"] },
+    ],
+    [
       "does not change with what a check stopped, or with a move of another component",
       [
         ["check failed", up],
@@ -207,6 +217,16 @@ describe("the version that runs", () => {
     if (isObstacle(found)) throw new Error(found.title);
     const [, storefront] = found.projects[0]?.components ?? [];
     expect(storefront?.versions).toMatchObject({ live: { id: "c3" }, next: { id: "c4" } });
+  });
+});
+
+it("is the same for two components from one repository", async () => {
+  const twin = { type: "web-app", repository, runs: "cloud", uses: [] };
+  const files = { [`${shop}/components/twin.yaml`]: twin };
+  const { seen } = await shopAfter([[failed, up]], held("c4", "c3"), files);
+  expect(seen.components.find(({ name }) => name === "twin")?.versions).toMatchObject({
+    live: { id: "c3" },
+    next: { id: "c4", state: "failed" },
   });
 });
 
@@ -278,6 +298,7 @@ describe("what is not true yet", () => {
       run: "1",
       state: "moving",
     });
+    expect(await of(["checking", close], [failed, close])).toEqual({ run: "1", state: "failed" });
   });
 
   it("is that a project is retired, with everything in it", async () => {
@@ -302,6 +323,82 @@ describe("what is not true yet", () => {
       held("c4", "c1"),
     );
     expect(storefront.unsettled).toBeUndefined();
+  });
+});
+
+describe("what a path says after a change that did not work", () => {
+  const address = "shop.example.com";
+  const endpoint = (audience: string) => ({
+    [`${shop}/endpoints/${address}.yaml`]: { to: "storefront", "open-to": audience },
+  });
+  const reaching = { path: "reach", things: [address], summary: "Change it" };
+  const asked = (
+    told: Told[],
+    files: Parameters<typeof documents>[0],
+    path: "reach" | "bring" | "retire",
+    answers: Answers,
+  ) => prepare(after(told, held("c3"), files), { ...as, path, answers });
+  const shown = async (...given: Parameters<typeof asked>) => {
+    const found = await asked(...given);
+    if (found.state !== "ready") throw new Error(JSON.stringify(found));
+    const { undo, changes } = found.shown;
+    const row = (name: string) => changes.find((one) => one.name === name)?.value;
+    return { undo, row, stays: JSON.parse(found.seen).stays };
+  };
+
+  it("does not take an address for closed when closing it failed", async () => {
+    const files = endpoint("nobody");
+    const listed = (await pathsFor(after([[failed, reaching]], held("c3"), files), as)) as {
+      id: string;
+      obstacle?: object;
+    }[];
+    expect(listed.find(({ id }) => id === "reach")?.obstacle).toBeUndefined();
+    const { questions } = await asked([[failed, reaching]], files, "reach", { what: address });
+    const who = questions.find(({ key }) => key === "who");
+    expect(who?.hint).toBe("Its last change did not work, so Atrium cannot say who can today.");
+    expect(who?.refused?.[0]).toMatchObject({
+      value: "nobody",
+      why: "Git asks for this already, but the change did not work.",
+    });
+    const { row, stays, undo } = await shown([[failed, reaching]], files, "reach", {
+      what: address,
+      who: "internet",
+    });
+    expect(row("Open to")).toBe("Everyone on the internet");
+    expect(stays).toBe(`${address} stayed as it was`);
+    expect(undo).toMatchObject({ text: "Close it again", path: "reach" });
+  });
+
+  it("does not say who an address is open to while that changes", async () => {
+    const { questions } = await asked([[building, reaching]], endpoint("platform"), "reach", {
+      what: address,
+    });
+    expect(questions.find(({ key }) => key === "who")).toMatchObject({
+      hint: "A change of it is still on its way.",
+      refused: [{ why: "This is on its way already." }],
+    });
+  });
+
+  it("does not say that something starts again when it never stopped", async () => {
+    const files = {
+      [`${shop}/components/storefront.yaml`]: {
+        type: "web-app",
+        repository,
+        runs: "paid",
+        uses: [],
+        retired: { on: "2026-12-29", until: "2027-01-28", by: "lea" },
+      },
+    };
+    const { row, stays } = await shown([[failed, retire]], files, "bring", { what: "storefront" });
+    expect(row("Starts again")).toBeUndefined();
+    expect(row("Runs")).toBe("storefront");
+    expect(row("Cost")).toBe("About €3 a month");
+    expect(stays).toBe("storefront stayed as it was");
+  });
+
+  it("does not say that something went on when bringing it back failed", async () => {
+    const { stays } = await shown([[lost, bring]], {}, "retire", { what: "storefront" });
+    expect(stays).toBe("storefront stayed as it was");
   });
 });
 

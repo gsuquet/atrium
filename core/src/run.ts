@@ -48,13 +48,18 @@ export async function pathsFor(
 ): Promise<PathAnswer[] | Obstacle> {
   const looked = await look(adapters, { who, now });
   if ("obstacle" in looked) return looked.obstacle;
-  const world = await withVersions(adapters, looked.world);
+  const [versioned, runs] = await Promise.all([
+    withVersions(adapters, looked.world),
+    latestRuns(adapters, looked.world, lastChanges),
+  ]);
+  const world = {
+    ...(versioned ?? looked.world),
+    runs: isObstacle(runs) ? [] : runs,
+  };
   return Object.entries<Path>(paths).flatMap(([id, path]) => {
     if (!isPath(id)) return [];
-    const obstacle =
-      world || !path.readsVersions
-        ? path.missing(world ?? looked.world)
-        : silent(adapters, unchanged);
+    const isUnread = (path.readsVersions && !versioned) || (path.readsRuns && isObstacle(runs));
+    const obstacle = isUnread ? silent(adapters, unchanged) : path.missing(world);
     if (obstacle && path.listedWhenPossible) return [];
     const { name, gives, group } = path;
     return [{ id, name, gives, group, ...(obstacle ? { obstacle } : {}) }];
@@ -68,10 +73,11 @@ async function prepared(
   const looked = await look(adapters, { who, now });
   if ("obstacle" in looked) return { ...blocked(path, [], looked.obstacle), base: "" };
   const { revision: base } = looked;
-  if (!("readsVersions" in paths[path])) {
+  const { readsVersions, readsRuns }: Path = paths[path];
+  if (!readsVersions && !readsRuns) {
     return { ...prepareIn(looked.world, path, answers), base };
   }
-  const world = await withVersions(adapters, looked.world);
+  const world = readsVersions ? await withVersions(adapters, looked.world) : looked.world;
   const runs = world ? await latestRuns(adapters, world, lastChanges) : silent(adapters, unchanged);
   if (!world || isObstacle(runs)) {
     return { ...blocked(path, [], isObstacle(runs) ? runs : silent(adapters, unchanged)), base };

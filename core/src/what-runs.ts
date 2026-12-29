@@ -56,18 +56,31 @@ function idOnLive(events: readonly Run[], held: string): string | undefined {
   return comesBack ? undefined : version;
 }
 
-const paths = ["component", "live", "back", "retire", "bring"];
+const starts = ["component", "retire", "bring"];
+const moves = ["live", "back"];
 
-export function onLive(runs: readonly Run[], component: string, { live, older }: Versions): OnLive {
+function neverRanIn(events: readonly Run[], { older }: Versions): ReadonlySet<string> {
+  const tried = events.flatMap(({ moves: move, state }) => (move ? [{ ...move, state }] : []));
+  const ran = tried.flatMap(({ from, to, state }) => (state === "stopped" ? [from] : [from, to]));
+  const failed = tried.map(({ to }) => to).filter((id) => !ran.includes(id));
+  return new Set(older.map(({ id }) => id).filter((id) => failed.includes(id)));
+}
+
+export function onLive(
+  runs: readonly Run[],
+  component: string,
+  together: readonly string[],
+  versions: Versions,
+): OnLive {
+  const { live, older } = versions;
   const events = runs.filter(
-    (run) => isMerged(run) && paths.includes(run.path) && run.things.includes(versionOf(component)),
+    (run) =>
+      isMerged(run) &&
+      ((starts.includes(run.path) && run.things.includes(versionOf(component))) ||
+        (moves.includes(run.path) &&
+          together.some((name) => run.things.includes(versionOf(name))))),
   );
-  const moves = events.filter((run) => run.moves);
-  const neverRan = new Set(
-    older
-      .map(({ id }) => id)
-      .filter((id) => moves.find((run) => run.moves?.to === id)?.state === "stopped"),
-  );
+  const neverRan = neverRanIn(events, versions);
   const [last] = events;
   if (!live) return { neverRan };
   if (!last || (last.moves && last.moves.to !== live.id)) return { runs: live, neverRan };

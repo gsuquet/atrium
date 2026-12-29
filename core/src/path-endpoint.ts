@@ -2,6 +2,7 @@ import type { Choice, Refused } from "./ask.ts";
 import { type Audience, type Component, type Project, partPath } from "./description.ts";
 import { documentAt, ok, type Path, row, write } from "./path.ts";
 import { componentNamed, mistakeIn, namesOf, noProject, way } from "./path-common.ts";
+import { type Unsettled, unsettled } from "./what-runs.ts";
 import { peopleOf, upper } from "./words.ts";
 import { goesLive, type World } from "./world.ts";
 
@@ -179,13 +180,29 @@ function narrows(address: string, from: Audience, to: Audience, owner: string): 
   return [`${address} stops working for ${peopleOf(from, owner)}${except}.`];
 }
 
+const reachable = (world: World) =>
+  [...world.description.endpoints.values()].filter(
+    ({ name, openTo, to }) =>
+      world.components.some((component) => component.name === to) &&
+      (openTo !== "nobody" || unsettled(world.runs, name)),
+  );
+
+const reachNow = {
+  moving: { hint: "A change of it is still on its way.", why: "This is on its way already." },
+  failed: {
+    hint: "Its last change did not work, so Atrium cannot say who can today.",
+    why: "Git asks for this already, but the change did not work.",
+  },
+} satisfies Record<Unsettled["state"], object>;
+
 export const reach: Path = {
   name: "Change who can reach it",
   gives: "An address open to other people, or closed",
   group: "Change",
+  readsRuns: true,
   missing(world) {
     const none = noProject(world);
-    if (none || world.endpoints.length > 0) return none;
+    if (none || reachable(world).length > 0) return none;
     return (
       mistakeIn(world) ?? {
         title: "No address is open",
@@ -198,25 +215,27 @@ export const reach: Path = {
     const address = ask.choice({
       key: "what",
       label: "Which address?",
-      choices: namesOf(world.endpoints),
+      choices: namesOf(reachable(world)),
     });
-    const found = world.endpoints.find(({ name }) => name === address);
+    const found = reachable(world).find(({ name }) => name === address);
     if (!found) throw new Error(`No endpoint is called ${address}`);
     const { openTo, path, to } = found;
     const project = world.project(found.project);
     const { owner } = project;
     const { choices, refused } = audiencesFor(project);
+    const change = unsettled(world.runs, address);
+    const unsure = change && reachNow[change.state];
     const today = { value: openTo, text: upper(peopleOf(openTo, owner)) };
     const audience = ask.mustChoose<Audience>({
       key: "who",
       label: "Who can reach it?",
-      hint: `Today: ${peopleOf(openTo, owner)}.`,
+      hint: unsure?.hint ?? `Today: ${peopleOf(openTo, owner)}.`,
       missing: "Choose who can reach it.",
       choices: [...choices, { value: "nobody" as const, text: "Nobody, close it" }].filter(
         ({ value }) => value !== openTo,
       ),
       refused: [
-        { ...today, why: "That is how it is today." },
+        { ...today, why: unsure?.why ?? "That is how it is today." },
         ...refused.filter(({ value }) => value !== openTo),
       ],
     });
@@ -231,19 +250,22 @@ export const reach: Path = {
         : undefined);
     const back = closes
       ? way("Open it again", "endpoint", { what: to, name: address, who: openTo })
-      : way("Put it back", "reach", { what: address, who: openTo });
+      : way(openTo === "nobody" ? "Close it again" : "Put it back", "reach", {
+          what: address,
+          who: openTo,
+        });
     return {
       project: found.project,
       things: [address],
       summary: closes ? `Close ${address}` : `Open ${address} to ${people}`,
       changes: [
         row("Address", address),
-        row("Open to", `From ${from} to ${people}`),
+        row("Open to", unsure ? upper(people) : `From ${from} to ${people}`),
         row("The component", `${to} goes on running`),
       ],
       checks: [ok(`The privacy of ${found.project} allows it`)],
       warnings: [
-        ...narrows(address, openTo, audience, owner),
+        ...(unsure ? [] : narrows(address, openTo, audience, owner)),
         ...(audience === "internet" ? [openWarning(address)] : []),
       ],
       edit: write({ [path]: { ...documentAt(world, path), "open-to": audience } }),
@@ -255,7 +277,7 @@ export const reach: Path = {
         title: closes ? `${address} is closed` : `${address} is open to ${people}`,
         rows: [row("It leads to", to)],
       },
-      stays: `${address} stayed open to ${from}`,
+      stays: unsure ? `${address} stayed as it was` : `${address} stayed open to ${from}`,
       undo: lost ? { never: `You cannot undo this. ${lost}` } : back,
     };
   },

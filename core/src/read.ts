@@ -20,7 +20,7 @@ import { costAt } from "./places.ts";
 import type { Adapters, Preview, Version } from "./ports.ts";
 import { onLive, type Unsettled, unsettled } from "./what-runs.ts";
 import { cents, typeNames } from "./words.ts";
-import { claimsOn, goesLive, repositoryOf, runsNow, type World } from "./world.ts";
+import { claimsOn, goesLive, repositoryOf, runsNow, sharing, type World } from "./world.ts";
 
 export interface Runs {
   id: string;
@@ -205,11 +205,16 @@ async function versionsSeen(adapters: Adapters, world: World, components: readon
       if (!found) return [component.name, "unknown"];
       const versions = found.value.get(repositoryOf(component) ?? "");
       const { live, previews = [], older = [] } = versions ?? {};
-      const { runs, next, neverRan } = onLive(world.runs, component.name, {
-        previews,
-        older,
-        ...(live ? { live } : {}),
-      });
+      const { runs, next, neverRan } = onLive(
+        world.runs,
+        component.name,
+        sharing(world, component),
+        {
+          previews,
+          older,
+          ...(live ? { live } : {}),
+        },
+      );
       return [
         component.name,
         {

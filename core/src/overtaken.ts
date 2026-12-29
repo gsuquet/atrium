@@ -10,6 +10,7 @@ const isAbout = (later: Run, run: Run) =>
 
 function overtakes(later: Run, run: Run): boolean {
   if (!isAbout(later, run) || (reachedGit(run) && !reachedGit(later))) return false;
+  if (later.state === "saved" && reachedGit(run)) return false;
   if (later.by === run.by) return true;
   const solves = reachedGit(run) || later.summary === run.summary;
   return solves && run.state === "stopped" && later.state === "done";

@@ -16,6 +16,7 @@ import {
 import { closedTo, openWarning } from "./path-endpoint.ts";
 import { costAt } from "./places.ts";
 import type { Way } from "./ports.ts";
+import { unsettled } from "./what-runs.ts";
 import { agree, euros, list, monthly, peopleOf } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -167,10 +168,14 @@ function found(things: readonly Thing[], chosen: string): Thing {
   return thing;
 }
 
+const isUnsure = (world: World, thing: Thing) =>
+  unsettled(world.runs, choiceOf(thing).value) !== undefined;
+
 export const retire: Path = {
   name: "Retire something",
   gives: "It stops, and its data is kept for a while",
   group: "End",
+  readsRuns: true,
   missing(world) {
     const none = noProject(world);
     if (none || retirable(world).length > 0) return none;
@@ -231,7 +236,7 @@ export const retire: Path = {
         title: `${name} is retired`,
         rows: [row(kept ? "Its data is deleted after" : "It can come back until", day)],
       },
-      stays: `${name} went on running`,
+      stays: isUnsure(world, thing) ? `${name} stayed as it was` : `${name} went on running`,
       undo: way("Bring it back", "bring", { what: choiceOf(thing).value }),
     };
   },
@@ -321,6 +326,7 @@ export const bring: Path = {
   gives: "What you retired, as it was",
   group: "End",
   listedWhenPossible: true,
+  readsRuns: true,
   missing(world) {
     const things = retiredThings(world);
     const [first] = things;
@@ -367,16 +373,20 @@ export const bring: Path = {
     const opens = openTo(world, parts);
     const cost = costOf(world, parts);
     const { check, obstacle } = costsOf(world, owner, cost);
+    const unsure = isUnsure(world, thing);
     const { retired: _, ...document } = documentAt(world, path);
     return {
       project: projectOf(thing),
       things: thingsOf(world, thing, parts),
       summary: `Bring ${named(thing)} back`,
       changes: [
-        row("Starts again", isPart(thing) || parts.length === 0 ? name : namesIn(parts)),
+        row(
+          unsure ? "Runs" : "Starts again",
+          isPart(thing) || parts.length === 0 ? name : namesIn(parts),
+        ),
         ...(kept.length > 0 ? [row("Its data", `${namesIn(kept)}, as it was`)] : []),
         ...opens.map((one) => row("Opens again", `${one.name}, to ${peopleOf(one.openTo, owner)}`)),
-        row("Cost", cost > 0 ? `${monthly(cost)} more` : euros(0)),
+        row("Cost", cost > 0 ? `${monthly(cost)}${unsure ? "" : " more"}` : euros(0)),
       ],
       checks: [ok("It is still kept"), check],
       warnings: [
@@ -396,7 +406,7 @@ export const bring: Path = {
         title: `${name} is back`,
         rows: kept.length > 0 ? [row("Its data", "All there")] : [],
       },
-      stays: `${name} stayed retired`,
+      stays: unsure ? `${name} stayed as it was` : `${name} stayed retired`,
       undo: retireWay(world, projectOf(thing), choiceOf(thing).value),
     };
   },
