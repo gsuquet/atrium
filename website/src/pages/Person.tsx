@@ -18,7 +18,7 @@ export function Person(props: PageProps) {
   const person = () => platform().people.find(({ name }) => name === props.params.name);
   const theirs = () => projects().projects.filter(({ owner }) => owner === props.params.name);
   return (
-    <Show when={person()} fallback={<NothingHere what="This person" />}>
+    <Show when={person()} fallback={<NothingHere what="A file of this person" />}>
       {(found) => (
         <Page
           title={found().name}

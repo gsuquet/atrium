@@ -1,5 +1,6 @@
 import { type Description, readDocuments } from "./description.ts";
 import { personPath, platformPath } from "./files.ts";
+import { groupIn } from "./owners.ts";
 import type { Obstacle } from "./path.ts";
 import { previewed } from "./path-versions.ts";
 import type { Adapters, Snapshot } from "./ports.ts";
@@ -21,8 +22,12 @@ export const answered = <T>(asked: Promise<T>): Promise<{ value: T } | undefined
     () => undefined,
   );
 
-export const silent = ({ code }: Adapters, text: string): Obstacle => ({
-  title: `${code.tool} does not answer`,
+export const silent = (
+  adapters: Adapters,
+  text: string,
+  port: "code" | "sign-in" = "code",
+): Obstacle => ({
+  title: `${adapters[port].tool} does not answer`,
   text,
   silent: true,
 });
@@ -38,27 +43,32 @@ const mistake = (path: string, text = "") => ({
 const faultIn = ({ faults }: Description, path: string) =>
   faults.find((fault) => fault.path === path);
 
-function whyNoAccess(description: Description, { name }: Who): Obstacle | undefined {
-  if (description.people.has(name)) return undefined;
-  const path = personPath(name);
-  const fault = faultIn(description, path);
-  return fault
-    ? mistake(path, fault.text)
-    : {
-        title: `${name} has no access yet`,
-        text: "Ask the people who run the platform to let you in.",
-      };
+const noAccess = ({ name }: Who): Obstacle => ({
+  title: `${name} has no access yet`,
+  text: "Ask the people who run the platform to let you in.",
+});
+
+export interface Entered extends Snapshot {
+  description: Description;
+  groups: readonly string[];
 }
 
 export async function enter(
   adapters: Adapters,
   who: Who,
-): Promise<(Snapshot & { description: Description }) | { obstacle: Obstacle }> {
-  const read = await answered(adapters.code.read());
+): Promise<Entered | { obstacle: Obstacle }> {
+  const [read, known] = await Promise.all([
+    answered(adapters.code.read()),
+    answered(adapters["sign-in"].groupsOf(who.name)),
+  ]);
+  if (!known) return { obstacle: silent(adapters, unchanged, "sign-in") };
+  const groups = known.value;
+  if (!groups || groupIn(who.name) !== undefined) return { obstacle: noAccess(who) };
   if (!read) return { obstacle: silent(adapters, unchanged) };
   const description = readDocuments(read.value.documents);
-  const obstacle = whyNoAccess(description, who);
-  return obstacle ? { obstacle } : { ...read.value, description };
+  const path = personPath(who.name);
+  const fault = faultIn(description, path);
+  return fault ? { obstacle: mistake(path, fault.text) } : { ...read.value, description, groups };
 }
 
 export async function look(
@@ -67,7 +77,7 @@ export async function look(
 ): Promise<{ world: World; revision: string } | { obstacle: Obstacle }> {
   const entered = await enter(adapters, who);
   if ("obstacle" in entered) return entered;
-  const { revision, documents, description } = entered;
+  const { revision, documents, description, groups } = entered;
   const { platform } = description;
   if (!platform) {
     return { obstacle: mistake(platformPath, faultIn(description, platformPath)?.text) };
@@ -75,7 +85,13 @@ export async function look(
   const today = now.slice(0, 10);
   return {
     revision,
-    world: worldOf({ who: who.name, today, documents, description: { ...description, platform } }),
+    world: worldOf({
+      who: who.name,
+      groups,
+      today,
+      documents,
+      description: { ...description, platform },
+    }),
   };
 }
 

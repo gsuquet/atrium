@@ -4,12 +4,12 @@ import { noAnswer, tools } from "./example-tools.test-support.ts";
 import { type Adapter, type Adapters, type Code, ports, status } from "./index.ts";
 
 const working: Adapter = { tool: "a tool", works: async () => true };
-const { code: held, delivery } = tools().adapters;
+const { code: held, delivery, "sign-in": signIn } = tools().adapters;
 const everyPort: Adapters = {
   code: { ...held, ...working },
   runtime: working,
   delivery: { ...delivery, ...working },
-  "sign-in": working,
+  "sign-in": { ...signIn, ...working },
   secrets: working,
   signals: working,
   cost: working,

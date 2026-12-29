@@ -1,6 +1,7 @@
 import { addDays, dayInWords } from "./days.ts";
 import type { Component, Endpoint, Project, Resource } from "./description.ts";
 import { costsOf, projectsObstacle, wayBackFault } from "./limits.ts";
+import { whoOwns } from "./owners.ts";
 import { type Obstacle, ok, type Path, row, specAt, write } from "./path.ts";
 import {
   canComeBack,
@@ -155,7 +156,7 @@ function whyNot(world: World, thing: Thing): string | undefined {
   }
   return isPart(thing) || world.mayRetire(project)
     ? undefined
-    : `Only ${thing.owner}, who owns ${project}, can retire it.`;
+    : `Only ${whoOwns(thing.owner, project)}, can retire it.`;
 }
 
 const refusals = (world: World) =>

@@ -106,6 +106,14 @@ export function documents(changes: Record<string, Json | undefined> = {}): Docum
   return all;
 }
 
+export const groups: Readonly<Record<string, readonly string[]>> = {
+  sam: [],
+  lea: [],
+  kim: [],
+  mia: ["makers"],
+  tom: ["helpers", "makers"],
+};
+
 export function worldFor(
   who: string,
   changes: Record<string, Json | undefined> = {},
@@ -114,5 +122,11 @@ export function worldFor(
   const held = documents(changes);
   const { platform, ...description } = readDocuments(held);
   if (!platform) throw new Error("The example has no platform");
-  return worldOf({ who, today, documents: held, description: { ...description, platform } });
+  return worldOf({
+    who,
+    groups: groups[who] ?? [],
+    today,
+    documents: held,
+    description: { ...description, platform },
+  });
 }

@@ -1,10 +1,39 @@
+import type { Ask } from "./ask.ts";
 import type { Privacy } from "./description.ts";
 import { projectPath } from "./files.ts";
 import { projectsObstacle } from "./limits.ts";
+import { called, calledFirst } from "./owners.ts";
 import { isObstacle, ok, type Path, row, write } from "./path.ts";
 import { askPlace, namesOf, retireWay, runsRow, takenProject } from "./path-common.ts";
 import { whereItRuns } from "./places.ts";
 import { euros, nameFault, onPlace, privacyNames } from "./words.ts";
+import type { World } from "./world.ts";
+
+const hasNoRoom = (world: World) => (owner: string) => projectsObstacle(world, owner);
+
+function askOwner(world: World, ask: Ask): string {
+  const noRoom = hasNoRoom(world);
+  const { who, owners } = world;
+  if (owners.length === 1) return who;
+  const nameOf = (owner: string) => (owner === who ? "Me" : calledFirst(owner));
+  return ask.choice({
+    key: "owner",
+    label: "Whose is it?",
+    choices: owners
+      .filter((owner) => !noRoom(owner))
+      .map((owner) => ({
+        value: owner,
+        text: nameOf(owner),
+        ...(owner === who ? {} : { hint: "Everyone in the group can change it and retire it." }),
+      })),
+    refused: owners.flatMap((owner) => {
+      const obstacle = noRoom(owner);
+      return obstacle
+        ? [{ value: owner, text: nameOf(owner), why: `${obstacle.title}. ${obstacle.text}` }]
+        : [];
+    }),
+  });
+}
 
 type Audience = "me" | "people" | "everyone";
 
@@ -22,7 +51,8 @@ export const project: Path = {
   name: "Start a project",
   gives: "An empty project, ready for its first component",
   group: "Create",
-  missing: (world) => projectsObstacle(world, world.who),
+  missing: (world) =>
+    world.owners.every(hasNoRoom(world)) ? projectsObstacle(world, world.who) : undefined,
   plan(world, ask) {
     const name = ask.text({
       key: "name",
@@ -30,16 +60,22 @@ export const project: Path = {
       hint: "Small letters, numbers and dashes, for example garden.",
       check: (value) => nameFault(value, "garden", (one) => takenProject(world, one)),
     });
+    const owner = askOwner(world, ask);
+    const yours = owner === world.who;
     const audience = ask.choice<Audience>({
       key: "audience",
       label: "Who can open it?",
       initial: "people",
       choices: [
-        { value: "me", text: "Only me", hint: "Nobody else is in the project." },
+        {
+          value: "me",
+          text: yours ? "Only me" : "Only the group",
+          hint: "Nobody else is in the project.",
+        },
         {
           value: "people",
           text: "People I choose",
-          hint: "They sign in. You add them in Git, as members.",
+          hint: "They sign in. You add them in Git, as members, or a whole group.",
         },
         {
           value: "everyone",
@@ -89,7 +125,7 @@ export const project: Path = {
         likely: ["web-app"],
         stayHome: home,
         devices: need === "devices",
-        onlyMe: audience === "me",
+        onlyMe: yours && audience === "me",
         ...(other ? { beside: { place: other.runs, project: other.name } } : {}),
       }),
       ask,
@@ -99,13 +135,14 @@ export const project: Path = {
 
     const { place, cost } = chosen;
     const privacy = privacyOf(audience, home);
-    const limits = world.limitsOf(world.who);
+    const limits = world.limitsOf(owner);
     return {
       project: name,
       things: [`project:${name}`],
       summary: `Start a project called ${name}`,
       changes: [
         row("New project", name),
+        ...(yours ? [] : [row("Owner", calledFirst(owner))]),
         runsRow(chosen),
         row("Privacy", privacyNames[privacy]),
         row(
@@ -121,7 +158,7 @@ export const project: Path = {
         ...(limits
           ? [
               ok(
-                `It is project ${world.owned(world.who) + 1} of the ${limits.projects} you can have`,
+                `It is project ${world.owned(owner) + 1} of the ${limits.projects} ${yours ? "you" : called(owner)} can have`,
               ),
             ]
           : []),
@@ -131,7 +168,7 @@ export const project: Path = {
           ? ["Everyone can open it, but only while the internet at your home works."]
           : [],
       edit: write({
-        [projectPath(name)]: { owner: world.who, members: {}, privacy, runs: place.id },
+        [projectPath(name)]: { owner, members: {}, privacy, runs: place.id },
       }),
       steps: [`Its space ${onPlace(place)} is prepared`, `${name} is ready`],
       done: {

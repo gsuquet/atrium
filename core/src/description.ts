@@ -2,6 +2,7 @@ import { type Documents, type Fields, isDocument, type Json, Unreadable } from "
 import {
   type Described,
   describedAt,
+  groupPath,
   partPath,
   platformPath,
   projectPath,
@@ -9,6 +10,7 @@ import {
   specOf,
   textsAnywhere,
 } from "./files.ts";
+import { asGroup, groupIn, readName } from "./owners.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
@@ -45,7 +47,7 @@ export interface Platform {
   places: ReadonlyMap<string, Place>;
 }
 
-export interface Person {
+export interface Holder {
   name: string;
   runsPlatform: boolean;
   limits?: Limits;
@@ -109,7 +111,8 @@ export interface Claim {
 
 export interface Description {
   platform?: Platform;
-  people: ReadonlyMap<string, Person>;
+  people: ReadonlyMap<string, Holder>;
+  groups: ReadonlyMap<string, Holder>;
   projects: ReadonlyMap<string, Project>;
   components: ReadonlyMap<string, Component>;
   resources: ReadonlyMap<string, Resource>;
@@ -154,7 +157,7 @@ function platformOf(fields: Fields): Platform {
   };
 }
 
-function personOf(name: string, fields: Fields, platform: Platform | undefined): Person {
+function holderOf(name: string, fields: Fields, platform: Platform | undefined): Holder {
   const runsPlatform = fields.flag("runsPlatform");
   if (fields.has("limits")) {
     return { name, runsPlatform, limits: limitsOf(fields.section("limits")) };
@@ -205,6 +208,7 @@ function sourceOf(fields: Fields): Component["source"] {
 function ownerIn(document: Json | undefined): string | undefined {
   const { owner } = specIn(document);
   if (typeof owner === "string" && owner !== "") return owner;
+  if (isDocument(owner)) return typeof owner.group === "string" ? asGroup(owner.group) : undefined;
   const named = textsAnywhere(document, "owner", ["metadata", "members"]).filter(Boolean);
   const [one, ...others] = new Set(named);
   return others.length === 0 ? one : undefined;
@@ -263,7 +267,8 @@ export function readDocuments(documents: Documents): Description {
   };
 
   const platform = read(platformPath, { kind: "Platform", name: "platform" }, platformOf);
-  const people = new Map<string, Person>();
+  const people = new Map<string, Holder>();
+  const groups = new Map<string, Holder>();
   const projects = new Map<string, Project>();
   const components = new Map<string, Component>();
   const resources = new Map<string, Resource>();
@@ -283,9 +288,9 @@ export function readDocuments(documents: Documents): Description {
     }
     if (described.kind === "Platform") continue;
     const { kind, name } = described;
-    if (kind === "Person") {
-      const found = read(path, described, (fields) => personOf(name, fields, platform));
-      if (found) people.set(name, found);
+    if (kind === "Person" || kind === "Group") {
+      const found = read(path, described, (fields) => holderOf(name, fields, platform));
+      if (found) (kind === "Person" ? people : groups).set(name, found);
       continue;
     }
     const owner = "project" in described ? described.project : name;
@@ -334,6 +339,15 @@ export function readDocuments(documents: Documents): Description {
     }
   }
 
+  const ownerOf = (fields: Fields) => {
+    const owner = readName(fields.text("owner"), "spec.owner");
+    const group = groupIn(owner);
+    if (group !== undefined && !documents.has(groupPath(group))) {
+      throw new Unreadable(`spec.owner is “${owner}”, and ${groupPath(group)} is missing`);
+    }
+    return owner;
+  };
+
   for (const name of mentioned) {
     const path = projectPath(name);
     const found = read(path, { kind: "Project", name }, (fields): Project => {
@@ -341,9 +355,14 @@ export function readDocuments(documents: Documents): Description {
       return {
         name,
         path,
-        owner: fields.text("owner"),
+        owner: ownerOf(fields),
         members: new Map(
-          members.keys().map((member) => [member, members.oneOf(member, ["look", "change"])]),
+          members
+            .keys()
+            .map((member) => [
+              readName(member, "a name in spec.members"),
+              members.oneOf(member, ["look", "change"]),
+            ]),
         ),
         privacy: fields.oneOf("privacy", privacies),
         runs: placeOf(fields, platform),
@@ -353,5 +372,16 @@ export function readDocuments(documents: Documents): Description {
     if (found) projects.set(name, found);
   }
 
-  return { platform, people, projects, components, resources, endpoints, taken, faults, claims };
+  return {
+    platform,
+    people,
+    groups,
+    projects,
+    components,
+    resources,
+    endpoints,
+    taken,
+    faults,
+    claims,
+  };
 }

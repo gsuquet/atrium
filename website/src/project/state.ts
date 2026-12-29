@@ -1,4 +1,4 @@
-import type { ProjectSeen } from "@atrium/core";
+import { called, calledFirst, groupIn, type ProjectSeen } from "@atrium/core";
 import type { Atrium } from "../atrium.ts";
 import type { Status } from "../components/StatusMark.tsx";
 import {
@@ -15,8 +15,10 @@ import { count } from "../words.ts";
 
 export const rights = { own: "own it", change: "may change it", look: "may look" };
 
-const owning = ({ owner, may }: ProjectSeen) =>
-  may === "own" ? "You own it" : `${owner} owns it, and you ${rights[may]}`;
+function owning({ owner, may }: ProjectSeen) {
+  if (may !== "own") return `${calledFirst(owner)} owns it, and you ${rights[may]}`;
+  return groupIn(owner) === undefined ? "You own it" : `You own it with ${called(owner)}`;
+}
 
 export const faultsOf = ({ projects }: Atrium, project: string) =>
   projects().faults.filter((fault) => fault.project === project);

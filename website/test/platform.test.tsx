@@ -39,13 +39,26 @@ it("opens a tab from its address", async () => {
   expect(pressable(root, "Access").getAttribute("aria-selected")).toBe("true");
 });
 
-it("shows who may come in, with their limits", async () => {
+it("says that the sign-in knows the people, and shows the groups with a file", async () => {
+  const root = asSam().visit("/platform/access");
+  await see(root, "The sign-in tool, pretend, knows the people", "5 projects, €25 a month");
+  await see(root, "makers", "10 projects, €100 a month");
+});
+
+it("says so when there is no group and no exception", async () => {
+  const { "groups/makers.yaml": _, "people/ana.yaml": __, ...others } = documents;
+  const alone = { ...others, ...filesOf({ "people/sam.yaml": { runsPlatform: true } }) };
+  await see(asSam({ documents: alone }).visit("/platform/access"), "No group has a file yet");
+});
+
+it("shows the people with a file of their own", async () => {
   const root = asSam().visit("/platform/access");
   await see(root, "ana");
   expect(rowTo(root, "/platform/people/ana").textContent).toContain("2 projects, €10 a month");
   expect(rowTo(root, "/platform/people/sam").textContent).toContain("Runs the platform");
-  rowTo(root, "/platform/people/lea").click();
-  await isAt("/platform/people/lea");
+  expect(() => rowTo(root, "/platform/people/lea")).toThrow();
+  rowTo(root, "/platform/people/ana").click();
+  await isAt("/platform/people/ana");
 });
 
 it("names a file of a person that has a mistake", async () => {
@@ -80,8 +93,9 @@ it("does not count what is retired in a place", async () => {
 });
 
 it("shows the limits of a person, their projects and where to change them", async () => {
-  const root = asSam().visit("/platform/people/lea");
-  await see(root, "Uses the platform", "€25 a month", "people/lea.yaml");
+  const lea = filesOf({ "people/lea.yaml": { limits: { projects: 5, cost: 40 } } });
+  const root = asSam({ documents: { ...documents, ...lea } }).visit("/platform/people/lea");
+  await see(root, "Uses the platform", "€40 a month", "people/lea.yaml");
   expect(texts(root, "main li strong")).toEqual(["shop"]);
 });
 
@@ -92,7 +106,7 @@ it("says so when a person has no limit or no project", async () => {
 
 it("says so when a place or a person does not exist", async () => {
   await see(asSam().visit("/platform/places/moon"), "This place does not exist");
-  await see(asSam().visit("/platform/people/kim"), "This person does not exist");
+  await see(asSam().visit("/platform/people/kim"), "A file of this person does not exist");
 });
 
 it("shows the mistakes of projects first, apart from who may come in", async () => {

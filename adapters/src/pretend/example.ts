@@ -1,4 +1,5 @@
 import { type Document, filesOf, type Versions } from "@atrium/core";
+import type { People } from "./sign-in.ts";
 
 const everythingFor = (component: number, resource: number) => ({
   "web-app": component,
@@ -35,7 +36,7 @@ export const documents: Readonly<Record<string, Document>> = filesOf({
     },
   },
   "people/sam.yaml": { runsPlatform: true },
-  "people/lea.yaml": {},
+  "groups/makers.yaml": { limits: { projects: 10, cost: 100 } },
   "people/ana.yaml": { limits: { projects: 2, cost: 10 } },
   "projects/shop/project.yaml": {
     owner: "lea",
@@ -81,6 +82,12 @@ export const documents: Readonly<Record<string, Document>> = filesOf({
     uses: [],
   },
   "projects/blog/endpoints/blog.example.com.yaml": { to: "site", openTo: "internet" },
+  "projects/workshop/project.yaml": {
+    owner: "group:makers",
+    members: {},
+    privacy: "private",
+    runs: "cloudflare",
+  },
   "projects/smart-home/project.yaml": {
     owner: "sam",
     members: {},
@@ -99,6 +106,13 @@ export const documents: Readonly<Record<string, Document>> = filesOf({
     runs: "home",
   },
 });
+
+export const people: People = {
+  sam: ["makers"],
+  lea: [],
+  ana: [],
+  mia: ["makers"],
+};
 
 export const versions: Readonly<Record<string, Versions>> = {
   "code.example.com/lea/storefront": {

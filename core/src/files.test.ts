@@ -20,6 +20,7 @@ it("reads a file in the shape of a Kubernetes resource", () => {
 it.each([
   ["platform.yaml", "Platform", "platform"],
   ["people/lea.yaml", "Person", "lea"],
+  ["groups/makers.yaml", "Group", "makers"],
   ["projects/garden/project.yaml", "Project", "garden"],
   ["projects/garden/components/plants.yaml", "Component", "plants"],
   ["projects/garden/resources/plants-db.yaml", "Resource", "plants-db"],

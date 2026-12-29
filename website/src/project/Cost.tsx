@@ -1,4 +1,4 @@
-import type { Me, ProjectSeen } from "@atrium/core";
+import { called, type Me, type ProjectSeen } from "@atrium/core";
 import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Facts } from "../components/Facts.tsx";
@@ -56,6 +56,7 @@ const goesTo = (project: ProjectSeen) =>
         .map(({ name, cost }) => ({ name, value: euros(cost) }));
 
 export function Cost(props: { project: ProjectSeen }) {
+  const { me } = useAtrium();
   return (
     <Columns>
       <Column>
@@ -74,8 +75,8 @@ export function Cost(props: { project: ProjectSeen }) {
           </div>
         </Section>
         <Show
-          when={props.project.may === "own"}
-          fallback={<p>It counts in the costs of {props.project.owner}.</p>}
+          when={props.project.owner === me().name}
+          fallback={<p>It counts in the costs of {called(props.project.owner)}.</p>}
         >
           <MyLimit />
           <Show when={props.project.retired && !isGone(props.project)}>

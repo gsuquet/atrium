@@ -11,8 +11,9 @@ import type {
   Resource,
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
-import { personPath, projectPath } from "./files.ts";
+import { groupPath, personPath, projectPath } from "./files.ts";
 import type { Run } from "./follow.ts";
+import { asGroup, called, groupIn } from "./owners.ts";
 import { costAt } from "./places.ts";
 import type { Versions } from "./ports.ts";
 
@@ -23,6 +24,7 @@ export interface Check {
 
 export interface World {
   who: string;
+  groups: readonly string[];
   today: string;
   documents: Documents;
   description: Description & { platform: Platform };
@@ -33,6 +35,9 @@ export interface World {
   resources: Resource[];
   endpoints: Endpoint[];
   faults: Fault[];
+  runsPlatform: boolean;
+  owners: readonly string[];
+  isMine(owner: string): boolean;
   mayLook(project: string): boolean;
   mayChange(project: string): boolean;
   mayRetire(project: string): boolean;
@@ -40,22 +45,34 @@ export interface World {
   project(name: string): Project;
   owned(owner: string): number;
   limitsOf(owner: string): Limits | undefined;
+  unreadLimits(owner: string): string | undefined;
   spent(owner: string): number;
   uncounted(owner: string): string | undefined;
   unowned: boolean;
 }
 
+const pathOf = (owner: string) => {
+  const group = groupIn(owner);
+  return group === undefined ? personPath(owner) : groupPath(group);
+};
+
 export function worldOf({
   who,
+  groups: mine,
   today,
   documents,
   description,
-}: Pick<World, "who" | "today" | "documents" | "description">): World {
-  const { platform, people, projects, components, resources, endpoints, faults } = description;
+}: Pick<World, "who" | "groups" | "today" | "documents" | "description">): World {
+  const { platform, people, groups, projects, components, resources, endpoints, faults } =
+    description;
 
+  const me = new Set([who, ...mine.map(asGroup)]);
   const right = (name: string) => {
     const project = projects.get(name);
-    return project?.owner === who ? "own" : project?.members.get(who);
+    if (!project) return undefined;
+    if (me.has(project.owner)) return "own";
+    const given = [...project.members].flatMap(([member, may]) => (me.has(member) ? [may] : []));
+    return given.includes("change") ? "change" : given[0];
   };
   const mayChange = (name: string) => right(name) === "own" || right(name) === "change";
   const broken = new Set(faults.map(({ project }) => project));
@@ -79,24 +96,26 @@ export function worldOf({
     return found;
   };
   const limitsOf = (owner: string) => {
-    const person = people.get(owner);
-    return person ? person.limits : platform.limits;
+    const group = groupIn(owner);
+    const holder = group === undefined ? people.get(owner) : groups.get(group);
+    return holder ? holder.limits : platform.limits;
   };
+  const unreadLimits = (owner: string) => faults.find(({ path }) => path === pathOf(owner))?.path;
   const ownerOf = (name: string) =>
     projects.get(name)?.owner ?? faults.find((one) => one.path === projectPath(name))?.owner;
   const unreadable = (owner: string) => faults.filter((fault) => fault.owner === owner);
   const uncounted = (owner: string) => {
     const mistake = faults.find(
       ({ path, project: name }) =>
-        path === personPath(owner) || (name !== undefined && (ownerOf(name) ?? owner) === owner),
+        path === pathOf(owner) || (name !== undefined && (ownerOf(name) ?? owner) === owner),
     );
     if (!mistake) return undefined;
     const { project: name, path } = mistake;
-    return name === undefined || right(name) !== undefined || ownerOf(name) === who
+    return name === undefined || right(name) !== undefined || me.has(ownerOf(name) ?? "")
       ? `${path} has a mistake.`
       : ownerOf(name) === undefined
         ? "The file of a project has a mistake, and Atrium cannot tell whose it is."
-        : `A file of ${owner} has a mistake.`;
+        : `A file of ${called(owner)} has a mistake.`;
   };
   const spent = (owner: string) =>
     [...running(components), ...running(resources)]
@@ -105,6 +124,7 @@ export function worldOf({
 
   return {
     who,
+    groups: mine,
     today,
     documents,
     description,
@@ -118,10 +138,18 @@ export function worldOf({
     ),
     faults: faults.filter(
       (fault) =>
-        fault.owner === who ||
-        fault.changers?.includes(who) ||
+        (fault.owner !== undefined && me.has(fault.owner)) ||
+        fault.changers?.some((name) => me.has(name)) ||
         (fault.project !== undefined && mayChange(fault.project)),
     ),
+    runsPlatform:
+      people.get(who)?.runsPlatform === true ||
+      mine.some((group) => groups.get(group)?.runsPlatform === true),
+    owners: [who, ...mine.map(asGroup)].filter(
+      (owner) =>
+        owner === who || groups.has(groupIn(owner) ?? "") || unreadLimits(owner) !== undefined,
+    ),
+    isMine: (owner) => me.has(owner),
     mayLook: (name) => right(name) !== undefined,
     mayChange,
     mayRetire: (name) => right(name) === "own",
@@ -131,6 +159,7 @@ export function worldOf({
       [...projects.values()].filter((one) => one.owner === owner && !one.retired).length +
       unreadable(owner).length,
     limitsOf,
+    unreadLimits,
     spent,
     uncounted,
     unowned: faults.some(({ project: name }) => name !== undefined && ownerOf(name) === undefined),

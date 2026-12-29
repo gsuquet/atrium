@@ -1,4 +1,4 @@
-import type { ProjectSeen } from "@atrium/core";
+import { calledFirst, groupIn, type ProjectSeen } from "@atrium/core";
 import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button } from "../components/Button.tsx";
@@ -24,7 +24,7 @@ function InGit(props: { what: string; path: string }) {
 
 function People(props: { project: ProjectSeen }) {
   const { me } = useAtrium();
-  const mark = (name: string) => (name === me().name ? `${name}, you` : name);
+  const mark = (name: string) => (name === me().name ? `${name}, you` : calledFirst(name));
   const names = () => [props.project.owner, ...props.project.members.map(({ name }) => name)];
   const facts = () => [
     { name: mark(props.project.owner), value: "Owns it" },
@@ -35,7 +35,8 @@ function People(props: { project: ProjectSeen }) {
   ];
   const detail = () => {
     const words = list(names().map((name) => by(name, me().name)));
-    return names()[0] === me().name ? upper(words) : words;
+    const [owner = ""] = names();
+    return owner === me().name || groupIn(owner) !== undefined ? upper(words) : words;
   };
   return (
     <Fold title="People" detail={detail()}>

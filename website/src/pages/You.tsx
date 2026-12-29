@@ -71,8 +71,12 @@ function Use() {
         facts={[
           { name: "Yours", value: ofProjects() },
           { name: "Cost", value: cost() },
+          ...(me().groups.length > 0 ? [{ name: "Your groups", value: list(me().groups) }] : []),
         ]}
       />
+      <Show when={me().groups.length > 0}>
+        <p>What a group owns counts for the group, not for you.</p>
+      </Show>
       <Show when={me().cost === undefined}>
         <p>Your cost cannot be counted until each file is correct in Git.</p>
         <Mistakes mistakes={mistakesOf(projects().faults, projects().projects)} />

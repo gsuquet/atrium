@@ -13,7 +13,7 @@ as a port, and an adapter does it with one tool.
 | code | Read and propose changes in Git | GitHub | GitLab |
 | runtime | Where components run | Cloudflare | Kubernetes |
 | delivery | Bring a merged change to life | Workers Builds | Argo CD |
-| sign-in | Who you are | GitHub | Any OpenID provider |
+| sign-in | Who comes in, and their groups | GitHub | Any OpenID provider |
 | secrets | Pass a value on, once | Workers secrets | external-secrets |
 | signals | Health and use | Cloudflare | VictoriaMetrics |
 | cost | What it costs | Cloudflare | OpenCost |
@@ -28,13 +28,14 @@ What this asks of the code:
   of what it does, or it does not come in. The core does not change.
 * **The words of a tool stay in its adapter.** The core says "a change", only the GitHub adapter says "pull request".
 
-Every port asks its adapter the name of its tool, and whether it works. Two ports ask more today, because the first
-paths need them: `code` reads the documents and the versions of a repository, saves a change, and lists the changes it
+Every port asks its adapter the name of its tool, and whether it works. Three ports ask more today, because the first
+paths need them: `sign-in` gives the groups of a person, or says that it does not know them. `code` reads the documents and the versions of a repository, saves a change, and lists the changes it
 saved. `delivery` tells how far each merged change is. Each other port grows with the first path that needs it.
 
-What these two ports promise, beyond what the contract tests can check:
+What these ports promise, beyond what the contract tests can check:
 
 * The API gives the core adapters that act for the person who is signed in, so that a change is merged in their name.
+* `sign-in` only knows who may come in now. Who left is unknown at once, or within minutes when the tool keeps a copy.
 * An adapter answers or gives up in time. The core has no clock, so it would wait forever.
 * The changes are found in the tool, not in memory, so that a restart loses nothing.
 * When Git does not let the person do it, the adapter says that it was refused.
@@ -44,7 +45,8 @@ What these two ports promise, beyond what the contract tests can check:
 
 GitHub is the first real `code` adapter. It reads the files, saves a change and follows it.
 [Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how. It knows no versions yet, so Put it live
-and Go back a version wait for the first project with previews.
+and Go back a version wait for the first project with previews. The first `sign-in` adapter is GitHub without teams:
+whoever may write to the repository of the projects comes in, and has no group.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
@@ -116,8 +118,9 @@ through Atrium once, to the secret store, and are never written to a commit or a
 | File in Git | What it holds |
 |---|---|
 | `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the limits, how long retired data is kept |
-| `people/<person>.yaml` | Whether they run the platform, and their own limits |
-| `projects/<project>/project.yaml` | The owner, the members, the privacy, where it runs |
+| `groups/<group>.yaml` | The limits of what the group owns together, and whether its people run the platform |
+| `people/<person>.yaml` | An exception: limits of their own, or that they run the platform |
+| `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
 | `projects/<project>/resources/<resource>.yaml` | The type and the size |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
@@ -134,7 +137,7 @@ spec:
   openTo: internet
 ```
 
-The kind is Platform, Person, Project, Component, Resource or Endpoint. It must fit the folder, and `metadata.name` must
+The kind is Platform, Person, Group, Project, Component, Resource or Endpoint. It must fit the folder, and `metadata.name` must
 be the name in the path; the platform is called `platform`. The project of a component is only in its path. These files
 are not for a cluster: no cluster knows these kinds, and Argo CD must leave them alone. What runs, and how well, is
 never written in them, so they have no `status`.
@@ -152,6 +155,19 @@ A repository serves the projects of one owner. When a file written by hand uses 
 Atrium leaves its versions to Git.
 
 ## Who may do what
+
+People are not in Git. The sign-in tool knows them and their groups, and Git holds the rules, so somebody who arrives,
+leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-outside-git-rules-inside.md) says why.
+
+* A project belongs to a person, `owner: lea`, or to a group, `owner: group:makers`. Its members are written the same
+  way. Whoever is in the group has the right of the group, and the widest of their rights counts.
+* A limit belongs to an owner. A person has one for the projects of their own, and a group has one for all of its
+  projects together. Without a file it is the limit in `platform.yaml`.
+* A group needs a file before it can own a project. Many tools let anybody make a group, and each one would bring a new
+  limit.
+* Who runs the platform has no limit when their own file says so. When the file of a group says so, the projects of the
+  group have no limit, and its people have the usual one for projects of their own.
+* When the sign-in tool does not answer, nobody comes in, because Atrium cannot know who left.
 
 Atrium never has more rights than the person in front of it. It merges in your name, with your sign-in. Its own key
 reads and proposes, and cannot merge. Every rule is checked twice: Atrium gives the clear answer, then Git and the

@@ -2,6 +2,7 @@ import type {
   Audience,
   Component,
   Endpoint,
+  Holder,
   Limits,
   Place,
   Privacy,
@@ -105,13 +106,14 @@ export interface ProjectsSeen {
   faults: FaultSeen[];
 }
 
-export interface PersonSeen {
+export interface HolderSeen {
   name: string;
   runsPlatform: boolean;
   limits?: Limits;
 }
 
-export interface Me extends PersonSeen {
+export interface Me extends HolderSeen {
+  groups: readonly string[];
   projects: number;
   cost?: number;
 }
@@ -126,7 +128,9 @@ export interface PlaceSeen extends Runs {
 
 export interface PlatformSeen {
   places: PlaceSeen[];
-  people: PersonSeen[];
+  signIn: string;
+  people: HolderSeen[];
+  groups: HolderSeen[];
   domains: string[];
   first: "cheapest" | "home";
   limits: Limits;
@@ -329,12 +333,22 @@ export async function me(adapters: Adapters, following: Following): Promise<Me |
   const limits = world.limitsOf(who);
   return {
     name: who,
-    runsPlatform: world.description.people.get(who)?.runsPlatform === true,
+    runsPlatform: world.runsPlatform,
+    groups: world.groups,
     ...(limits ? { limits } : {}),
     projects: world.owned(who),
     ...(world.uncounted(who) ? {} : { cost: cents(world.spent(who)) }),
   };
 }
+
+const holdersSeen = (holders: ReadonlyMap<string, Holder>): HolderSeen[] =>
+  [...holders.values()]
+    .map(({ name, runsPlatform, limits }) => ({
+      name,
+      runsPlatform,
+      ...(limits ? { limits } : {}),
+    }))
+    .sort(byName);
 
 export async function platform(
   adapters: Adapters,
@@ -344,13 +358,14 @@ export async function platform(
   if ("obstacle" in looked) return looked.obstacle;
   const {
     people,
+    groups,
     projects: all,
     components,
     resources,
     faults,
     platform: file,
   } = looked.world.description;
-  if (!people.get(following.who.name)?.runsPlatform) {
+  if (!looked.world.runsPlatform) {
     return {
       title: "You do not run the platform",
       text: "Ask the people who run it for what you need.",
@@ -370,13 +385,9 @@ export async function platform(
       components: counted(components, place.id),
       resources: counted(resources, place.id),
     })),
-    people: [...people.values()]
-      .map(({ name, runsPlatform, limits: own }) => ({
-        name,
-        runsPlatform,
-        ...(own ? { limits: own } : {}),
-      }))
-      .sort(byName),
+    signIn: adapters["sign-in"].tool,
+    people: holdersSeen(people),
+    groups: holdersSeen(groups),
     domains,
     first,
     limits,

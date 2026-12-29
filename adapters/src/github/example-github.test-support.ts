@@ -37,13 +37,19 @@ interface Pull {
   checks: Check[];
 }
 
+interface Person {
+  login: string;
+  rights: Rights;
+  permission?: string | null;
+}
+
 export interface GitHubStart {
   files?: Files;
   checks?: readonly string[];
   upToDate?: boolean;
   mergesItself?: boolean;
   hides?: "checks" | "pull requests" | "rules" | "everything";
-  people?: Readonly<Record<string, { login: string; rights: Rights }>>;
+  people?: Readonly<Record<string, Person>>;
 }
 
 class Fault extends Error {
@@ -390,7 +396,7 @@ export function exampleGitHub({
     return pull;
   }
 
-  function resolversFor(login: string, rights: Rights) {
+  function resolversFor({ login, rights, permission = "WRITE" }: Person) {
     const allowed = (name: string) =>
       rights === "merge" || (rights === "propose" && proposes.includes(name));
     const guarded = Object.entries(mutations).map(([name, mutate]) => [
@@ -404,7 +410,8 @@ export function exampleGitHub({
         return mutate(input);
       },
     ]);
-    return { viewer: { login }, repository, ...Object.fromEntries(guarded) };
+    const seen = () => ({ ...repository(), viewerPermission: permission });
+    return { viewer: { login }, repository: seen, ...Object.fromEntries(guarded) };
   }
 
   const typeOf = ({ originalError }: GraphQLError) =>
@@ -424,7 +431,7 @@ export function exampleGitHub({
       schema,
       source: query,
       variableValues: variables,
-      rootValue: resolversFor(person.login, person.rights),
+      rootValue: resolversFor(person),
     });
     for (const mutation of losesAnswerTo) {
       if (query.includes(`${mutation}(`) && losesAnswerTo.delete(mutation)) {

@@ -1,4 +1,4 @@
-import type { ProjectSeen, RetiredSeen, Unsettled } from "@atrium/core";
+import { called, type ProjectSeen, type RetiredSeen, type Unsettled } from "@atrium/core";
 import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button } from "../components/Button.tsx";
@@ -22,7 +22,8 @@ export function goneOf(
   const { name, owner, may } = project;
   if (project.retired) {
     if (!isGone(project)) return undefined;
-    return { ...project.retired, name, what: `project:${name}`, may: may === "own", who: owner };
+    const what = `project:${name}`;
+    return { ...project.retired, name, what, may: may === "own", who: called(owner) };
   }
   if (!part?.retired || !isGone(part)) return undefined;
   return {
