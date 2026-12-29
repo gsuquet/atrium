@@ -109,7 +109,8 @@ export function withItsCommit(found: Pull, last: Landed[]): Pull {
 function stateOf(found: Pull, base: string | undefined, main: Main, now: number): ChangeState {
   const { state, title, mergedAt, mergeCommit, statusCheckRollup } = found;
   if (state === "MERGED") {
-    return { state: "merged", at: mergedAt ?? "", revision: mergeCommit?.oid ?? "" };
+    if (!mergedAt || !mergeCommit) return { state: "checking" };
+    return { state: "merged", at: mergedAt, revision: mergeCommit.oid };
   }
   const check = failedCheck(statusCheckRollup?.contexts.nodes ?? [], main.mustPass);
   if (state === "CLOSED") {

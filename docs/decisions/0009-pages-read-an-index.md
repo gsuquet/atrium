@@ -22,8 +22,9 @@ in Git stays so.
 short whatever else is in the repository. A change that did not end is followed until it does, however many came after
 it.
 
-**The limit for each person.** Only a press costs calls, so only presses are counted, 60 an hour. The count is in the
-same database. When nobody can count, nobody can press.
+**The limit for each person.** Only a press costs calls, so only presses are counted: 10 a minute, and 60 an hour.
+GitHub also limits how fast one App may write. The count is in the same database. When nobody can count, nobody can
+press.
 
 **What stopped is closed.** A pull request whose check failed, or that came late, stayed open, and could still go in
 after Atrium had said that it stopped. The timer closes it and removes its branch. Only the timer does so, with a key

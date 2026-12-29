@@ -156,8 +156,8 @@ flowchart LR
   change goes in only if Git is still the same.
 * **A page still opens when GitHub is away.** After 15 minutes without a refresh, the status says that GitHub does not
   work.
-* **One person cannot use up what GitHub allows.** A page asks GitHub nothing, and a person can press 60 times an hour.
-  They then wait, and nobody else does. Somebody without access to Atrium causes no call at all.
+* **One person cannot use up what GitHub allows.** A page asks GitHub nothing, and a person can press 10 times a
+  minute and 60 times an hour. They then wait, and nobody else does. Somebody who cannot sign in causes no call at all.
 * **A page reads few rows.** Cloudflare allows 5 million rows a day for everybody together. The newest changes are kept
   in one row, so a page reads a few rows, and one more for each repository.
 * **The timer tidies up.** It closes a pull request of Atrium that stopped, so that it cannot go in later, after the person

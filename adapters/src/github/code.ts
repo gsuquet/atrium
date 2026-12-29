@@ -165,12 +165,12 @@ export interface Lately {
 export interface Asked {
   isFirst: boolean;
   waiting: readonly string[];
-  settled: readonly string[];
+  settled: readonly { id: string; isMerged: boolean }[];
 }
 
 const isNumber = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 const longestSave = 120_000;
-const mostTidied = 10;
+const mostTidied = 5;
 
 export interface Setting {
   ask: Ask;
@@ -387,7 +387,12 @@ export function createCode({
     }
   }
 
-  async function lastNumbers(most: number, settled: ReadonlySet<string>): Promise<number[]> {
+  async function lastNumbers(most: number, settled: Asked["settled"]): Promise<number[]> {
+    const wasMerged = new Map(settled.map(({ id, isMerged }) => [id, isMerged]));
+    const isSettled = ({ number, state }: Pick<Pull, "number" | "state">) => {
+      const isMerged = wasMerged.get(String(number));
+      return isMerged || (isMerged === false && state === "CLOSED");
+    };
     const numbers: number[] = [];
     let after: string | null = null;
     for (let read = 0; read < most; read += 1) {
@@ -395,8 +400,7 @@ export function createCode({
       const { found } = await inPlace<{ pullRequests: Numbered }>("list", listNumbers, variables);
       const { nodes, pageInfo } = found.pullRequests;
       for (const one of nodes) {
-        const isSettled = one.state !== "OPEN" && settled.has(String(one.number));
-        if (isOurs(one) && isOfAtrium(one) && !isSettled) numbers.push(one.number);
+        if (isOurs(one) && isOfAtrium(one) && !isSettled(one)) numbers.push(one.number);
       }
       if (!pageInfo.hasNextPage) break;
       after = pageInfo.endCursor;
@@ -434,7 +438,7 @@ export function createCode({
   }
 
   async function lately({ isFirst, waiting, settled }: Asked): Promise<Lately> {
-    const last = await lastNumbers(isFirst ? mostPages : 1, new Set(settled));
+    const last = await lastNumbers(isFirst ? mostPages : 1, settled);
     const numbers = [...new Set([...last, ...waiting.filter(isNumber).map(Number)])];
     const parts = Array.from({ length: Math.ceil(numbers.length / mostAtOnce) }, (_, part) =>
       numbers.slice(part * mostAtOnce, (part + 1) * mostAtOnce),

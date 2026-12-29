@@ -37,6 +37,11 @@ export interface Refreshed {
   versions?: ReadonlyMap<string, Versions | undefined>;
 }
 
+export interface Most {
+  hour: number;
+  minute: number;
+}
+
 export interface Kept {
   read(): Promise<{ snapshot?: Snapshot; state?: State }>;
   change(id: string): Promise<Change | undefined>;
@@ -44,7 +49,7 @@ export interface Kept {
   versions(repositories: readonly string[]): Promise<Map<string, Versions | undefined>>;
   before(): Promise<Before>;
   claim(now: number, pause: number): Promise<boolean>;
-  mayPress(person: string, hour: number, most: number): Promise<boolean>;
+  mayPress(person: string, minute: number, most: Most): Promise<boolean>;
   keepSaved(saved: { change: Change; repository?: string }, now: number): Promise<void>;
   keepMoving(now: number): Promise<void>;
   keepVersions(versions: ReadonlyMap<string, Versions | undefined>): Promise<void>;
@@ -63,6 +68,7 @@ const tables = [
     PRIMARY KEY (place, at, number, id)
   ) WITHOUT ROWID`,
   "CREATE UNIQUE INDEX IF NOT EXISTS changes_1_by_id ON changes_1 (place, id)",
+  "CREATE INDEX IF NOT EXISTS changes_1_open ON changes_1 (place) WHERE isOpen = 1",
   "CREATE TABLE IF NOT EXISTS lists_1 (place TEXT PRIMARY KEY, changes TEXT NOT NULL) WITHOUT ROWID",
   `CREATE TABLE IF NOT EXISTS versions_1 (
     place TEXT NOT NULL, repository TEXT NOT NULL, versions TEXT,
@@ -74,6 +80,7 @@ const tables = [
   ) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS presses_1 (
     place TEXT NOT NULL, person TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL,
+    minute INTEGER NOT NULL, inMinute INTEGER NOT NULL,
     PRIMARY KEY (place, person, hour)
   ) WITHOUT ROWID`,
 ];
@@ -150,7 +157,8 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       SELECT ?1, ?2, ?3, ?4 WHERE ${isLast("?5")}
       ON CONFLICT (place) DO UPDATE SET revision = excluded.revision,
         documents = excluded.documents, repositories = excluded.repositories
-      WHERE excluded.revision <> files_1.revision OR excluded.documents <> files_1.documents`,
+      WHERE excluded.revision <> files_1.revision OR excluded.documents <> files_1.documents
+        OR excluded.repositories <> files_1.repositories`,
       revision,
       JSON.stringify([...documents]),
       JSON.stringify(repositories),
@@ -288,15 +296,21 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       );
     },
     async before() {
-      const [files, list] = await run([
+      const [files, list, open] = await run([
         ask("SELECT revision, repositories FROM files_1 WHERE place = ?1"),
         askForList(),
+        ask("SELECT change FROM changes_1 WHERE place = ?1 AND isOpen = 1"),
       ]);
+      const last = listed(list);
+      const isListed = new Set(last.map(({ change }) => change.id));
+      const older = ((open?.results ?? []) as { change: string }[])
+        .map(({ change }) => ({ change: JSON.parse(change) as Change, isOpen: true }))
+        .filter(({ change }) => !isListed.has(change.id));
       const [file] = (files?.results ?? []) as { revision: string; repositories: string }[];
       return {
         ...(file && { revision: file.revision }),
         repositories: file ? (JSON.parse(file.repositories) as string[]) : [],
-        changes: listed(list),
+        changes: [...last, ...older],
       };
     },
     claim: (now, pause) =>
@@ -309,15 +323,22 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
           now - pause,
         ),
       ),
-    async mayPress(person, hour, most) {
+    async mayPress(person, minute, most) {
+      const hour = Math.floor(minute / 60);
       const [, found] = await run([
         ask("DELETE FROM presses_1 WHERE place = ?1 AND hour < ?2", hour),
         ask(
-          `INSERT INTO presses_1 (place, person, hour, count) VALUES (?1, ?2, ?3, 1)
-          ON CONFLICT (place, person, hour) DO UPDATE SET count = count + 1 WHERE count < ?4`,
+          `INSERT INTO presses_1 (place, person, hour, count, minute, inMinute)
+          VALUES (?1, ?2, ?3, 1, ?4, 1)
+          ON CONFLICT (place, person, hour) DO UPDATE SET count = count + 1,
+            minute = excluded.minute,
+            inMinute = CASE minute WHEN excluded.minute THEN inMinute + 1 ELSE 1 END
+          WHERE count < ?5 AND (minute <> excluded.minute OR inMinute < ?6)`,
           person,
           hour,
-          most,
+          minute,
+          most.hour,
+          most.minute,
         ),
       ]);
       return found?.meta.changes === 1;

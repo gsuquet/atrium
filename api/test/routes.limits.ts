@@ -1,6 +1,6 @@
 import type { Database } from "@atrium/adapters/indexed";
 import { openPretend } from "@atrium/adapters/pretend";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   audience,
   exampleAccess,
@@ -129,7 +129,9 @@ async function busyGitHub(wayIn: WayIn) {
   for (let made = 1; made < changes; made += 1) {
     github.branch(`atrium/${made}`);
     github.push({}, record, `atrium/${made}`);
-    github.propose({ branch: `atrium/${made}`, author }).state = first?.state ?? "OPEN";
+    const { state = "OPEN", mergedAt, mergeCommit } = first ?? {};
+    const ended = mergedAt && mergeCommit ? { mergedAt, mergeCommit } : {};
+    Object.assign(github.propose({ branch: `atrium/${made}`, author }), { state, ...ended });
   }
   proposeByHand(isAlone ? 1 : pullRequestsOfOthers);
   if (isAlone) await createRefresh(aloneWith(github.fetch, index), () => {})("timer");
@@ -206,6 +208,8 @@ async function measured(wayIn: WayIn, address: string, asked?: Record<string, st
   return { calls: calls(), milliseconds };
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 describe.each(Object.keys(waysIn) as WayIn[])("With %s", (wayIn) => {
   it.each([
     ["status"],
@@ -229,6 +233,28 @@ describe.each(Object.keys(waysIn) as WayIn[])("With %s", (wayIn) => {
   });
 });
 
+describe("A page with the refresh behind it", () => {
+  it.each(["projects", "paths", "changes"])("%s stays under the limits", async (address) => {
+    const { fetch, database, forget, replayed } = recordedBy(await busyGitHub("its own key"));
+    const now = Date.now() + 11_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const open = async (...tools: [Fetch, Database]) => {
+      const setting = aloneWith(...tools);
+      const { status } = await createAtrium(setting, () => {})(sendBy("its own key", address));
+      expect(status).toBe(200);
+      await createRefresh(setting, () => {})("page");
+    };
+    forget();
+    await open(fetch, database);
+    const milliseconds = await middleTimeOf(async () => {
+      const tools = replayed();
+      return () => open(...tools);
+    });
+    console.log(`${address}, with the refresh behind it: ${milliseconds.toFixed(1)} ms`);
+    expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
+  });
+});
+
 describe("The timer", () => {
   it.each([
     ["when nothing changed", {}],
@@ -247,6 +273,27 @@ describe("The timer", () => {
     console.log(`The timer, ${when}: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
     expect(lines.join()).not.toContain("fault");
     expect(calls()).toBeLessThanOrEqual(limits.timerCallsToGitHub);
+    expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
+  });
+
+  it("closes what stopped under the limits", async () => {
+    const { github } = await busyGitHub("its own key");
+    for (const pull of github.pulls.slice(-21, -1)) pull.state = "OPEN";
+    const now = Date.now() + 300_000;
+    github.wait(300_000);
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const busy = { github, index: exampleDatabase().kept };
+    const { fetch, database, replayed, calls } = recordedBy(busy);
+    await createRefresh(aloneWith(fetch, database), () => {})("timer");
+    const milliseconds = await middleTimeOf(async () => {
+      const refresh = createRefresh(aloneWith(...replayed()), () => {});
+      return () => refresh("timer");
+    });
+    console.log(`The timer that closes: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    expect(github.pulls.filter(({ state }) => state === "OPEN")).toHaveLength(
+      pullRequestsOfOthers - changes + 1 + 15,
+    );
+    expect(calls()).toBeLessThanOrEqual(limits.closingTimerCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
   });
 
