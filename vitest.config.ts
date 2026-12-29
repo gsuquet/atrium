@@ -14,7 +14,11 @@ export default defineConfig({
       },
       {
         plugins: [solid()],
-        test: { name: "website", environment: "jsdom", include: ["website/src/**/*.test.tsx"] },
+        test: {
+          name: "website",
+          environment: "jsdom",
+          include: ["website/{src,test}/**/*.test.{ts,tsx}"],
+        },
       },
     ],
   },
