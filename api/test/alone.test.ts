@@ -5,6 +5,11 @@ import {
   exampleAccess,
   team,
 } from "../../adapters/src/cloudflare-access/example-access.test-support.ts";
+import {
+  account,
+  exampleCloudflare,
+  token,
+} from "../../adapters/src/cloudflare-workers/example-cloudflare.test-support.ts";
 import { exampleAuthenticator } from "../../adapters/src/passkeys/example-authenticator.test-support.ts";
 import {
   answers,
@@ -30,7 +35,15 @@ interface Found {
 
 beforeEach(async () => {
   await database.batch([database.prepare("DROP TABLE IF EXISTS passkeys")]);
-  const tables = ["files_1", "changes_1", "versions_1", "state_1", "presses_1"];
+  const tables = [
+    "files_1",
+    "changes_1",
+    "versions_1",
+    "state_1",
+    "presses_1",
+    "delivered_1",
+    "delivery_1",
+  ];
   await env.INDEX.batch(tables.map((name) => env.INDEX.prepare(`DROP TABLE IF EXISTS ${name}`)));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -42,9 +55,12 @@ async function start() {
   const github = exampleGitHub({ files, app, checks: ["files"] });
   github.wait(Date.now() - github.time());
   const access = await exampleAccess(Date.now);
-  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
-    url.startsWith(team) ? access.fetch(url) : github.fetch(url, init),
-  );
+  const cloudflare = exampleCloudflare();
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    if (url.startsWith(team)) return access.fetch(url);
+    const isCloudflare = url.startsWith("https://api.cloudflare.com/");
+    return (isCloudflare ? cloudflare : github).fetch(url, init);
+  });
   const lines: string[] = [];
   vi.spyOn(console, "log").mockImplementation((line) => void lines.push(String(line)));
   const all = {
@@ -57,6 +73,8 @@ async function start() {
     PEOPLE: JSON.stringify({ "sam@example.com": "sam", "lea@example.com": "lea" }),
     PASSKEYS: database,
     INDEX: env.INDEX,
+    CLOUDFLARE_ACCOUNT_ID: account,
+    CLOUDFLARE_READ_TOKEN: token,
   };
   const timer = () => worker.scheduled({}, all as never);
   const later: Promise<void>[] = [];
@@ -93,9 +111,62 @@ async function start() {
   };
   return {
     ...{ github, access, lines, all, askWith, askAs, jsonAs, as, walk, addPasskey },
-    ...{ timer, later },
+    ...{ timer, later, cloudflare },
   };
 }
+
+describe("Whether a change is live", () => {
+  const stateOf = async ({ jsonAs }: Awaited<ReturnType<typeof start>>) =>
+    ((await jsonAs("lea", "changes/1")) as { state?: string }).state;
+
+  it("follows the job that applies the files, and says when it is done", async () => {
+    const atrium = await start();
+    await atrium.walk("lea", "project", answers);
+    expect(await atrium.jsonAs("lea", "changes/1")).toMatchObject({
+      state: "running",
+      noReport: true,
+    });
+    atrium.github.runJob("cloudflare", "SUCCESS");
+    await atrium.timer();
+    expect(await stateOf(atrium)).toBe("done");
+  });
+
+  it("says that it failed, and that Cloudflare works", async () => {
+    const atrium = await start();
+    await atrium.walk("lea", "project", answers);
+    atrium.github.runJob("cloudflare", "FAILURE");
+    await atrium.timer();
+    expect(await atrium.jsonAs("lea", "changes/1")).toMatchObject({
+      state: "stopped",
+      stopped: { by: "delivery", why: "Not everything that Git asks for is on Cloudflare" },
+    });
+    expect(await atrium.jsonAs("lea", "status")).toMatchObject({
+      ports: expect.arrayContaining([{ port: "delivery", tool: "Cloudflare", works: true }]),
+    });
+  });
+
+  it("does without a key for Cloudflare, and says that it does not work", async () => {
+    const atrium = await start();
+    atrium.all.CLOUDFLARE_READ_TOKEN = "";
+    await atrium.walk("lea", "project", answers);
+    atrium.github.runJob("cloudflare", "SUCCESS");
+    await atrium.timer();
+    expect(await stateOf(atrium)).toBe("done");
+    expect(atrium.cloudflare.asked).toEqual([]);
+    expect(await atrium.jsonAs("lea", "status")).toMatchObject({
+      ports: expect.arrayContaining([{ port: "delivery", tool: "Cloudflare", works: false }]),
+    });
+  });
+
+  it("never tells the key of Cloudflare in the log", async () => {
+    const atrium = await start();
+    await atrium.walk("lea", "project", answers);
+    atrium.cloudflare.breakAt("workers");
+    await atrium.timer();
+    expect(atrium.lines.join()).toContain("Cloudflare answered 500");
+    expect(atrium.lines.join()).not.toContain(token);
+  });
+});
 
 describe("Atrium with its own key", () => {
   it("makes the change of a person without a GitHub account, and says who pressed", async () => {
@@ -180,8 +251,8 @@ describe("Atrium with its own key", () => {
   it("opens to nobody while it is only half set up, and says what is missing", async () => {
     const { all, askWith, as } = await start();
     const pass = await as("lea@example.com");
-    const names = Object.keys(all) as (keyof typeof all)[];
-    for (const name of names) {
+    const needed = Object.keys(all).filter((name) => !name.startsWith("CLOUDFLARE_"));
+    for (const name of needed) {
       const answer = await askWith(pass, "me", undefined, { ...all, [name]: undefined as never });
       expect(answer.status).toBe(503);
       expect(await answer.text()).toContain(name);

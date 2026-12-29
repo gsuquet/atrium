@@ -6,6 +6,11 @@ import {
   exampleAccess,
   team,
 } from "../../adapters/src/cloudflare-access/example-access.test-support.ts";
+import {
+  account,
+  exampleCloudflare,
+  token,
+} from "../../adapters/src/cloudflare-workers/example-cloudflare.test-support.ts";
 import { exampleDatabase } from "../../adapters/src/indexed/example-database.test-support.ts";
 import limits from "../../limits.json" with { type: "json" };
 import { createAtrium, createRefresh, type Setting } from "../src/atrium.ts";
@@ -55,17 +60,34 @@ const noPasskeys = {
   add: async () => false,
 };
 
+const buildsOfEach = 100;
+const cloudflare = exampleCloudflare();
+for (let project = 0; project < projects; project += 1) {
+  for (let component = 0; component < componentsOfEach; component += 1) {
+    const name = `web-${project}-${component}`;
+    cloudflare.add(name);
+    for (let made = 0; made < buildsOfEach; made += 1) {
+      cloudflare.build(name, String(made).padStart(40, "0"), "success");
+    }
+  }
+}
+
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 const aloneWith = (fetch: Fetch, index: Database): Setting => ({
   pretend,
   repository,
-  fetch: (url, init) => (url.startsWith(team) ? access.fetch(url) : fetch(url, init)),
+  fetch: (url, init) => {
+    if (url.startsWith(team)) return access.fetch(url);
+    const isCloudflare = url.startsWith("https://api.cloudflare.com/");
+    return isCloudflare ? cloudflare.fetch(url, init) : fetch(url, init);
+  },
   alone: {
     app: settings,
     access: { team, audience, people: { "sam@example.com": "sam" } },
     passkeys: noPasskeys,
     index,
+    cloudflare: { account, token },
     memory: { keys: new Map(), certificates: new Map() },
   },
 });

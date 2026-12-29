@@ -13,7 +13,7 @@ export default defineConfig({
           include: ["api/test/{app,atrium}.test.ts", "api/test/container/*.test.ts"],
         },
       },
-      { test: { name: "limits", include: ["api/test/routes.limits.ts"] } },
+      { test: { name: "limits", include: ["api/test/*.limits.ts"] } },
       {
         plugins: [
           cloudflareTest({

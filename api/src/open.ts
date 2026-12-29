@@ -1,4 +1,5 @@
 import { createAccess, type KeptCertificates, tool } from "@atrium/adapters/cloudflare-access";
+import { createCloudflareWorkers } from "@atrium/adapters/cloudflare-workers";
 import {
   type App,
   createGitHub,
@@ -7,7 +8,13 @@ import {
   keyOf,
   type Told,
 } from "@atrium/adapters/github";
-import { createIndexed, type Database, keptInD1 } from "@atrium/adapters/indexed";
+import {
+  createIndexed,
+  createIndexedDelivery,
+  type Database,
+  keptDeliveryInD1,
+  keptInD1,
+} from "@atrium/adapters/indexed";
 import { createPasskeys, type KeptPasskeys } from "@atrium/adapters/passkeys";
 import type { openPretend } from "@atrium/adapters/pretend";
 import type { Adapters, Delivery, SignIn } from "@atrium/core";
@@ -23,6 +30,7 @@ export interface Alone {
   access: { team: string; audience: string; people: Readonly<Record<string, string>> };
   passkeys: KeptPasskeys;
   index: Database;
+  cloudflare: { account: string; token: string };
   memory: Memory;
 }
 
@@ -53,8 +61,13 @@ const noSignIn = (error: unknown): SignIn => ({
 
 type Tell = (told: Told) => void;
 
+const applying = {
+  name: "cloudflare",
+  whyFailed: "Not everything that Git asks for is on Cloudflare",
+};
+
 function indexOf(
-  { app, index, memory }: Alone,
+  { app, index, memory, cloudflare }: Alone,
   { repository = "", fetch: given }: Setting,
   tell: Tell,
   behind: () => void,
@@ -62,7 +75,7 @@ function indexOf(
   const fetch = given ? { fetch: given } : {};
   const keyTo = (may: "read" | "write") =>
     keyOf({ app, repository, may, kept: memory.keys, tell, ...fetch });
-  const { code, lately } = createGitHub({
+  const { code, lately, appliedBy } = createGitHub({
     token: keyTo("read"),
     tokenToWrite: keyTo("write"),
     repository,
@@ -70,7 +83,24 @@ function indexOf(
     alone: true,
     ...fetch,
   });
-  return createIndexed({ source: code, lately, kept: keptInD1(index, repository, tell), behind });
+  return {
+    files: createIndexed({
+      source: code,
+      lately,
+      kept: keptInD1(index, repository, tell),
+      behind,
+    }),
+    deliveries: createIndexedDelivery({
+      source: createCloudflareWorkers({
+        ...cloudflare,
+        files: appliedBy(applying),
+        tell,
+        ...fetch,
+      }),
+      kept: keptDeliveryInD1(index, repository, tell),
+      behind,
+    }),
+  };
 }
 
 export async function refreshIndex(
@@ -79,10 +109,14 @@ export async function refreshIndex(
   tell: Tell,
   by: "timer" | "page",
 ): Promise<void> {
-  const { refresh, catchUp } = indexOf(alone, setting, tell, () => {});
-  if (by === "page") return catchUp();
-  const { tidy } = await refresh();
+  const { files, deliveries } = indexOf(alone, setting, tell, () => {});
+  if (by === "page") {
+    await files.catchUp();
+    return deliveries.catchUp();
+  }
+  const { tidy } = await files.refresh();
   await tidy();
+  await deliveries.refresh();
 }
 
 function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: () => void): Open {
@@ -94,12 +128,15 @@ function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: () => voi
     ...(fetch ? { fetch } : {}),
   });
 
-  const adaptersFor = (signIn: SignIn): Adapters => ({
-    ...pretend().adapters,
-    code: indexOf(alone, setting, tell, behind).code,
-    delivery: notYet,
-    "sign-in": signIn,
-  });
+  const adaptersFor = (signIn: SignIn): Adapters => {
+    const { files, deliveries } = indexOf(alone, setting, tell, behind);
+    return {
+      ...pretend().adapters,
+      code: files.code,
+      delivery: deliveries.delivery,
+      "sign-in": signIn,
+    };
+  };
 
   return async (request) => {
     const assertion = request.headers.get("Cf-Access-Jwt-Assertion");

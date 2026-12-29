@@ -18,6 +18,7 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | | Processor time and calls to GitHub of every route, with 10 projects of 4 components and 400 pull requests, the middle of 31 runs | `mise run check:routes` |
 | | Rows of the index that a page reads and a refresh writes, on a real D1 with 1,000 changes | `mise run test` |
 | | Processor time and calls to GitHub of the timer | `mise run check:routes` |
+| | Processor time and calls to Cloudflare to follow 100 changes on 10 Workers | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 

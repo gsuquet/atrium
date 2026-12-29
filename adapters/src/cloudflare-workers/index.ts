@@ -33,7 +33,7 @@ interface Deployment {
 }
 
 const mostWorkers = 10;
-const last = "per_page=100";
+const last = "per_page=25";
 
 const productionBranch = "main";
 const clocksDiffer = 60_000;

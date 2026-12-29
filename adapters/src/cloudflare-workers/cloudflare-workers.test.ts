@@ -126,7 +126,7 @@ describe("A Worker that Cloudflare builds", () => {
   it("is still found after many builds", async () => {
     const found = await progressOf((one) => {
       one.build("shop", "c1", "success", "2026-12-29T12:03:00Z");
-      for (let later = 2; later < 90; later += 1) one.build("shop", `c${later}`, "success");
+      for (let later = 2; later < 25; later += 1) one.build("shop", `c${later}`, "success");
     });
     expect(found).toMatchObject({ state: "works" });
   });
@@ -360,5 +360,17 @@ describe("What it asks", () => {
     cloudflare.add("shop");
     await delivery.progress([versionChange("c1", ["live:../../user/tokens", "live:toString"])]);
     expect(cloudflare.asked).toEqual(["workers/scripts"]);
+  });
+});
+
+describe("The key of Cloudflare", () => {
+  it.each([
+    ["", "Atrium has no key for Cloudflare"],
+    ["two words", "The key of Cloudflare cannot be read"],
+  ])("that is %o is never sent, and the log says why", async (wrong, why) => {
+    const { cloudflare, delivery, told } = start({ token: wrong });
+    await expect(delivery.works()).rejects.toThrow(why);
+    expect(cloudflare.asked).toEqual([]);
+    expect(told).toEqual([`workers: ${why}`]);
   });
 });

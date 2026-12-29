@@ -112,6 +112,17 @@ open **Settings**, then **Build**, and make sure that **Enable Preview Builds** 
     If Cloudflare says that the build may not use the database, add **D1**, **Edit** to the token of the build, in the
     settings of the Worker, under **Builds**.
 
+## Show whether a change is live
+
+Atrium reads this from Cloudflare with a key that can change nothing. Without it, everything else works: the status
+says that Cloudflare does not work, and a version has no report.
+
+1. In your [profile](https://dash.cloudflare.com/profile/api-tokens), create a custom token with the permissions
+   **Workers Scripts**, **Read** and **Workers CI**, **Read**, for your account only. It has to be a token of your user:
+   Workers Builds takes no token that belongs to the account.
+2. In the settings of the Worker, add it under **Variables and Secrets** as a **Secret** called `CLOUDFLARE_READ_TOKEN`.
+3. Add `"CLOUDFLARE_ACCOUNT_ID": "<the ID of your account>"` to `vars` in `api/wrangler.jsonc`, and merge the change.
+
 ## Try it
 
 1. Open Atrium, and sign in. Then add a passkey under **You**, and a second one on another device. Do this at once: until the
@@ -131,8 +142,10 @@ open **Settings**, then **Build**, and make sure that **Enable Preview Builds** 
   with `"refresh":"timer"` and a `fault`, it says why it could not. If it has none, look under **Settings**, then **Trigger Events**, whether
   the timer is there.
 * **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_1; DROP TABLE changes_1; DROP
-  TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 300 pull
+  TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1; DROP TABLE delivered_1; DROP TABLE delivery_1;`. The next page builds it again, with the changes in the last 300 pull
   requests.
+* **A change has no report.** The status says whether Cloudflare works. If it does not, the log of the Worker says why,
+  under `"doing":"workers"`. If it does, nothing on Cloudflare has the commit of that change.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:

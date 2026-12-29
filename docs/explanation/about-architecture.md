@@ -55,6 +55,12 @@ checks the pass that it gives to each request, and knows the name of each e-mail
 because the files in Git are public and an address is not. The groups come from the `groups` claim, when the sign-in
 service behind Access gives one.
 
+The first `delivery` adapter only reads. For a change of the files, it follows the job called `cloudflare` in the
+repository of the projects, and for a new component also its first deployment. For a version, it follows the build of
+its commit in Workers Builds, or else the version of the Worker that has the commit as its tag, which
+`wrangler deploy --tag` writes. The Worker has the name of the component. When none of them says anything, Atrium says
+that it has no report, never that it works.
+
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
 
@@ -143,6 +149,8 @@ flowchart LR
     index --> page
 ```
 
+* **Delivery is in the index too.** The same refresh asks Cloudflare about the changes of the last 7 days that do not
+  work yet. What once worked stays so, and "building" is forgotten after 15 minutes without news.
 * **What Atrium saves shows at once.** What somebody changes in Git by hand shows within 5 minutes.
 * **A press never trusts the copy.** It refreshes the index first, checks the rights and the change on that, and the
   change goes in only if Git is still the same.
@@ -153,7 +161,8 @@ flowchart LR
 * **The timer tidies up.** It closes a pull request of Atrium that stopped, so that it cannot go in later, after the person
   was told that it did not.
 
-`adapters/src/indexed/` is a `code` adapter around another one, and passes the same contract tests.
+`adapters/src/indexed/` has a `code` adapter and a `delivery` adapter around another one. They pass the same contract
+tests.
 
 ## Where everything is kept
 

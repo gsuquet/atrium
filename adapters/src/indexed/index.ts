@@ -12,6 +12,7 @@ import type { Kept, KeptFiles, State } from "./d1.ts";
 
 export type { Database } from "../database.ts";
 export { keptInD1 } from "./d1.ts";
+export { createIndexedDelivery, keptDeliveryInD1 } from "./delivery.ts";
 
 export interface Lately {
   revision: string;

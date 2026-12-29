@@ -11,7 +11,7 @@ everything on it.
 open tab, or one person who reloads, could use them up for everyone. A page also waited for GitHub, and did not open
 when GitHub was away.
 
-**What is kept.** One row for all files, one for each change, one for the versions of each repository, and one with
+**What is kept.** One row for all files, one for each change, one for how far each merged change is, one for the versions of each repository, and one with
 the time of the last refresh. The files are in one row because every page needs all of them, and because one row is
 always whole. A row is written only when it changed: Cloudflare counts rows. An answer that was asked for earlier
 never replaces a later one, and a change that is in Git stays so.
