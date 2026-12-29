@@ -115,7 +115,7 @@ export function Projects() {
         fallback={
           <FirstProject
             title={retired().length > 0 ? "You have no project now" : "You have no project yet"}
-            limits={me().limits}
+            me={me()}
           />
         }
       >

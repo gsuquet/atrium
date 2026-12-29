@@ -42,7 +42,15 @@ it("says who can bring back a retired project of a group", async () => {
   const root = atrium({ documents: withLea({ retired }) }).visit("/projects/workshop");
   await see(root, "Only the group makers can bring it back");
   const cost = asMia({ documents: withLea({ retired }) }).visit("/projects/workshop/cost");
-  await see(cost, "does not count in the costs of the group makers");
+  await see(cost, "It is retired, so it does not count in the costs of the group makers.");
+  const path = "projects/workshop/resources/workshop-db.yaml";
+  const paid = filesOf({ [path]: { type: "database", runs: "google-cloud" } });
+  const kept = asMia({ documents: { ...withLea({ retired }), ...paid } });
+  await see(
+    kept.visit("/projects/workshop/cost"),
+    "€9, until its data is deleted",
+    "Only the storage it keeps still counts in the costs of the group makers.",
+  );
 });
 
 it("says on Home for which group a project is", async () => {

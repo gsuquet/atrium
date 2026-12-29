@@ -69,10 +69,13 @@ Groups are used only when the sign-in service behind Access gives a claim called
 of that service in Zero Trust. Access cuts claims above about 1 KB, so with many groups a person can miss some rights.
 They never get more.
 
-## Create the database of the passkeys
+## Create the two databases
 
-In the dashboard, open **Storage & databases**, then **D1**, create a database called `atrium-passkeys`, and copy its
-ID. Atrium makes the table itself.
+In the dashboard, open **Storage & databases**, then **D1**. Create a database called `atrium-passkeys` and one called
+`atrium-index`, and copy the ID of each. Atrium makes the tables itself.
+
+The index is a copy of what is in Git, so you never need a backup of it. It is a database of its own because you can
+delete everything in it, and must never do that with the passkeys.
 
 ## Give Atrium its settings
 
@@ -94,7 +97,8 @@ open **Settings**, then **Build**, and make sure that **Enable Preview Builds** 
 
     ```json
     "d1_databases": [
-      { "binding": "PASSKEYS", "database_name": "atrium-passkeys", "database_id": "<its ID>" }
+      { "binding": "PASSKEYS", "database_name": "atrium-passkeys", "database_id": "<its ID>" },
+      { "binding": "INDEX", "database_name": "atrium-index", "database_id": "<its ID>" }
     ],
     "vars": {
       "GITHUB_APP_ID": "<the Client ID>",
@@ -123,6 +127,12 @@ open **Settings**, then **Build**, and make sure that **Enable Preview Builds** 
 * **Atrium says "Sign in first" to everybody.** The team domain or the AUD tag is wrong.
 * **Atrium cannot save.** The log of the Worker says why. If it says that the repository must merge by itself, a rule is
   missing.
+* **A page shows something old.** The timer refreshes the index every 5 minutes. If the log of the Worker has a line
+  with `"refresh":"timer"` and a `fault`, it says why it could not. If it has none, look under **Settings**, then **Trigger Events**, whether
+  the timer is there.
+* **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_1; DROP TABLE changes_1; DROP
+  TABLE versions_1; DROP TABLE state_1; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 300 pull
+  requests.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:

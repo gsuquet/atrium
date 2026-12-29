@@ -1,6 +1,5 @@
 import type { ComponentSeen, EndpointSeen, ProjectSeen, Run, VersionsSeen } from "@atrium/core";
 import { Show } from "solid-js";
-import { useAtrium } from "../atrium.ts";
 import { TextButton } from "../components/Button.tsx";
 import { Row, type RowContent, RowList, Rows } from "../components/Row.tsx";
 import { RetiredCard } from "../project/Retired.tsx";
@@ -11,7 +10,7 @@ import { isClosed, isGone, isKept, whoOpens } from "../things.ts";
 import { aMonth, count, list } from "../words.ts";
 import { Details } from "./Details.tsx";
 import { Now } from "./Now.tsx";
-import { mayChange, placedPart, usersOf } from "./things.ts";
+import { mayChange, placedPart } from "./things.ts";
 
 function previewsIn({ previews }: VersionsSeen): string {
   if (previews.length === 0) return "No preview waits";
@@ -104,7 +103,6 @@ export function Overview(props: {
   thing: ComponentSeen;
   changes: readonly Run[];
 }) {
-  const { projects } = useAtrium();
   const tab = (name: "versions" | "connections") =>
     hrefs.component(props.project.name, props.thing.name, name);
   const isThere = () => !isGone(props.project) && !isGone(props.thing);
@@ -114,13 +112,10 @@ export function Overview(props: {
   const lost = () =>
     isThere()
       ? props.thing.uses.filter((name) => {
-          const used = placedPart(projects().projects, name);
+          const used = placedPart(props.project, name);
           return used && isGone(used.thing);
         })
       : [];
-  const users = () =>
-    list(usersOf(projects().projects, props.thing.name).map((one) => one.thing.name));
-  const usedBy = () => (users() ? `Used by ${users()}` : "No component you can see uses it");
   const waiting = () =>
     waitingIn([props.project]).filter(({ component }) => component.name === props.thing.name);
   return (
@@ -136,7 +131,9 @@ export function Overview(props: {
           <Row
             icon="waypoints"
             title={uses() ? `It uses ${uses()}` : "It uses nothing else"}
-            detail={lost().length > 0 ? outOfReach(lost(), props.thing.name) : usedBy()}
+            detail={
+              lost().length > 0 ? outOfReach(lost(), props.thing.name) : "See what leads to it"
+            }
             status={lost().length > 0 ? retired : undefined}
             href={tab("connections")}
           />

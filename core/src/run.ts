@@ -1,3 +1,5 @@
+import { isDocument } from "./documents.ts";
+import { specIn } from "./files.ts";
 import { lastChanges, latestRuns } from "./follow.ts";
 import {
   answered,
@@ -9,7 +11,7 @@ import {
   withVersions,
 } from "./look.ts";
 import { isObstacle, type Obstacle, type Path } from "./path.ts";
-import type { Adapters, Answers, Confirming, PasskeyAsk, Pressed } from "./ports.ts";
+import type { Adapters, Answers, Confirming, Edit, PasskeyAsk, Pressed } from "./ports.ts";
 import {
   blocked,
   isPath,
@@ -34,6 +36,21 @@ export type PressAnswer =
   | { outcome: "refused" | "unsure"; obstacle: Obstacle };
 
 const attempts = 3;
+
+const withStart = (edit: Edit, started: string): Edit =>
+  edit.kind === "write"
+    ? {
+        ...edit,
+        documents: Object.fromEntries(
+          Object.entries(edit.documents).map(([path, document]) => [
+            path,
+            isDocument(document)
+              ? { ...document, spec: { ...specIn(document), started } }
+              : document,
+          ]),
+        ),
+      }
+    : edit;
 
 export interface PathAnswer {
   id: PathId;
@@ -118,8 +135,24 @@ async function unconfirmed(
   return { outcome: "confirm", ask: found.value.ask };
 }
 
-export async function press(
+async function toPress(
   adapters: Adapters,
+  { name }: Who,
+): Promise<Adapters | { obstacle: Obstacle }> {
+  if (!adapters.code.toPress) return adapters;
+  const found = await answered(adapters.code.toPress(name));
+  if (!found) return { obstacle: silent(adapters, unchanged) };
+  if (found.value !== "too-many") return { ...adapters, code: found.value };
+  return {
+    obstacle: {
+      title: "You pressed many times in a short while",
+      text: "Nothing changed. Try again in an hour at most.",
+    },
+  };
+}
+
+export async function press(
+  shown: Adapters,
   asked: Asked & { seen: string; typed?: string; proof?: string },
 ): Promise<PressAnswer> {
   if (asked.who.agent) {
@@ -131,6 +164,8 @@ export async function press(
       },
     };
   }
+  const adapters = await toPress(shown, asked.who);
+  if ("obstacle" in adapters) return { outcome: "refused", obstacle: adapters.obstacle };
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const { preparation, press: ready, base } = await prepared(adapters, asked);
     if (preparation.state === "blocked" && preparation.obstacle.silent) {
@@ -160,7 +195,8 @@ export async function press(
       if (stop) return stop;
     }
     const pressed: Pressed = { ...ready.pressed, by: asked.who.name, at: asked.now };
-    const saved = await answered(adapters.code.save({ edit: ready.edit, base, pressed }));
+    const edit = asked.path === "project" ? withStart(ready.edit, asked.now) : ready.edit;
+    const saved = await answered(adapters.code.save({ edit, base, pressed }));
     if (!saved) {
       const text = "It may be saved already. Look in Activity before you try again.";
       return { outcome: "unsure", obstacle: silent(adapters, text) };

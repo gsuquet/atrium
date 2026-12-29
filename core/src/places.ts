@@ -25,6 +25,8 @@ export interface Where {
 export const costAt = (place: Place, types: readonly Type[]) =>
   types.reduce((sum, type) => sum + (place.offers.get(type) ?? 0), 0);
 
+export const keepsData = (type: Type) => type === "database" || type === "file-storage";
+
 function obstacle(place: Place, needs: Needs): string | undefined {
   if (needs.stayHome && !place.home) return "It would leave your home";
   if (needs.devices && !place.home) return "It cannot reach devices at home";

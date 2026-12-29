@@ -38,6 +38,8 @@ What these ports promise, beyond what the contract tests can check:
 
 * The API tells the core who is signed in. The core alone decides what they may do, before `code` saves anything.
 * `sign-in` only knows who may come in now. Who left is unknown at once, or within minutes when the tool keeps a copy.
+* A copy is good enough for a page, never for a press. A `code` adapter that shows a copy gives the tool itself
+  for a press, and says when a person pressed too often.
 * An adapter answers or gives up in time. The core has no clock, so it would wait forever.
 * The changes are found in the tool, not in memory, so that a restart loses nothing.
 * When Git refuses a change, the adapter says so. Git refuses Atrium then, not the person: it cannot tell people apart.
@@ -110,13 +112,48 @@ The same code runs in two places:
 | Index and usage | Two D1 databases | Two SQLite files |
 | Regular work | Cron trigger, every 5 minutes | A timer in the process |
 
-The index, the usage and the regular work are not there yet. The first database holds the passkeys. Until Atrium is
+The usage is not there yet, and the container has no index: it knows only the pretend tools and requests that bring
+their own GitHub key. On Cloudflare, one more database holds the passkeys. Until Atrium is
 [set up to write alone](../how-to/how-to-let-atrium-write-alone.md), nobody can sign in on the website: a request that brings a
 GitHub key in its `Authorization` header acts with the rights of that key, on the repository named by
 `GITHUB_REPOSITORY`, if the person may write there, and Atrium does not keep the key. Any other request gets the pretend
 tools. The answer to a request that asked GitHub says how long
 each part took, in its `Server-Timing` header. Once it is set up, a request without a pass of Cloudflare Access gets
 nothing, and Atrium opens to nobody while a setting is missing.
+
+## How a page stays quick
+
+With its own key, Atrium answers a page from the index and asks GitHub nothing.
+[Decision 9](../decisions/0009-pages-read-an-index.md) says why.
+
+```mermaid
+flowchart LR
+    timer["Timer, every 5 minutes"]
+    moving["A page, while a change moves"]
+    press["Press"]
+    reader["Refresh: writes only what changed"]
+    git["Git"]
+    index["Index in D1"]
+    page["Page"]
+    timer --> reader
+    moving -->|every 10 seconds at most, for everybody together| reader
+    press -->|before it checks anything| reader
+    git --> reader
+    reader --> index
+    index --> page
+```
+
+* **What Atrium saves shows at once.** What somebody changes in Git by hand shows within 5 minutes.
+* **A press never trusts the copy.** It refreshes the index first, checks the rights and the change on that, and the
+  change goes in only if Git is still the same.
+* **A page still opens when GitHub is away.** After 15 minutes without a refresh, the status says that GitHub does not
+  work.
+* **One person cannot use up what GitHub allows.** Pages cost nothing, and a person can press 60 times an hour. They
+  then wait, and nobody else does.
+* **The timer tidies up.** It closes a pull request of Atrium that stopped, so that it cannot go in later, after the person
+  was told that it did not.
+
+`adapters/src/indexed/` is a `code` adapter around another one, and passes the same contract tests.
 
 ## Where everything is kept
 
@@ -129,7 +166,7 @@ through Atrium once, to the secret store, and are never written to a commit or a
 | `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
 | `groups/<group>.yaml` | The limits of what the group owns together, and whether its people run the platform |
 | `people/<person>.yaml` | An exception: limits of their own, or that they run the platform |
-| `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs |
+| `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs, when it started |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
 | `projects/<project>/resources/<resource>.yaml` | The type and the size |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
@@ -161,6 +198,14 @@ address that was closed can lead to another component of the same project. Only 
 one of its own, and nobody can open one that `platform.yaml` lists under `reserved`, such as the address of Atrium
 itself. When a name is written twice by hand, the project that comes second in the alphabet stops.
 
+A component uses only the resources of its own project, also those that are retired. When its file names another one,
+that is a fault. So a resource never has a user that the people of its project cannot see. Before you delete the file of
+a retired resource in Git, take its name out of `uses`, or its project stops.
+
+A project started with Atrium has the moment it began in `started`. When the files of an older project were deleted in
+Git, somebody else can take its name, and the changes from before `started` are not shown any more, not even to who
+made them. Only a start that did not happen stays visible to who tried it. The project of a file written by hand without `started` has every change that was ever made under its name.
+
 A repository serves the projects of one owner. When a file written by hand uses it in the project of somebody else too,
 Atrium leaves its versions to Git.
 
@@ -174,6 +219,8 @@ leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-ou
 * A limit belongs to an owner. A person has one for the projects of their own, and a group has one for all of its
   projects together. A person without a file, and a group whose file names no limits, have the limits in
   `platform.yaml`.
+* A database or file storage counts in the limit until its data is deleted, so also while it is retired, alone or with
+  its project. Everything else stops counting when it is retired.
 * A group needs a file before it can own a project. Many tools let anybody make a group, and each one would bring a new
   limit.
 * Who runs the platform has no limit when their own file says so. When the file of a group says so, the projects of the

@@ -316,3 +316,49 @@ it("knows which component, resource or endpoint a run touches", async () => {
     expect([name, concerns(run, name)]).toEqual([name, false]);
   }
 });
+
+describe("a project that has the name of an older one", () => {
+  const file = "projects/shop/project.yaml";
+  const shopFrom = (started?: string) =>
+    documents({
+      [file]: {
+        owner: "lea",
+        members: { sam: "change" },
+        privacy: "public",
+        runs: "cloud",
+        ...(started ? { started } : {}),
+      },
+    });
+  const at = (day: number) => `2026-12-0${day}T10:00:00.000Z`;
+  const made = [
+    change(merged, { by: "sam", at: at(5) }, "new"),
+    change(merged, { path: "project", by: "sam", at: at(4), things: ["project:shop"] }, "start"),
+    change(merged, { by: "sam", at: at(3) }, "old"),
+    change(merged, { by: "lea", at: at(2) }, "mine"),
+    change(
+      { state: "stopped", because: "closed" },
+      { path: "project", by: "lea", at: at(1) },
+      "try",
+    ),
+  ];
+  const seen = async (started?: string) => {
+    const { adapters } = tools({ changes: made, documents: shopFrom(started) });
+    const found = await runs(adapters, { who: lea, now, last: 50 });
+    return Array.isArray(found) && found.map(({ id }) => id);
+  };
+
+  it("shows only its own history, and what you tried to start yourself", async () => {
+    expect(await seen(at(4))).toEqual(["new", "start", "try"]);
+  });
+
+  it("does not follow a change of the older one, whoever made it", async () => {
+    const { adapters } = tools({ changes: made, documents: shopFrom(at(4)) });
+    for (const id of ["old", "mine"])
+      expect(await follow(adapters, { who: lea, now, id })).toBeUndefined();
+    expect(await follow(adapters, { who: lea, now, id: "new" })).toMatchObject({ id: "new" });
+  });
+
+  it("takes everything with its name when its file does not say when it started", async () => {
+    expect(await seen()).toEqual(["new", "start", "old", "mine", "try"]);
+  });
+});

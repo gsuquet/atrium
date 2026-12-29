@@ -17,6 +17,11 @@
     }
   },
   "previews": {},
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  },
   "vars": {
     "GITHUB_REPOSITORY": "gsuquet/atrium-test"
   },

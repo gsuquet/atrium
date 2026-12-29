@@ -1,5 +1,5 @@
 import type { Ask } from "./ask.ts";
-import type { Component, Place, Project, ResourceType, Type } from "./description.ts";
+import type { Component, Place, Project, ResourceType } from "./description.ts";
 import { whoOwns } from "./owners.ts";
 import { type Obstacle, row } from "./path.ts";
 import type { PlaceAnswer, Where } from "./places.ts";
@@ -155,8 +155,6 @@ export const suffixes: Record<ResourceType, string> = {
   queue: "queue",
   cache: "cache",
 };
-
-export const keepsData = (type: Type) => type === "database" || type === "file-storage";
 
 export function takenName(world: World, name: string): string | undefined {
   const { components, resources, taken } = world.description;

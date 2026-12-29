@@ -69,6 +69,7 @@ export interface Project {
   members: ReadonlyMap<string, "look" | "change">;
   privacy: Privacy;
   runs: string;
+  started?: string;
   retired?: Retired;
 }
 
@@ -327,6 +328,16 @@ export function readDocuments(documents: Documents): Description {
   const claims: Claim[] = [];
   const mentioned = new Set<string>();
 
+  const usedIn = (project: string, names: readonly string[]) => {
+    const missing = names.find(
+      (name) =>
+        !documents.has(partPath(project, "resources", name)) ||
+        (resources.get(name)?.project ?? project) !== project,
+    );
+    if (missing === undefined) return [...names];
+    throw new Unreadable(`spec.uses names “${missing}”, and ${project} has no such resource`);
+  };
+
   for (const path of [...documents.keys()].sort(byProject)) {
     const described = describedAt(path);
     if (!described) {
@@ -365,7 +376,7 @@ export function readDocuments(documents: Documents): Description {
         ...part,
         type: fields.oneOf("type", componentTypes),
         source: sourceOf(fields),
-        uses: fields.texts("uses"),
+        uses: usedIn(owner, fields.texts("uses")),
         runs: placeOf(fields, platform),
         ...retiredOf(fields),
       }));
@@ -432,6 +443,7 @@ export function readDocuments(documents: Documents): Description {
         ),
         privacy: fields.oneOf("privacy", privacies),
         runs: placeOf(fields, platform),
+        ...(fields.has("started") ? { started: fields.moment("started") } : {}),
         ...retiredOf(fields),
       };
     });
@@ -452,3 +464,7 @@ export function readDocuments(documents: Documents): Description {
     claims,
   };
 }
+
+export const repositoriesIn = (documents: Documents): string[] => [
+  ...new Set(readDocuments(documents).claims.map(({ repository }) => repository)),
+];

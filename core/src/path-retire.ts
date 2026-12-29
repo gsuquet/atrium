@@ -6,7 +6,6 @@ import { type Obstacle, ok, type Path, row, specAt, write } from "./path.ts";
 import {
   canComeBack,
   connection,
-  keepsData,
   mistakeIn,
   noProject,
   refusedForMistakes,
@@ -15,10 +14,10 @@ import {
   way,
 } from "./path-common.ts";
 import { closedTo, openWarning } from "./path-endpoint.ts";
-import { costAt } from "./places.ts";
+import { costAt, keepsData } from "./places.ts";
 import type { Way } from "./ports.ts";
 import { unsettled } from "./what-runs.ts";
-import { agree, euros, list, monthly, peopleOf } from "./words.ts";
+import { agree, euros, list, lower, monthly, peopleOf } from "./words.ts";
 import type { World } from "./world.ts";
 
 type Part = Component | Resource;
@@ -32,6 +31,7 @@ const choiceOf = (thing: Thing) =>
     ? { value: thing.name, text: thing.name, hint: `In ${thing.project}` }
     : { value: `project:${thing.name}`, text: `The project ${thing.name}` };
 const named = (thing: Thing) => (isPart(thing) ? thing.name : `the project ${thing.name}`);
+const isKept = ({ type }: Part) => keepsData(type);
 const namesIn = (parts: readonly { name: string }[]) => list(parts.map(({ name }) => name));
 
 const allParts = ({ description }: World): Part[] => [
@@ -47,6 +47,17 @@ const runningParts = (world: World, thing: Thing): Part[] =>
 const costOf = (world: World, parts: readonly Part[]) =>
   parts.reduce((sum, { runs, type }) => sum + costAt(world.place(runs), [type]), 0);
 
+function costRow(world: World, parts: readonly Part[], day: string) {
+  const later = costOf(world, parts.filter(isKept));
+  const now = costOf(world, parts) - later;
+  const told = [
+    ...(now > 0 ? [`${monthly(now)} less${later > 0 ? " now" : ""}`] : []),
+    ...(later > 0 ? [`${monthly(later)} less after ${day}`] : []),
+  ];
+  const [first = "Nothing changes", second] = told;
+  return row("Cost", second ? `${first}, and ${lower(second)}` : first);
+}
+
 const openTo = ({ description }: World, parts: readonly Part[]): Endpoint[] =>
   [...description.endpoints.values()].filter(
     (one) => one.openTo !== "nobody" && parts.some(({ name }) => name === one.to),
@@ -58,20 +69,17 @@ function leftAlone(world: World, parts: readonly Part[]): string[] {
     ({ name, uses, retired }) =>
       !retired && !names.includes(name) && uses.some((used) => names.includes(used)),
   );
-  const known = users.filter(({ project }) => world.mayLook(project));
-  return [
-    ...(known.length > 0
-      ? [`${namesIn(known)} ${agree(known, "uses", "use")} it, and will not reach it any more.`]
-      : []),
-    ...(known.length < users.length
-      ? ["Something in a project you cannot see uses it, and will not reach it any more."]
-      : []),
-  ];
+  return users.length > 0
+    ? [`${namesIn(users)} ${agree(users, "uses", "use")} it, and will not reach it any more.`]
+    : [];
 }
 
 function noWayBack(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const project = world.project(projectOf(thing));
-  const cost = costOf(world, parts);
+  const cost = costOf(
+    world,
+    parts.filter((part) => !isKept(part)),
+  );
   const limited = wayBackFault(world, project.owner, { cost, projects: isPart(thing) ? 0 : 1 });
   const open = tooOpen(project, openTo(world, parts));
   return [
@@ -82,13 +90,11 @@ function noWayBack(world: World, thing: Thing, parts: readonly Part[]): string[]
 
 function thingsOf(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const names = parts.map(({ name }) => name);
-  const used = [...world.description.components.values()]
-    .filter(({ project }) => project === projectOf(thing))
-    .flatMap(({ name, uses }) =>
-      uses
-        .filter((resource) => names.includes(name) || names.includes(resource))
-        .map((resource) => connection(name, resource)),
-    );
+  const used = [...world.description.components.values()].flatMap(({ name, uses }) =>
+    uses
+      .filter((resource) => names.includes(name) || names.includes(resource))
+      .map((resource) => connection(name, resource)),
+  );
   return [
     choiceOf(thing).value,
     ...names,
@@ -116,18 +122,15 @@ function warningsOf(world: World, thing: Thing, parts: readonly Part[]): string[
 
 function goesOn(world: World, thing: Thing): Resource[] {
   if (!isPart(thing) || !isComponent(thing)) return [];
-  return world.resources.filter(
-    ({ name, project }) => project === thing.project && thing.uses.includes(name),
-  );
+  return world.resources.filter(({ name }) => thing.uses.includes(name));
 }
 
 function dataRow(world: World, thing: Thing, parts: readonly Part[], until: string) {
-  const holds = ({ type }: Part) => keepsData(type);
-  const kept = parts.filter(holds);
+  const kept = parts.filter(isKept);
   const before = isPart(thing)
     ? []
     : allParts(world).filter(
-        (part) => part.project === thing.name && canComeBack(world, part) && holds(part),
+        (part) => part.project === thing.name && canComeBack(world, part) && isKept(part),
       );
   const told = [
     ...(kept.length > 0
@@ -140,7 +143,10 @@ function dataRow(world: World, thing: Thing, parts: readonly Part[], until: stri
     ...(parts.some(({ type }) => type === "queue") ? ["What waits in a queue can be lost"] : []),
   ];
   if (told.length > 0) return row("Its data", told.join(". "));
-  return row("Its data", goesOn(world, thing).some(holds) ? "It stays where it is" : "It has none");
+  return row(
+    "Its data",
+    goesOn(world, thing).some(isKept) ? "It stays where it is" : "It has none",
+  );
 }
 
 const everything = (world: World): Thing[] => [
@@ -213,9 +219,8 @@ export const retire: Path = {
     const day = dayInWords(until);
     const { name, path } = thing;
     const parts = runningParts(world, thing);
-    const kept = parts.some(({ type }) => keepsData(type));
+    const kept = parts.some(isKept);
     const beside = goesOn(world, thing);
-    const cost = costOf(world, parts);
     const warnings = warningsOf(world, thing, parts);
     return {
       project: projectOf(thing),
@@ -226,7 +231,7 @@ export const retire: Path = {
         dataRow(world, thing, parts, day),
         ...(beside.length > 0 ? [row("Goes on running", namesIn(beside))] : []),
         row("To change your mind", `Bring it back until ${day}`),
-        row("Cost", cost > 0 ? `${monthly(cost)} less` : "Nothing changes"),
+        costRow(world, parts, day),
       ],
       checks: warnings.length === 0 ? [ok("Nothing else uses it")] : [],
       warnings,
@@ -375,10 +380,14 @@ export const bring: Path = {
     const project = world.project(projectOf(thing));
     const { owner } = project;
     const parts = runningParts(world, thing);
-    const kept = parts.filter(({ type }) => keepsData(type));
+    const kept = parts.filter(isKept);
     const opens = openTo(world, parts);
     const cost = costOf(world, parts);
-    const { check, obstacle } = costsOf(world, owner, cost);
+    const added = costOf(
+      world,
+      parts.filter((part) => !world.counts(part)),
+    );
+    const { check, obstacle } = costsOf(world, owner, added);
     const unsure = isUnsure(world, thing);
     const { retired: _, ...spec } = specAt(world, path);
     return {
@@ -392,7 +401,16 @@ export const bring: Path = {
         ),
         ...(kept.length > 0 ? [row("Its data", `${namesIn(kept)}, as it was`)] : []),
         ...opens.map((one) => row("Opens again", `${one.name}, to ${peopleOf(one.openTo, owner)}`)),
-        row("Cost", cost > 0 ? `${monthly(cost)}${unsure ? "" : " more"}` : euros(0)),
+        row(
+          "Cost",
+          unsure && cost > 0
+            ? monthly(cost)
+            : added > 0
+              ? `${monthly(added)} more`
+              : cost > 0
+                ? "Nothing more"
+                : euros(0),
+        ),
       ],
       checks: [ok("It is still kept"), check],
       warnings: [

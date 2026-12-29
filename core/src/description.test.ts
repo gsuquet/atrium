@@ -271,3 +271,65 @@ it("reads the addresses that the platform keeps for itself in small letters", ()
     "login.example.com",
   ]);
 });
+
+it("does not let a component use what is not in its own project", () => {
+  const path = "projects/blog/components/site.yaml";
+  const site = { type: "service", image: "a.example/b:1", runs: "cloud" };
+  const faults = (uses: string[]) =>
+    read(documents({ [path]: { ...site, uses } })).faults.filter((fault) => fault.path === path);
+  expect(faults([])).toEqual([]);
+  for (const name of ["shop-db", "nothing-db"]) {
+    expect(faults([name])).toEqual([
+      {
+        path,
+        project: "blog",
+        text: `spec.uses names “${name}”, and blog has no such resource`,
+      },
+    ]);
+  }
+});
+
+it("does not take a resource with the same name for the one of another project", () => {
+  const made = { type: "database", runs: "cloud" };
+  const using = { type: "service", image: "a.example/b:1", runs: "cloud", uses: ["shop-db"] };
+  const { faults } = read(
+    documents({
+      "projects/zeta/project.yaml": {
+        owner: "sam",
+        members: {},
+        privacy: "private",
+        runs: "cloud",
+      },
+      "projects/zeta/resources/shop-db.yaml": made,
+      "projects/zeta/components/secret.yaml": using,
+    }),
+  );
+  expect(faults.map(({ path }) => path).sort()).toEqual([
+    "projects/zeta/components/secret.yaml",
+    "projects/zeta/resources/shop-db.yaml",
+  ]);
+});
+
+it("reads the moment a project started to the millisecond", () => {
+  const path = `${shop}/project.yaml`;
+  const started = (written: string) =>
+    read(
+      documents({ [path]: { ...specIn(documents().get(path)), started: written } }),
+    ).projects.get("shop")?.started;
+  expect(started("2026-12-04T10:00:00Z")).toBe("2026-12-04T10:00:00.000Z");
+  expect(started("2026-12-04T10:00:00.120Z")).toBe("2026-12-04T10:00:00.120Z");
+});
+
+it.each(["yesterday", "2026-12-29T25:00:00Z", "2026-12-29 10:00"])(
+  "does not take %s for the moment a project started",
+  (started) => {
+    const path = `${shop}/project.yaml`;
+    const file = { ...specIn(documents().get(path)), started };
+    expect(read(documents({ [path]: file })).faults).toContainEqual(
+      expect.objectContaining({
+        path,
+        text: "spec.started must be a moment, such as 2026-12-29T10:00:00Z",
+      }),
+    );
+  },
+);

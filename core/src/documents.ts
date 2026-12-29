@@ -16,6 +16,7 @@ export interface Fields {
   whole(key: string, most: number): number;
   flag(key: string): boolean;
   day(key: string): string;
+  moment(key: string): string;
   section(key: string): Fields;
   keys(): string[];
 }
@@ -39,6 +40,9 @@ export function isAlmost(written: string, field: string): boolean {
     (other.slice(2) === rest.slice(2) && other[0] === rest[1] && other[1] === rest[0])
   );
 }
+
+const momentShape =
+  /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{3})?Z$/;
 
 export function fieldsOf(value: Json | undefined, place = "", around: Document = {}): Fields {
   if (!isDocument(value)) {
@@ -109,6 +113,13 @@ export function fieldsOf(value: Json | undefined, place = "", around: Document =
         throw new Unreadable(`${place}${key} must be a day, such as 2026-12-29`);
       }
       return found;
+    },
+    moment(key) {
+      const found = text(key);
+      if (!momentShape.test(found)) {
+        throw new Unreadable(`${place}${key} must be a moment, such as 2026-12-29T10:00:00Z`);
+      }
+      return found.includes(".") ? found : found.replace("Z", ".000Z");
     },
     section: (key) => fieldsOf(has(key) ? value[key] : {}, `${place}${key}.`),
     keys: () => Object.keys(value),
