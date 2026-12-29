@@ -1,10 +1,11 @@
 import { addDays, dayInWords } from "./days.ts";
 import type { Component, Endpoint, Project, Resource } from "./description.ts";
-import { costsOf, projectsObstacle } from "./limits.ts";
-import { documentAt, ok, type Path, row, write } from "./path.ts";
+import { aboveLimits, costsOf, projectsObstacle } from "./limits.ts";
+import { documentAt, type Obstacle, ok, type Path, row, write } from "./path.ts";
 import { canComeBack, keepsData, noProject, retireWay, way } from "./path-common.ts";
-import { openWarning } from "./path-endpoint.ts";
+import { closedTo, openWarning } from "./path-endpoint.ts";
 import { costAt } from "./places.ts";
+import type { Way } from "./ports.ts";
 import { agree, euros, list, monthly, peopleOf } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -60,10 +61,10 @@ function warningsOf(world: World, thing: Thing, parts: readonly Part[]): string[
   const { owner } = world.project(projectOf(thing));
   return [
     ...openTo(world, parts).map((one) => `${one.name} stops for ${peopleOf(one.openTo, owner)}.`),
-    ...(isPart(thing) || parts.length === 0
-      ? []
-      : [`${namesIn(parts)} ${agree(parts, "stops", "stop")}.`]),
     ...leftAlone(world, parts),
+    ...(aboveLimits(world, owner)
+      ? ["You can bring it back only within the limit, and what you have is above it now."]
+      : []),
   ];
 }
 
@@ -74,13 +75,26 @@ function goesOn(world: World, thing: Thing): Resource[] {
   );
 }
 
-function dataRow(world: World, parts: readonly Part[], until: string) {
-  const kept = parts.filter(({ type }) => keepsData(type));
-  if (kept.length > 0) {
-    return row("Its data", `${namesIn(kept)} ${agree(kept, "is", "are")} kept until ${until}`);
-  }
-  const stored = parts.some((part) => goesOn(world, part).some(({ type }) => keepsData(type)));
-  return row("Its data", stored ? "It stays where it is" : "It has none");
+function dataRow(world: World, thing: Thing, parts: readonly Part[], until: string) {
+  const holds = ({ type }: Part) => keepsData(type);
+  const kept = parts.filter(holds);
+  const before = isPart(thing)
+    ? []
+    : allParts(world).filter(
+        (part) => part.project === thing.name && canComeBack(world, part) && holds(part),
+      );
+  const told = [
+    ...(kept.length > 0
+      ? [`${namesIn(kept)} ${agree(kept, "is", "are")} kept until ${until}`]
+      : []),
+    ...before.map(
+      ({ name, retired }) =>
+        `${name} is retired already, and kept until ${dayInWords(retired?.until ?? world.today)}`,
+    ),
+    ...(parts.some(({ type }) => type === "queue") ? ["What waits in a queue can be lost"] : []),
+  ];
+  if (told.length > 0) return row("Its data", told.join(". "));
+  return row("Its data", goesOn(world, thing).some(holds) ? "It stays where it is" : "It has none");
 }
 
 const everything = (world: World): Thing[] => [
@@ -150,10 +164,11 @@ export const retire: Path = {
     const warnings = warningsOf(world, thing, parts);
     return {
       project: projectOf(thing),
+      thing: choiceOf(thing).value,
       summary: `Retire ${named(thing)}`,
       changes: [
         row("Stops now", isPart(thing) || parts.length === 0 ? name : namesIn(parts)),
-        dataRow(world, parts, day),
+        dataRow(world, thing, parts, day),
         ...(beside.length > 0 ? [row("Goes on running", namesIn(beside))] : []),
         row("To change your mind", `Bring it back until ${day}`),
         row("Cost", cost > 0 ? `${monthly(cost)} less` : "Nothing changes"),
@@ -167,7 +182,7 @@ export const retire: Path = {
           retired: { on: world.today, until, by: world.who },
         },
       }),
-      steps: [kept ? "Its data is put aside" : "Its place is freed", `${name} stops`],
+      steps: [kept ? "Its data is put aside" : "The change is applied", `${name} stops`],
       done: {
         title: `${name} is retired`,
         rows: [row(kept ? "Its data is deleted after" : "It can come back until", day)],
@@ -190,30 +205,71 @@ const retiredThings = (world: World): Thing[] =>
 const faultOf = (world: World, thing: Thing) =>
   world.description.faults.find(({ project }) => project === projectOf(thing));
 
-export const keptUntil = (world: World) =>
-  retiredThings(world).map((thing) => ({
-    project: projectOf(thing),
-    name: named(thing),
-    what: choiceOf(thing).value,
-    until: thing.retired?.until ?? world.today,
-  }));
+export interface Kept {
+  thing: string;
+  project: string;
+  name: string;
+  until: string;
+  back: Way;
+  first?: string;
+}
+
+export function keptUntil(world: World): Kept[] {
+  const { projects } = world.description;
+  const inside = allParts(world).filter(
+    (part) =>
+      world.mayRetire(part.project) &&
+      projects.get(part.project)?.retired &&
+      canComeBack(world, part),
+  );
+  return [...retiredThings(world), ...inside].map((thing) => {
+    const project = projectOf(thing);
+    const outer = isPart(thing) && projects.get(project)?.retired;
+    return {
+      thing: choiceOf(thing).value,
+      project,
+      name: named(thing),
+      until: thing.retired?.until ?? world.today,
+      back: way("Bring it back", "bring", {
+        what: outer ? `project:${project}` : choiceOf(thing).value,
+      }),
+      ...(outer ? { first: `the project ${project}` } : {}),
+    };
+  });
+}
 
 function stillRetired(world: World, thing: Thing, parts: readonly Part[]): string[] {
-  const { resources } = world.description;
-  const used = parts
-    .flatMap((part) => (isComponent(part) ? part.uses : []))
-    .filter((name) => resources.get(name)?.retired);
-  const own = isPart(thing)
-    ? []
-    : allParts(world)
-        .filter(({ project, retired }) => project === thing.name && retired)
-        .map(({ name }) => name);
-  const names = [...new Set([...used, ...own])];
-  return names.length > 0
-    ? [
-        `${list(names)} ${agree(names, "stays", "stay")} retired. Bring ${agree(names, "it", "them")} back too if you need ${agree(names, "it", "them")}.`,
-      ]
-    : [];
+  const used = parts.flatMap((part) => (isComponent(part) ? part.uses : []));
+  const still = allParts(world).filter(
+    ({ name, project, retired }) =>
+      retired && (used.includes(name) || (!isPart(thing) && project === thing.name)),
+  );
+  const kept = still.filter((part) => canComeBack(world, part));
+  const gone = still.filter((part) => !canComeBack(world, part));
+  const it = agree(kept, "it", "them");
+  return [
+    ...(kept.length > 0
+      ? [
+          `${namesIn(kept)} ${agree(kept, "stays", "stay")} retired. Bring ${it} back too if you need ${it}.`,
+        ]
+      : []),
+    ...(gone.length > 0
+      ? [`${namesIn(gone)} ${agree(gone, "is", "are")} not kept any more, and cannot come back.`]
+      : []),
+  ];
+}
+
+function tooOpen(project: Project, opens: readonly Endpoint[]): Obstacle | undefined {
+  const [first] = opens.flatMap((one) => {
+    const why = closedTo(project, one.openTo);
+    return why ? [{ name: one.name, why }] : [];
+  });
+  return (
+    first && {
+      title: `${first.name} would open to too many people`,
+      text: `${first.why} Or close ${first.name} in Git first.`,
+    }
+  );
 }
 
 export const bring: Path = {
@@ -225,7 +281,10 @@ export const bring: Path = {
     const things = retiredThings(world);
     const [first] = things;
     if (!first) {
-      return { title: "Nothing is retired", text: "Or it is not kept any more." };
+      return {
+        title: "There is nothing to bring back",
+        text: "Nothing is retired, or it is not kept any more.",
+      };
     }
     const fault = faultOf(world, first);
     return things.every((thing) => faultOf(world, thing)) && fault
@@ -257,7 +316,8 @@ export const bring: Path = {
     );
 
     const { name, path } = thing;
-    const { owner } = world.project(projectOf(thing));
+    const project = world.project(projectOf(thing));
+    const { owner } = project;
     const parts = runningParts(world, thing);
     const kept = parts.filter(({ type }) => keepsData(type));
     const opens = openTo(world, parts);
@@ -266,6 +326,7 @@ export const bring: Path = {
     const { retired: _, ...document } = documentAt(world, path);
     return {
       project: projectOf(thing),
+      thing: choiceOf(thing).value,
       summary: `Bring ${named(thing)} back`,
       changes: [
         row("Starts again", isPart(thing) || parts.length === 0 ? name : namesIn(parts)),
@@ -278,10 +339,13 @@ export const bring: Path = {
         ...opens.filter((one) => one.openTo === "internet").map((one) => openWarning(one.name)),
         ...stillRetired(world, thing, parts),
       ],
-      obstacle: (isPart(thing) ? undefined : projectsObstacle(world, owner)) ?? obstacle,
+      obstacle:
+        (isPart(thing) ? undefined : projectsObstacle(world, owner)) ??
+        obstacle ??
+        tooOpen(project, opens),
       edit: write({ [path]: document }),
       steps: [
-        kept.length > 0 ? "Its data is connected again" : "Its place is prepared",
+        kept.length > 0 ? "Its data is connected again" : "The change is applied",
         `${name} starts`,
       ],
       done: {

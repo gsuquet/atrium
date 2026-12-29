@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readDocuments as read } from "./description.ts";
+import { readDocuments as read, repositoryAt } from "./description.ts";
 import type { Document } from "./documents.ts";
 import { documents, shop } from "./example.test-support.ts";
 
@@ -49,7 +49,7 @@ it.each([
   [
     "project.yaml",
     { owner: "lea", privacy: "public", runs: "moon" },
-    "runs names a place that the platform does not have: moon",
+    "runs is “moon”, and the platform does not have it",
   ],
   [
     "project.yaml",
@@ -66,7 +66,7 @@ it.each([
   [
     "endpoints/shop.example.com.yaml",
     { to: "atrium", "open-to": "internet" },
-    "to names a component that shop does not have: atrium",
+    "to is “atrium”, and shop has no such component",
   ],
   ["components/orders.yaml", null, "it does not hold fields"],
   ["resources/shop-db.yaml", {}, "type is missing"],
@@ -138,4 +138,28 @@ it("knows whose project it is, even when the rest of its file has a mistake", ()
 it.each([1, 3650])("keeps what is retired for %i days when the platform says so", (days) => {
   const platform = { ...(documents().get("platform.yaml") as Document), "retired-days": days };
   expect(read(documents({ "platform.yaml": platform })).platform?.retiredDays).toBe(days);
+});
+
+it.each([
+  "code.example.com/lea/storefront",
+  "https://code.example.com/lea/storefront.git",
+  "HTTP://Code.example.com:443/lea/storefront/",
+  "code.example.com./lea/storefront.git.git",
+])("reads one repository under each spelling: %s", (address) => {
+  expect(repositoryAt(address)).toBe("code.example.com/lea/storefront");
+  const file = `${shop}/components/storefront.yaml`;
+  const document = { type: "web-app", repository: address, runs: "cloud" };
+  expect(read(documents({ [file]: document })).components.get("storefront")?.source).toEqual({
+    repository: "code.example.com/lea/storefront",
+  });
+});
+
+it("believes only the file of a project about its owner", () => {
+  const { faults } = read(documents({ "projects/blog/components/x.yaml": { owner: "lea" } }));
+  expect(faults[0]).not.toHaveProperty("owner");
+});
+
+it("reads a domain in small letters", () => {
+  const platform = { ...(documents().get("platform.yaml") as Document), domains: ["Example.com"] };
+  expect(read(documents({ "platform.yaml": platform })).platform?.domains).toEqual(["example.com"]);
 });

@@ -54,17 +54,22 @@ describe("the life of a run", () => {
     });
   });
 
+  const still = "storefront goes on running";
   it.each([
-    [{ state: "stopped", because: "check", check: "types" }, "The check “types” failed"],
-    [{ state: "stopped", because: "moved" }, "Another change came first"],
-    [{ state: "stopped", because: "closed" }, "Somebody closed it in Git"],
+    [{ state: "stopped", because: "check", check: "types" }, "The check “types” failed", still],
+    [
+      { state: "stopped", because: "moved" },
+      "Another change came first",
+      "Nothing of this change was applied",
+    ],
+    [{ state: "stopped", because: "closed" }, "Somebody closed it in Git", still],
   ] as const)(
-    "stops before anything changed, says why, and can be tried again",
-    async (state, why) => {
+    "stops before anything changed because %o, says why, and can be tried again",
+    async (state, why, stays) => {
       expect(await followed(state)).toMatchObject({
         state: "stopped",
         steps: steps("failed", "next", "next"),
-        stopped: { why, stays: "storefront goes on running" },
+        stopped: { why, stays },
         again: { path: "retire", answers: { what: "storefront" } },
       });
     },
@@ -72,7 +77,7 @@ describe("the life of a run", () => {
 
   it("stops when delivery fails, says that Git has it, and offers the way back, not another try", async () => {
     const failed = await followed(merged, {
-      1: { state: "failed", while: "starting", error: "No answer after 60 s" },
+      1: { state: "failed", while: "starting", stillRuns: false, error: "No answer after 60 s" },
     });
     expect(failed).toMatchObject({
       state: "stopped",
@@ -80,14 +85,22 @@ describe("the life of a run", () => {
       stopped: {
         by: "delivery",
         why: "No answer after 60 s",
-        stays: "It is saved in Git, but it does not work yet",
+        stays: "It is saved in Git, but it is not finished. Look at what runs now",
       },
       undo: { path: "bring" },
     });
     expect(failed).not.toHaveProperty("again");
-    const building = { state: "failed", while: "building", error: "No code" } as const;
+    const building = {
+      state: "failed",
+      while: "building",
+      stillRuns: true,
+      error: "No code",
+    } as const;
     expect(await followed(merged, { 1: building })).toMatchObject({
       steps: steps("done", "failed", "next"),
+      stopped: {
+        stays: "It is saved in Git, but it did not happen. storefront goes on running",
+      },
     });
   });
 });
@@ -139,6 +152,8 @@ describe("who can see a run", () => {
     await runs(asked, { who: { name: "kim", agent: false }, now, last: 20 });
     expect(listed).toEqual([
       {
+        by: "kim",
+        projects: ["shop"],
         repositories: ["code.example.com/lea/orders", "code.example.com/lea/storefront"],
         last: 20,
       },

@@ -32,7 +32,13 @@ Every port asks its adapter the name of its tool, and whether it works. Two port
 paths need them: `code` reads the documents and the versions of a repository, saves a change, and lists the changes it
 saved. `delivery` tells how far each merged change is. Each other port grows with the first path that needs it.
 
-The API gives the core adapters that act for the person who is signed in, so that a change is merged in their name.
+What these two ports promise, beyond what the contract tests can check:
+
+* The API gives the core adapters that act for the person who is signed in, so that a change is merged in their name.
+* An adapter answers or gives up in time. The core has no clock, so it would wait forever.
+* The changes are found in the tool, not in memory, so that a restart loses nothing.
+* A file that is not good YAML is given as the text it is. Only its own project stops.
+* The revision of a merged change is the commit that delivery brings to life. A version keeps its id when it goes live.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
@@ -61,17 +67,18 @@ flowchart LR
 * **The run is kept in Git.** What was asked, by whom, the steps, what still runs if it fails and how to undo it are
   saved with the change. Every device can follow it, and Atrium finds it again after a restart.
 * **A path without an undo says so** before the press.
-* **Two changes never mix.** A change goes in only on the revision that it was checked on. If another one was first, it
-  stops, and who pressed can try again.
+* **Two changes never mix.** A change of the files goes in only on the revision that it was checked on, and a change of
+  what is live only while the same version is still live. If another one was first, it stops, and who pressed can try
+  again.
 * **A change that is in Git stays there.** If it does not work once it is merged, Atrium says so and offers the undo,
-  not another try.
+  not another try. Delivery tells whether what ran before still runs.
 
 Eight paths exist: Start a project, Add a component, Add a resource, Open an endpoint, Put it live, Go back a version,
 Change who can reach it and Retire something. Bring it back is the undo of the last one, and is listed only when
 something can come back. Put it live and Go back a version work where each branch has a preview.
 
-`runs` lists the last runs you may see. `notices` tells what became of yours, and what you retired that is about to be
-deleted. `bell` makes one line for each cause, and `phone` decides whether your phone may make a sound.
+`runs` lists the last runs you may see. `notices` tells what became of yours, until the same thing
+works, and what is retired in your projects and about to be deleted. `bell` makes one line for each cause, and `phone` decides whether your phone may make a sound.
 
 ## One API, several ways in
 
@@ -97,7 +104,7 @@ through Atrium once, to the secret store, and are never written to a commit or a
 
 | File in Git | What it holds |
 |---|---|
-| `platform.yaml` | The places with what they offer and cost, the domains, the limits, how long retired data is kept |
+| `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the limits, how long retired data is kept |
 | `people/<person>.yaml` | Whether they run the platform, and their own limits |
 | `projects/<project>/project.yaml` | The owner, the members, the privacy, where it runs |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
@@ -109,7 +116,11 @@ own project only, and Atrium names the file and its fault. It also stops what wo
 costs cannot be counted.
 
 The name of a component or a resource is used once in the whole platform, and stays taken while it is retired. An
-address that was closed can lead to another component of the same project.
+address that was closed can lead to another component of the same project. When a name is written twice by hand, the
+project that comes second in the alphabet stops.
+
+Whoever may change every project that uses a repository can change its versions here. When another project uses it too,
+Atrium leaves them to Git.
 
 ## Who may do what
 

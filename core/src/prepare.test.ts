@@ -17,7 +17,7 @@ it("refuses an answer to a question that is not asked, rather than forget it", (
     home: "yes",
   });
   expect(obstacle).toEqual({
-    title: "Atrium does not need the answer home here",
+    title: "Atrium does not need the answer “home” here",
     text: "Leave it out, or change the answers before it.",
   });
   expect(press).toBeUndefined();
@@ -50,7 +50,7 @@ it("says what to do first when a person has no project to change", () => {
     prepareAs(who, path, {}, changes).obstacle;
   expect(obstacle("kim")).toMatchObject({
     title: "You can look, not change",
-    text: "Ask lea, who owns shop.",
+    text: "Ask lea, who owns shop, to let you change it.",
     way: { path: "project" },
   });
   expect(obstacle("noa")).toMatchObject({

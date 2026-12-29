@@ -1,8 +1,8 @@
 import {
-  type Component,
   componentTypes,
   partPath,
   type ResourceType,
+  repositoryAt,
   type Type,
 } from "./description.ts";
 import { costsOf } from "./limits.ts";
@@ -10,6 +10,7 @@ import { isObstacle, ok, type Path, row, write } from "./path.ts";
 import {
   askPlace,
   askProject,
+  backupOf,
   costRow,
   noProject,
   retireWay,
@@ -19,20 +20,14 @@ import {
 } from "./path-common.ts";
 import { whereItRuns } from "./places.ts";
 import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
-import { repositoryOf, type World } from "./world.ts";
+import { sharing, type World } from "./world.ts";
 
 const longestSource = 200;
 const isHost = (text: string) => /^[a-z0-9.-]+(:\d+)?$/i.test(text) && text.includes(".");
 const isSegment = (text: string) => /^[\w.-]+$/.test(text) && !/^\.+$/.test(text);
 
-const withoutProtocol = (address: string) =>
-  address
-    .replace(/^https:\/\//, "")
-    .replace(/\/$/, "")
-    .replace(/\.git$/, "");
-
 function isRepository(value: string): boolean {
-  const [host = "", ...segments] = withoutProtocol(value).split("/");
+  const [host = "", ...segments] = repositoryAt(value).split("/");
   return isHost(host) && segments.length >= 2 && segments.every(isSegment);
 }
 
@@ -51,10 +46,7 @@ function repositoryFault(world: World, value: string): string | undefined {
   if (value.length > longestSource || !isRepository(value)) {
     return "Write a full address, for example code.example.com/lea/gift-cards.";
   }
-  const same = (component: Component) =>
-    repositoryOf(component)?.toLowerCase() === withoutProtocol(value).toLowerCase();
-  const others = [...world.description.components.values()].filter(same);
-  return others.every(({ project }) => world.mayChange(project))
+  return sharing(world, repositoryAt(value)).every(({ project }) => world.mayChange(project))
     ? undefined
     : "A project of somebody else uses this repository. Choose another one, or ask to join that project.";
 }
@@ -76,7 +68,7 @@ export const component: Path = {
     const project = askProject(world, ask);
     const type = ask.choice({
       key: "what",
-      label: "What is it",
+      label: "What is it?",
       choices: componentTypes.map((value) => ({
         value,
         text: typeNames[value],
@@ -91,10 +83,10 @@ export const component: Path = {
     });
     const from = ask.choice({
       key: "from",
-      label: "Where does it come from",
+      label: "Where does it come from?",
       choices: [
-        { value: "repository", text: "A repository" },
-        { value: "image", text: "A ready-made image" },
+        { value: "repository", text: "A repository", hint: "Where its code is kept." },
+        { value: "image", text: "A ready-made image", hint: "A program that is already built." },
       ],
     });
     const source = ask.text(
@@ -114,18 +106,18 @@ export const component: Path = {
     );
     const stores = ask.choice({
       key: "stores",
-      label: "What does it store",
+      label: "What does it store?",
       choices: [
         { value: "nothing", text: "Nothing" },
         {
           value: "file-storage",
           text: "Files",
-          hint: "Made and connected with it, and backed up every night.",
+          hint: "Made and connected with it.",
         },
         {
           value: "database",
           text: "A database",
-          hint: "Made and connected with it, and backed up every night.",
+          hint: "Made and connected with it.",
         },
       ],
     });
@@ -151,6 +143,7 @@ export const component: Path = {
     const live = place.previews && from === "repository";
     return {
       project: project.name,
+      thing: name,
       summary: `Add a ${lower(typeNames[type])} called ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, `${name}, in ${project.name}`),
@@ -159,7 +152,7 @@ export const component: Path = {
           ? [
               row(
                 `With it, ${lower(typeNames[stored])}`,
-                `${store}, ${gigabytes} GB, backed up every night`,
+                `${store}, ${gigabytes} GB. ${backupOf(place)}`,
               ),
             ]
           : []),
@@ -176,13 +169,13 @@ export const component: Path = {
       obstacle: storeTaken
         ? {
             title: "The name of its storage is not free",
-            text: `Choose another name than ${name}: ${storeTaken}`,
+            text: `${storeTaken}`,
           }
         : obstacle,
       edit: write({
         [partPath(project.name, "components", name)]: {
           type,
-          [from]: from === "repository" ? withoutProtocol(source) : source,
+          [from]: from === "repository" ? repositoryAt(source) : source,
           runs: place.id,
           uses: store ? [store] : [],
         },
@@ -210,12 +203,7 @@ export const component: Path = {
         ],
       },
       stays: `The rest of ${project.name} goes on running`,
-      undo: retireWay(
-        world,
-        project.name,
-        name,
-        store ? `. ${store} goes on, and you can retire it too` : "",
-      ),
+      undo: retireWay(world, project.name, name),
     };
   },
 };

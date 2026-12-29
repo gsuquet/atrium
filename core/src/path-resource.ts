@@ -12,6 +12,7 @@ import { documentAt, isObstacle, ok, type Path, type Plan, row, write } from "./
 import {
   askPlace,
   askProject,
+  backupOf,
   costRow,
   keepsData,
   namesOf,
@@ -48,7 +49,7 @@ const restartRows = (users: readonly Component[]) => {
 function askUsers(ask: Ask, components: readonly Component[]): Component[] {
   const names = ask.several({
     key: "use",
-    label: "Which components use it",
+    label: "Which components use it?",
     choices: namesOf(components),
     missing: "Choose at least one component.",
   });
@@ -69,6 +70,7 @@ function connect(
   const names = list(users.map(({ name }) => name));
   return {
     project: project.name,
+    thing: resource,
     summary: `Connect ${names} to ${resource}`,
     changes: [row("Connects to", resource), ...restartRows(users), costRow(0)],
     checks: [ok(`${resource} exists`)],
@@ -91,7 +93,7 @@ export const resource: Path = {
     const components = world.components.filter((one) => one.project === project.name);
     const type = ask.choice({
       key: "what",
-      label: "What do you need",
+      label: "What do you need?",
       choices: resourceTypes.map((value) => ({
         value,
         text: typeNames[value],
@@ -125,6 +127,7 @@ export const resource: Path = {
       ? ask.choice({
           key: "size",
           label: "Size",
+          hint: "The cost shown here does not count it yet.",
           choices: ["1", "5", "20"].map((value) => ({ value, text: `${value} GB` })),
         })
       : undefined;
@@ -145,7 +148,8 @@ export const resource: Path = {
     const { check, obstacle } = costsOf(world, project.owner, cost);
     return {
       project: project.name,
-      summary: `Add a ${lower(typeNames[type])} to ${project.name}`,
+      thing: name,
+      summary: `Add ${name} to ${project.name}`,
       changes: [
         row(`New ${lower(typeNames[type])}`, gigabytes ? `${name}, ${gigabytes} GB` : name),
         runsRow(chosen),
@@ -154,7 +158,7 @@ export const resource: Path = {
         row(
           "Backup",
           keepsData(type)
-            ? "Every night"
+            ? backupOf(place)
             : type === "queue"
               ? "None. What waits in it can be lost"
               : "None. It can be lost",

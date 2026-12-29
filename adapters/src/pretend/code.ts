@@ -43,8 +43,8 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
   const changes: { change: Change; proposal: Proposal }[] = [];
 
   function merge({ edit, base, pressed: { at } }: Proposal): Merged | undefined {
-    if (base !== String(revision)) return undefined;
     if (edit.kind === "write") {
+      if (base !== String(revision)) return undefined;
       revision += 1;
       for (const [path, document] of Object.entries(edit.documents)) files.set(path, document);
       return { state: "merged", at, revision: String(revision) };
@@ -70,10 +70,12 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
       return { id };
     },
     change: async (id) => changes.find(({ change }) => change.id === id)?.change,
-    changes: async ({ repositories: asked, last }) =>
+    changes: async ({ by, projects, repositories: asked, last }) =>
       changes
         .filter(
-          ({ proposal: { edit } }) => edit.kind === "write" || asked.includes(edit.repository),
+          ({ proposal: { edit, pressed } }) =>
+            (pressed.by === by || projects.includes(pressed.project)) &&
+            (edit.kind === "write" || asked.includes(edit.repository)),
         )
         .slice(0, last)
         .map(({ change }) => change),

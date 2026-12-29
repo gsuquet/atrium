@@ -114,6 +114,37 @@ describe("the press", () => {
     });
   });
 
+  it("does not fall over an answer that is not one", async () => {
+    const from = tools();
+    const asked = { path: "retire" as const, now, who: lea };
+    for (const answers of [null, undefined, 3, "x", []] as unknown as Asked["answers"][]) {
+      expect(await prepare(from.adapters, { ...asked, answers })).toMatchObject({
+        state: "asking",
+      });
+    }
+    const answers = { what: "storefront" };
+    const seen = await seenBy(lea, { ...asked, answers });
+    const typed = 5 as unknown as string;
+    expect(await press(from.adapters, { ...asked, answers, seen, typed })).toMatchObject({
+      outcome: "refused",
+    });
+  });
+
+  it("asks to look again when only what would be written is another thing", async () => {
+    const file = "projects/shop/components/storefront.yaml";
+    const held = (note: string) =>
+      tools({
+        documents: documents({
+          [file]: { type: "web-app", repository: "a.example/b/c", runs: "cloud", note },
+        }),
+      });
+    const asked = { path: "retire" as const, answers: { what: "storefront" }, now, who: lea };
+    const seen = await seenBy(lea, asked, held("one"));
+    expect(
+      await press(held("two").adapters, { ...asked, seen, typed: "storefront" }),
+    ).toMatchObject({ outcome: "look-again" });
+  });
+
   it("lets in only who has access", async () => {
     const asked = { ...garden, who: { name: "noa", agent: false } };
     const preparation = await prepare(tools().adapters, asked);
@@ -143,15 +174,16 @@ describe("a tool that does not answer", () => {
   it("says that the file of a person has a mistake", async () => {
     const { adapters } = tools({ documents: documents({ "people/sam.yaml": "none" }) });
     expect(obstacleIn(await prepare(adapters, { ...garden, who: sam }))?.title).toBe(
-      "Your access cannot be read",
+      "people/sam.yaml has a mistake",
     );
   });
 
   it("is named when the platform file cannot be read", async () => {
     const { adapters } = tools({ documents: documents({ "platform.yaml": undefined }) });
     expect(obstacleIn(await prepare(adapters, { ...garden, who: sam }))).toEqual({
-      title: "The platform cannot be read",
-      text: "platform.yaml: it is missing. Correct it in Git first.",
+      title: "platform.yaml has a mistake",
+      text: "Ask the people who run the platform to correct it in Git.",
+      detail: "platform.yaml: it is missing",
     });
   });
 });

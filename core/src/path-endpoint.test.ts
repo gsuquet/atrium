@@ -45,7 +45,7 @@ describe("Open an endpoint", () => {
     ]);
     const closed = { [`${shop}/project.yaml`]: { ...paidShop, privacy: "private" } };
     expect(prepareAs("lea", "endpoint", wide, closed).fault("who")).toBe(
-      "shop is not public, so it cannot open to everyone.",
+      "shop is not public, so it cannot open to everyone. Its owner can change the privacy in Git.",
     );
   });
 
@@ -85,13 +85,14 @@ describe("Open an endpoint", () => {
 
   it("moves the address of a retired component", () => {
     const path = `${shop}/components/storefront.yaml`;
-    const { state } = prepareAs(
+    const { state, warnings } = prepareAs(
       "lea",
       "endpoint",
       { what: "orders", name: "shop.example.com" },
       { [path]: { ...documentOf(path), retired } },
     );
     expect(state).toBe("ready");
+    expect(warnings).toEqual(["storefront will not get this address back when you bring it back."]);
   });
 
   it("opens an address under any domain of the platform", () => {
@@ -103,6 +104,18 @@ describe("Open an endpoint", () => {
       { "platform.yaml": platform },
     );
     expect(state).toBe("ready");
+  });
+
+  it("says that the address leads to Test where nothing goes live yet", () => {
+    const path = `${shop}/components/orders.yaml`;
+    const row = (runs: string) =>
+      prepareAs(
+        "lea",
+        "endpoint",
+        { what: "orders" },
+        { [path]: { ...documentOf(path), runs } },
+      ).row("Leads to");
+    expect([row("cloud"), row("paid")]).toEqual(["orders", "orders, on Test"]);
   });
 
   it("needs something that answers, and a domain", () => {
@@ -148,7 +161,8 @@ describe("Change who can reach it", () => {
   it("promises no way back to what the privacy no longer allows", () => {
     const privateNow = { [`${shop}/project.yaml`]: { ...paidShop, privacy: "private" } };
     expect(prepareAs("lea", "reach", { who: "nobody" }, privateNow).undo).toEqual({
-      never: "shop is not public, so it cannot open to everyone. It was opened before that.",
+      never:
+        "You cannot undo this. shop is not public, so it cannot open to everyone. Its owner can change the privacy in Git.",
     });
   });
 
@@ -171,6 +185,21 @@ describe("Change who can reach it", () => {
       "platform",
       "internet",
     ]);
+  });
+
+  it("does not list the address of a retired component", () => {
+    const path = `${shop}/components/storefront.yaml`;
+    const gone = { [path]: { ...documentOf(path), retired } };
+    expect(prepareAs("lea", "reach", {}, gone).obstacle?.title).toBe("No address is open");
+  });
+
+  it("promises no way back to a domain that the platform no longer has", () => {
+    const platform = { ...documentOf("platform.yaml"), domains: ["example.org"] };
+    const close = prepareAs("lea", "reach", { who: "nobody" }, { "platform.yaml": platform });
+    expect(close.undo).toEqual({
+      never:
+        "You cannot undo this. The platform does not have the domain of shop.example.com any more.",
+    });
   });
 
   it("wants something else than today", () => {

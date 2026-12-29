@@ -95,7 +95,7 @@ export async function press(
     if (!ready || preparation.state !== "ready" || preparation.seen !== asked.seen) {
       return { outcome: "look-again", preparation };
     }
-    if (ready.toType !== undefined && asked.typed?.trim() !== ready.toType) {
+    if (ready.toType !== undefined && String(asked.typed ?? "").trim() !== ready.toType) {
       return {
         outcome: "refused",
         obstacle: {

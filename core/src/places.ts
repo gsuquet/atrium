@@ -46,7 +46,7 @@ export function whereItRuns(platform: Platform, needs: Needs): Where {
     if (needs.devices) return "Only your home can reach your devices";
     if (needs.beside) {
       return beside(place)
-        ? `${needs.beside.project} runs there, so they talk privately`
+        ? `${needs.beside.project} runs there too`
         : `It talks to ${needs.beside.project} over the internet`;
     }
     if (place.home && needs.onlyMe) {

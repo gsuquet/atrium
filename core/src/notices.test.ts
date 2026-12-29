@@ -3,11 +3,13 @@ import { documents, shop } from "./example.test-support.ts";
 import { change, noAnswer, tools } from "./example-tools.test-support.ts";
 import type { Run } from "./follow.ts";
 import { bell, type Notice, noticeOf, notices, phone, type Settings } from "./notices.ts";
+import type { Pressed } from "./ports.ts";
 
 const run = {
   id: "1",
   path: "live",
   project: "shop",
+  thing: "storefront",
   summary: "Put gift-cards live on storefront",
   by: "lea",
   at: "2026-12-29T12:00:00Z",
@@ -51,7 +53,7 @@ it("needs you when something could not go live, not when a check fails on your c
   expect(noticeOf(stopped("delivery"))).toMatchObject({
     level: "needs-you",
     stopsLive: false,
-    title: "Put gift-cards live on storefront: it stopped",
+    title: "Not done: Put gift-cards live on storefront",
     text: "No answer. Live still runs delivery-dates.",
     button: "Look at it",
   });
@@ -75,7 +77,7 @@ describe("what a person is told", () => {
 
   it("is what became of their own changes", async () => {
     expect(await told({ changes: [change(moved)] })).toEqual([
-      ["needs-you", "Retire storefront: it stopped"],
+      ["needs-you", "Not done: Retire storefront"],
     ]);
     expect(await told({ changes: [change(moved, { by: "sam" })] })).toEqual([]);
   });
@@ -87,6 +89,71 @@ describe("what a person is told", () => {
       ["your-results", "storefront is retired"],
     ]);
     expect(await told({ changes })).toEqual([]);
+  });
+
+  const story = async (...runs: [state: "works" | "failed", Partial<Pressed>][]) => {
+    const failed = { state: "failed", while: "building", error: "No", stillRuns: true } as const;
+    const changes = runs.map(([, more], at) => change(merged, more, String(at)));
+    const progress = Object.fromEntries(
+      runs.map(([state], at) => [at, state === "works" ? { state, at: asked.now } : failed]),
+    );
+    return (await told({ changes, progress })).map(([level]) => level);
+  };
+  const live = { path: "live", summary: "Put gift-cards live on storefront" };
+
+  it("forgets a failure once the same thing works, by any path and by anyone", async () => {
+    expect(await story(["failed", live])).toEqual(["needs-you"]);
+    expect(await story(["works", { path: "back", by: "sam" }], ["failed", live])).toEqual([]);
+    expect(await story(["failed", { path: "back", by: "sam" }], ["failed", live])).toEqual([
+      "needs-you",
+    ]);
+    expect(await story(["works", { ...live, thing: "orders" }], ["failed", live])).toEqual([
+      "your-results",
+      "needs-you",
+    ]);
+  });
+
+  it("still tells that something was not retired when a new version works", async () => {
+    expect(await story(["works", live], ["failed", {}])).toEqual(["your-results", "needs-you"]);
+    expect(await story(["works", {}], ["failed", live])).toEqual(["your-results"]);
+  });
+
+  it("keeps a result when somebody else goes on with the same thing", async () => {
+    expect(await story(["works", { ...live, by: "sam" }], ["works", live])).toEqual([
+      "your-results",
+    ]);
+  });
+
+  it("carries the run, and the way to try again", async () => {
+    const found = await notices(tools({ changes: [change(moved)] }).adapters, asked);
+    expect(found).toMatchObject([{ run: "1", way: { path: "retire" }, button: "Try again" }]);
+  });
+
+  it("says to bring the project back first for what was retired inside it", async () => {
+    const retired = (until: string) => ({ on: "2026-12-01", until, by: "lea" });
+    const file = `${shop}/project.yaml`;
+    const held = {
+      [file]: {
+        owner: "lea",
+        members: {},
+        privacy: "public",
+        runs: "cloud",
+        retired: retired("2027-01-28"),
+      },
+      [`${shop}/resources/shop-db.yaml`]: {
+        type: "database",
+        runs: "cloud",
+        retired: retired("2027-01-01"),
+      },
+    };
+    const { adapters } = tools({ documents: documents(held) });
+    expect(await notices(adapters, asked)).toMatchObject([
+      {
+        title: "You can bring shop-db back until 1 January 2027",
+        text: "Bring the project shop back first. After that day, nothing of it is kept.",
+        way: { path: "bring", answers: { what: "project:shop" } },
+      },
+    ]);
   });
 
   it("includes what they retired, in its last week", async () => {

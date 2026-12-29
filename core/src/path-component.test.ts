@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
 import type { Document } from "./documents.ts";
 import { shop } from "./example.test-support.ts";
-import { documentOf, limited, paidShop, prepareAs, retired } from "./example-paths.test-support.ts";
+import {
+  documentOf,
+  homeShop,
+  limited,
+  paidShop,
+  prepareAs,
+  retired,
+} from "./example-paths.test-support.ts";
 
 const answers = {
   project: "shop",
@@ -31,12 +38,15 @@ it.each([
   ["database", "gift-cards-db", 1],
   ["file-storage", "gift-cards-files", 10],
 ])("makes the %s with it, in the same change", (stores, name, gigabytes) => {
-  const { written, undo } = prepareAs("lea", "component", { ...answers, stores });
+  const { written, undo, shown } = prepareAs("lea", "component", { ...answers, stores });
+  expect(shown?.changes.map(({ value }) => value)).toContain(
+    `${name}, ${gigabytes} GB. Backed up every night`,
+  );
   expect(written).toMatchObject({
     [file]: { uses: [name] },
     [`${shop}/resources/${name}.yaml`]: { type: stores, gigabytes, runs: "cloud" },
   });
-  expect(undo).toMatchObject({ text: `Retire it. ${name} goes on, and you can retire it too` });
+  expect(undo).toMatchObject({ text: "Retire it", answers: { what: "gift-cards" } });
 });
 
 it("runs a ready-made image somewhere that can, and says that it is not live yet", () => {
@@ -133,8 +143,8 @@ it("does not guess a cost when a file of the owner cannot be read", () => {
   const changes = { "projects/lost/project.yaml": lost, [`${shop}/project.yaml`]: paidShop };
   const { obstacle } = prepareAs("sam", "component", { ...answers, place: "paid" }, changes);
   expect(obstacle).toMatchObject({
-    title: "All projects of lea cannot be counted",
-    text: expect.stringContaining("The files of lost"),
+    title: "The costs of lea cannot be counted",
+    text: "A file of lea has a mistake. Correct it in Git, or ask the people who run the platform.",
   });
   expect(
     prepareAs(
@@ -143,7 +153,7 @@ it("does not guess a cost when a file of the owner cannot be read", () => {
       { ...answers, place: "paid" },
       { "people/lea.yaml": { limits: "none" }, [`${shop}/project.yaml`]: paidShop },
     ).obstacle?.text,
-  ).toContain("The limits");
+  ).toContain("people/lea.yaml has a mistake.");
 });
 
 it("asks for another name when it, or its storage, would take one that exists", () => {
@@ -207,4 +217,24 @@ it("says why no place can run it", () => {
     { "platform.yaml": { ...platform, places: { cloud: cloud ?? {} } } },
   );
   expect(obstacle?.text).toContain("Cloudflare: it does not run ready-made images yet.");
+});
+
+it.each(["https://code.example.com:443/sam/atrium.git.git", "code.example.com./sam/atrium"])(
+  "knows the repository of somebody else under another spelling: %s",
+  (source) => {
+    expect(prepareAs("lea", "component", { ...answers, source }).fault("source")).toContain(
+      "somebody else",
+    );
+  },
+);
+
+it("keeps a component of a home project at home, and says when nothing is backed up", () => {
+  const changes = { [`${shop}/project.yaml`]: homeShop };
+  const asked = { ...answers, stores: "database" };
+  const { written, row } = prepareAs("lea", "component", asked, changes);
+  expect(written).toMatchObject({ [file]: { runs: "home" } });
+  expect(row("With it, database")).toContain("No backup yet");
+  expect(prepareAs("lea", "component", { ...asked, place: "cloud" }, changes).fault("place")).toBe(
+    "It would leave your home. Choose At home.",
+  );
 });

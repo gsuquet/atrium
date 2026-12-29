@@ -18,7 +18,7 @@ export const documents: Readonly<Record<string, Document>> = {
     limits: { projects: 5, cost: 25 },
     "retired-days": 30,
     "not-retired": ["atrium"],
-    places: { cloudflare: { name: "Cloudflare", previews: true, offers } },
+    places: { cloudflare: { name: "Cloudflare", previews: true, backups: true, offers } },
   },
   "people/sam.yaml": { "runs-platform": true },
   "people/lea.yaml": {},

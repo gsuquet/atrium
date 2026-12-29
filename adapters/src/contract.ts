@@ -9,6 +9,7 @@ import type {
   Pressed,
   Progress,
   Saved,
+  Version,
 } from "@atrium/core";
 import { describe, expect, it } from "vitest";
 
@@ -30,6 +31,7 @@ const pressed: Pressed = {
   by: "sam",
   at: "2026-12-29T12:00:00Z",
   project: "garden",
+  thing: "project:garden",
   summary: "Start a project called garden",
   steps: ["Its space is prepared", "garden is ready"],
   done: { title: "garden is ready", rows: [{ name: "Runs", value: "At home" }] },
@@ -59,7 +61,7 @@ export interface Start {
 
 type Begin = () => Start | Promise<Start>;
 
-const last = 50;
+const asked = { by: pressed.by, projects: [], last: 50 };
 
 async function proposed({ adapters: { code } }: Start, edit: Edit, base?: string) {
   return code.save({ edit, base: base ?? (await code.read()).revision, pressed });
@@ -81,6 +83,8 @@ async function merge(start: Start, edit: Edit): Promise<MergedChange> {
 
 const wasLate = (found: Change | "moved") =>
   found === "moved" || (found.state === "stopped" && found.because === "moved");
+
+const sameContent = ({ id, name, note }: Version) => expect.objectContaining({ id, name, note });
 
 async function versionsOf({ adapters: { code }, repository }: Start) {
   const versions = (await code.versions([repository])).get(repository);
@@ -122,11 +126,16 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
         ...Object.fromEntries(before.documents),
         ...documents,
       });
+      expect(change.revision).toBe(after.revision);
     });
 
     it("writes a document whole: a field that is left out is gone", async () => {
       const start = await begin();
       await merge(start, write("sam", { retired: { on: "2026-12-29" } }));
+      expect((await start.adapters.code.read()).documents.get(garden)).toEqual({
+        ...gardenOf("sam"),
+        retired: { on: "2026-12-29" },
+      });
       await merge(start, write("sam"));
       const { documents } = await start.adapters.code.read();
       expect(documents.get(garden)).toEqual(gardenOf("sam"));
@@ -139,8 +148,11 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       const first = await proposed(start, write("sam"), revision);
       expect(await settled(start, first)).toMatchObject({ state: "merged" });
       const { documents } = await code.read();
-      const second = await proposed(start, write("lea", more), revision);
-      expect(wasLate(await settled(start, second))).toBe(true);
+      const elsewhere = { kind: "write", documents: { "people/kim.yaml": {} } } as const;
+      for (const late of [write("lea", more), elsewhere]) {
+        const second = await proposed(start, late, revision);
+        expect(wasLate(await settled(start, second))).toBe(true);
+      }
       expect((await code.read()).documents).toEqual(documents);
     });
 
@@ -149,7 +161,7 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       const { code } = start.adapters;
       const first = await merge(start, write("sam"));
       const second = await merge(start, write("lea"));
-      const list = (most: number) => code.changes({ repositories: [], last: most });
+      const list = (most: number) => code.changes({ ...asked, repositories: [], last: most });
       expect((await list(2)).map(({ id }) => id)).toEqual([second.id, first.id]);
       expect(await list(1)).toEqual([second]);
       expect(await code.change(first.id)).toEqual(first);
@@ -170,7 +182,7 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       expect(change).toMatchObject({ pressed, repository });
       expect(await versionsOf(start)).toEqual({
         live: preview,
-        previews: versions.previews.filter(({ id }) => id !== preview.id),
+        previews: versions.previews.filter(({ id }) => id !== preview.id).map(sameContent),
         older: [live, ...versions.older],
       });
       expect(await start.adapters.code.versions([another])).toEqual(elsewhere);
@@ -182,7 +194,8 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       const { repository, another } = start;
       const edit: Edit = { kind: "back", repository, version: before.id, live: live.id };
       const change = await merge(start, edit);
-      const list = (repositories: string[]) => start.adapters.code.changes({ repositories, last });
+      const list = (repositories: string[]) =>
+        start.adapters.code.changes({ ...asked, repositories });
       expect(await list([another, repository])).toContainEqual(change);
       expect((await list([another])).map(({ id }) => id)).not.toContain(change.id);
     });
@@ -194,7 +207,7 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       await merge(start, { kind: "back", repository, version: before.id, live: live.id });
       expect(await versionsOf(start)).toEqual({
         live: before,
-        previews: versions.previews,
+        previews: versions.previews.map(sameContent),
         older: [live, ...versions.older.slice(1)],
       });
       await merge(start, { kind: "back", repository, version: live.id, live: before.id });
@@ -216,19 +229,20 @@ export function keepsTheContractOfCode(tool: string, begin: Begin) {
       expect(await versionsOf(start)).toEqual(versions);
     });
 
-    it("puts nothing live when the documents changed since it was looked at", async () => {
+    it("counts only the changes of a person and of the projects they may look at", async () => {
       const start = await begin();
-      const { versions, live, preview } = await readyVersions(start);
-      const { revision } = await start.adapters.code.read();
-      await merge(start, write("sam"));
-      const edit: Edit = {
-        kind: "live",
-        repository: start.repository,
-        version: preview.id,
-        live: live.id,
-      };
-      expect(wasLate(await settled(start, await proposed(start, edit, revision)))).toBe(true);
-      expect(await versionsOf(start)).toEqual(versions);
+      const { code } = start.adapters;
+      const mine = await merge(start, write("sam"));
+      const { revision: base } = await code.read();
+      const others = { ...pressed, by: "lea", project: "shop" };
+      const saved = await code.save({ edit: write("lea"), base, pressed: others });
+      const theirs = await settled(start, saved);
+      const list = (by: string, projects: string[]) =>
+        code.changes({ by, projects, repositories: [], last: 1 });
+      expect(await list("sam", [])).toEqual([mine]);
+      expect(await list("sam", ["shop"])).toEqual([theirs]);
+      expect(await list("kim", ["garden"])).toEqual([mine]);
+      expect(await list("kim", [])).toEqual([]);
     });
 
     it("gives the versions of the repositories that were asked, and of no other", async () => {
@@ -252,6 +266,8 @@ export function keepsTheContractOfChecks(tool: string, begin: Begin) {
       if (saved === "moved") throw new Error("It was not saved");
       expect(await code.change(saved.id)).toEqual({ id: saved.id, pressed, state: "checking" });
       expect(await code.read()).toEqual(before);
+      const listed = async () => (await code.changes({ ...asked, repositories: [] }))[0];
+      expect(await listed()).toEqual(await code.change(saved.id));
       expect(await settled(start, saved, "types")).toEqual({
         id: saved.id,
         pressed,
@@ -259,6 +275,7 @@ export function keepsTheContractOfChecks(tool: string, begin: Begin) {
         because: "check",
         check: "types",
       });
+      expect(await listed()).toEqual(await code.change(saved.id));
       expect(await code.read()).toEqual(before);
     });
   });
@@ -268,8 +285,14 @@ export function keepsTheContractOfDelivery(tool: string, begin: Begin) {
   describe(`${tool}, as the delivery port, which follows every change`, () => {
     it.each<[Progress, Progress]>([
       [{ state: "building" }, { state: "works", at: "2026-12-29T12:03:00Z" }],
-      [{ state: "starting" }, { state: "failed", while: "building", error: "No code" }],
-      [{ state: "failed", while: "starting", error: "No answer" }, { state: "building" }],
+      [
+        { state: "starting" },
+        { state: "failed", while: "building", error: "No code", stillRuns: true },
+      ],
+      [
+        { state: "failed", while: "starting", error: "No answer", stillRuns: false },
+        { state: "building" },
+      ],
     ])("tells how far each merged change is, by its id: %o, %o", async (one, other) => {
       const start = await begin();
       const first = await merge(start, write("sam"));

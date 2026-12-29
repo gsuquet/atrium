@@ -1,5 +1,5 @@
 import type { Ask } from "./ask.ts";
-import type { Component, Project, ResourceType, Type } from "./description.ts";
+import type { Component, Place, Project, ResourceType, Type } from "./description.ts";
 import { type Obstacle, row } from "./path.ts";
 import type { PlaceAnswer, Where } from "./places.ts";
 import type { Row, Undo, Way } from "./ports.ts";
@@ -14,10 +14,10 @@ export const way = (text: string, path: string, answers: Way["answers"] = {}): W
 
 export const askPlatform = "ask the people who run the platform";
 
-export const retireWay = (world: World, project: string, what: string, more = ""): Undo =>
+export const retireWay = (world: World, project: string, what: string): Undo =>
   world.description.platform.notRetired.includes(project)
     ? { never: `Atrium does not retire anything of ${project}. You can undo it in Git.` }
-    : way(`Retire it${more}`, "retire", { what });
+    : way("Retire it", "retire", { what });
 
 export function noProject(world: World): Obstacle | undefined {
   if (world.projects.length > 0) return undefined;
@@ -34,7 +34,9 @@ export function noProject(world: World): Obstacle | undefined {
   if (seen.length > 0) {
     return {
       title: "You can look, not change",
-      text: seen.map(({ name, owner }) => `Ask ${owner}, who owns ${name}.`).join(" "),
+      text: seen
+        .map(({ name, owner }) => `Ask ${owner}, who owns ${name}, to let you change it.`)
+        .join(" "),
       way: way("Start a project of your own", "project"),
     };
   }
@@ -64,7 +66,7 @@ export function askProject(world: World, ask: Ask): Project {
   return world.project(
     ask.choice({
       key: "project",
-      label: "To which project",
+      label: "To which project?",
       choices: namesOf(world.projects),
       refused: [...broken].map(([name, { path, text }]) => ({
         value: name,
@@ -110,6 +112,9 @@ export function askPlace(
   });
   return possible.find(({ place }) => place.id === chosen) ?? first;
 }
+
+export const backupOf = (place: Place) =>
+  place.backups ? "Backed up every night" : "No backup yet";
 
 export const runsRow = ({ place }: PlaceAnswer): Row =>
   place.home ? row("Runs", place.name) : row("Runs on", place.name);

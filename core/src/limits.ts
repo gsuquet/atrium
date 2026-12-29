@@ -13,17 +13,18 @@ const bad = (text: string): Check => ({ state: "bad", text });
 export function costsOf(world: World, owner: string, added: number): Costs {
   if (added === 0) return { check: ok("It costs nothing more") };
   const mine = owner === world.who;
-  const whose = mine ? "All your projects" : `All projects of ${owner}`;
+  const whose = "All your projects";
   const limits = world.limitsOf(owner);
   const before = world.spent(owner);
   const after = cents(before + added);
   const missing = world.uncounted(owner);
   if (missing) {
+    const title = `${mine ? "Your costs" : `The costs of ${owner}`} cannot be counted`;
     return {
-      check: bad(`${whose} cannot be counted`),
+      check: bad(title),
       obstacle: {
-        title: `${whose} cannot be counted`,
-        text: `${missing} have a mistake. Correct it in Git, or ${askPlatform}.`,
+        title,
+        text: `${missing} Correct it in Git, or ${askPlatform}.`,
       },
     };
   }
@@ -52,6 +53,14 @@ export function projectsObstacle(world: World, owner: string): Obstacle | undefi
   if (!limits || has < limits.projects) return undefined;
   return {
     title: "You have reached your limit",
-    text: `You have ${has} of ${limits.projects} projects. Retire one, or ${askPlatform} for more.`,
+    text: `You can have ${limits.projects}, and you have ${has}. Retire one, or ${askPlatform} for more.`,
   };
+}
+
+export function aboveLimits(world: World, owner: string): boolean {
+  const limits = world.limitsOf(owner);
+  return (
+    limits !== undefined &&
+    (world.spent(owner) > limits.cost || world.owned(owner) > limits.projects)
+  );
 }

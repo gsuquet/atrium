@@ -34,7 +34,7 @@ it("keeps at home what reaches devices there", () => {
 it("puts it beside the project it talks to, even where that costs more", () => {
   expect(find({ beside: { place: "paid", project: "shop" }, types: ["web-app"] }).possible).toEqual(
     [
-      ["paid", "shop runs there, so they talk privately"],
+      ["paid", "shop runs there too"],
       ["cloud", "It talks to shop over the internet"],
       ["home", "It talks to shop over the internet"],
     ],

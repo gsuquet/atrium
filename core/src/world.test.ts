@@ -65,9 +65,13 @@ it("counts what a person spends on what still runs in every project they own", (
 it("says what cannot be counted for an owner", () => {
   expect(worldFor("lea").uncounted("lea")).toBeUndefined();
   const broken = { [`${shop}/components/orders.yaml`]: { type: "robot" } };
-  expect(worldFor("lea", broken).uncounted("lea")).toBe("The files of shop");
+  expect(worldFor("lea", broken).uncounted("lea")).toBe(
+    `${shop}/components/orders.yaml has a mistake.`,
+  );
   expect(worldFor("lea", broken).uncounted("sam")).toBeUndefined();
-  expect(worldFor("sam", { "people/lea.yaml": "none" }).uncounted("lea")).toBe("The limits");
+  expect(worldFor("sam", { "people/lea.yaml": "none" }).uncounted("lea")).toBe(
+    "people/lea.yaml has a mistake.",
+  );
 });
 
 it("gives the limits of the platform to an owner who has no file any more", () => {
@@ -84,4 +88,10 @@ it("tells a person only the faults of what they can change", () => {
   expect(paths("lea")).toEqual([`${shop}/components/orders.yaml`]);
   expect(paths("sam")).toHaveLength(2);
   expect(paths("kim")).toEqual([]);
+});
+
+it("does not name a project that a person cannot look at", () => {
+  const hidden = { "projects/hidden/project.yaml": { owner: "lea", privacy: "none" } };
+  expect(worldFor("sam", hidden).uncounted("lea")).toBe("A file of lea has a mistake.");
+  expect(worldFor("lea", hidden).faults).toHaveLength(1);
 });

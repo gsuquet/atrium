@@ -67,6 +67,7 @@ export interface Pressed {
   by: string;
   at: string;
   project: string;
+  thing: string;
   summary: string;
   steps: readonly [string, string];
   done: { title: string; rows: Row[] };
@@ -92,19 +93,26 @@ export type MergedChange = Extract<Change, { state: "merged" }>;
 
 export type Saved = { id: string } | "moved";
 
+export interface Listed {
+  by: string;
+  projects: readonly string[];
+  repositories: readonly string[];
+  last: number;
+}
+
 export interface Code extends Adapter {
   read(): Promise<Snapshot>;
   versions(repositories: readonly string[]): Promise<ReadonlyMap<string, Versions>>;
   save(proposal: Proposal): Promise<Saved>;
   change(id: string): Promise<Change | undefined>;
-  changes(asked: { repositories: readonly string[]; last: number }): Promise<Change[]>;
+  changes(asked: Listed): Promise<Change[]>;
 }
 
 export type Progress =
   | { state: "building" }
   | { state: "starting" }
   | { state: "works"; at: string }
-  | { state: "failed"; while: "building" | "starting"; error: string };
+  | { state: "failed"; while: "building" | "starting"; error: string; stillRuns: boolean };
 
 export interface Delivery extends Adapter {
   progress(changes: readonly MergedChange[]): Promise<ReadonlyMap<string, Progress>>;

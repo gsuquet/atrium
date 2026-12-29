@@ -3,7 +3,7 @@ export type { Document, Documents, Json } from "./documents.ts";
 export { follow, type Run, runs, type Step, type Stopped } from "./follow.ts";
 export type { Following, Who } from "./look.ts";
 export { bell, type Notice, notices, phone, type Settings } from "./notices.ts";
-export type { Obstacle } from "./path.ts";
+export { isObstacle, type Obstacle } from "./path.ts";
 export * from "./ports.ts";
 export { isPath, type PathId, type Preparation, type Shown } from "./prepare.ts";
 export {

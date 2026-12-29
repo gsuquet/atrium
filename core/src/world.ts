@@ -79,12 +79,19 @@ export function worldOf({
     const person = people.get(owner);
     return person ? person.limits : platform.limits;
   };
+  const ownerOf = (name: string) => faults.find((one) => one.path === projectPath(name))?.owner;
   const unreadable = (owner: string) => faults.filter((fault) => fault.owner === owner);
   const uncounted = (owner: string) => {
-    if (faults.some(({ path }) => path === personPath(owner))) return "The limits";
-    const names = [...broken].filter((name) => name && projects.get(name)?.owner === owner);
-    const name = names[0] ?? unreadable(owner)[0]?.project;
-    return name && `The files of ${name}`;
+    const mistake = faults.find(
+      ({ path, project: name }) =>
+        path === personPath(owner) ||
+        (name !== undefined && (projects.get(name)?.owner ?? ownerOf(name)) === owner),
+    );
+    if (!mistake) return undefined;
+    const { project: name, path } = mistake;
+    return name === undefined || right(name) !== undefined
+      ? `${path} has a mistake.`
+      : `A file of ${owner} has a mistake.`;
   };
   const spent = (owner: string) =>
     [...running(components), ...running(resources)]
@@ -116,7 +123,7 @@ export function worldOf({
     project,
     owned: (owner) =>
       [...projects.values()].filter((one) => one.owner === owner && !one.retired).length +
-      unreadable(owner).filter((fault) => fault.path === projectPath(fault.project ?? "")).length,
+      unreadable(owner).length,
     limitsOf,
     spent,
     uncounted,
@@ -126,5 +133,13 @@ export function worldOf({
 export const repositoryOf = ({ source }: Component) =>
   "repository" in source ? source.repository : undefined;
 
+export const sharing = (world: World, repository: string | undefined): Component[] =>
+  [...world.description.components.values()].filter(
+    (component) => repositoryOf(component)?.toLowerCase() === repository?.toLowerCase(),
+  );
+
 export const versionsOf = (world: World, component: Component): Versions =>
   world.versions.get(repositoryOf(component) ?? "") ?? { previews: [], older: [] };
+
+export const goesLive = (world: World, component: Component) =>
+  world.place(component.runs).previews && repositoryOf(component) !== undefined;

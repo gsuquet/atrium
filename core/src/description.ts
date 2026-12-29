@@ -21,6 +21,7 @@ export interface Place {
   name: string;
   home: boolean;
   previews: boolean;
+  backups: boolean;
   images: boolean;
   offers: ReadonlyMap<Type, number>;
 }
@@ -120,7 +121,7 @@ const limitsOf = (fields: Fields): Limits => ({
 function platformOf(fields: Fields): Platform {
   const places = fields.section("places");
   return {
-    domains: fields.texts("domains"),
+    domains: fields.texts("domains").map((domain) => domain.toLowerCase()),
     first: fields.oneOf("first", ["cheapest", "home"]),
     limits: limitsOf(fields.section("limits")),
     retiredDays: fields.whole("retired-days", 3650),
@@ -137,6 +138,7 @@ function platformOf(fields: Fields): Platform {
             name: place.text("name"),
             home: place.flag("home"),
             previews: place.flag("previews"),
+            backups: place.flag("backups"),
             images: place.flag("images"),
             offers: new Map(offered.map((type) => [type, offers.number(type)])),
           },
@@ -159,7 +161,7 @@ function personOf(name: string, fields: Fields, platform: Platform | undefined):
 function placeOf(fields: Fields, platform: Platform | undefined): string {
   const runs = fields.text("runs");
   if (platform && !platform.places.has(runs)) {
-    throw new Unreadable(`runs names a place that the platform does not have: ${runs}`);
+    throw new Unreadable(`runs is “${runs}”, and the platform does not have it`);
   }
   return runs;
 }
@@ -172,8 +174,23 @@ function retiredOf(fields: Fields): { retired?: Retired } {
   };
 }
 
+export function repositoryAt(address: string): string {
+  const [host = "", ...path] = address
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .split("/");
+  const name = path.join("/").replace(/\/$/, "");
+  return [
+    host
+      .toLowerCase()
+      .replace(/:(443|80)$/, "")
+      .replace(/\.$/, ""),
+    name.replace(/(\.git)+$/i, ""),
+  ].join("/");
+}
+
 function sourceOf(fields: Fields): Component["source"] {
-  if (fields.has("repository")) return { repository: fields.text("repository") };
+  if (fields.has("repository")) return { repository: repositoryAt(fields.text("repository")) };
   if (fields.has("image")) return { image: fields.text("image") };
   throw new Unreadable("repository or image is missing");
 }
@@ -191,7 +208,7 @@ export function readDocuments(documents: Documents): Description {
       return make(fieldsOf(documents.get(path)));
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
-      const owner = ownerIn(documents.get(path));
+      const owner = projectFile.test(path) ? ownerIn(documents.get(path)) : undefined;
       faults.push({
         path,
         ...(project === undefined ? {} : { project }),
@@ -204,7 +221,7 @@ export function readDocuments(documents: Documents): Description {
 
   const componentIn = (project: string, name: string) => {
     if (documents.has(partPath(project, "components", name))) return name;
-    throw new Unreadable(`to names a component that ${project} does not have: ${name}`);
+    throw new Unreadable(`to is “${name}”, and ${project} has no such component`);
   };
 
   const platform = read(platformPath, undefined, platformOf);

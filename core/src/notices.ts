@@ -3,7 +3,7 @@ import { latestRuns, type Run } from "./follow.ts";
 import { type Following, look } from "./look.ts";
 import type { Obstacle } from "./path.ts";
 import { keptUntil } from "./path-retire.ts";
-import type { Adapters } from "./ports.ts";
+import type { Adapters, Way } from "./ports.ts";
 import type { World } from "./world.ts";
 
 const levels = ["needs-you", "your-results", "later"] as const;
@@ -16,6 +16,8 @@ export interface Notice {
   text: string;
   button: string;
   stopsLive: boolean;
+  run?: string;
+  way?: Way;
 }
 
 export interface Settings {
@@ -26,10 +28,13 @@ export interface Settings {
 
 const sentence = (text: string) => `${text.replace(/\.+$/, "")}.`;
 
-const causeOf = ({ path, summary }: Run) => `${path}: ${summary}`;
-
 export function noticeOf(run: Run): Notice | undefined {
-  const about = { cause: causeOf(run), project: run.project, stopsLive: false };
+  const about = {
+    cause: run.thing,
+    project: run.project,
+    stopsLive: false,
+    run: run.id,
+  };
   if (run.state === "done") {
     return { ...about, level: "your-results", title: run.done.title, text: "", button: "See it" };
   }
@@ -38,27 +43,36 @@ export function noticeOf(run: Run): Notice | undefined {
   return {
     ...about,
     level: by === "check" ? "your-results" : "needs-you",
-    title: `${run.summary}: it stopped`,
+    title: `Not done: ${run.summary}`,
     text: `${sentence(why)} ${sentence(stays)}`,
     button: by === "git" ? "Try again" : "Look at it",
+    ...(by === "git" && run.again ? { way: run.again } : {}),
   };
 }
 
-const latest = (runs: readonly Run[]) =>
-  runs.filter((run, index) => runs.findIndex((one) => causeOf(one) === causeOf(run)) === index);
+const ends = ({ path }: Run) => path === "retire" || path === "bring";
+
+const overtakes = (later: Run, run: Run) =>
+  later.thing === run.thing &&
+  (later.by === run.by || (run.state === "stopped" && later.state === "done")) &&
+  (ends(later) || !ends(run));
+
+const current = (runs: readonly Run[]) =>
+  runs.filter((run, index) => !runs.slice(0, index).some((later) => overtakes(later, run)));
 
 const soon = 7;
 
 const deletions = (world: World): Notice[] =>
   keptUntil(world)
     .filter(({ until }) => until < addDays(world.today, soon))
-    .map(({ project, name, what, until }) => ({
+    .map(({ thing, project, name, until, back, first }) => ({
       level: "later",
-      cause: `retired ${what}`,
+      cause: `retired ${thing}`,
       project,
       title: `You can bring ${name} back until ${dayInWords(until)}`,
-      text: "After that, nothing of it is kept.",
-      button: "Bring it back",
+      text: `${first ? `Bring ${first} back first. ` : ""}After that day, nothing of it is kept.`,
+      button: back.text,
+      way: back,
       stopsLive: false,
     }));
 
@@ -71,8 +85,8 @@ export async function notices(
   const { world } = looked;
   const found = await latestRuns(adapters, world, last);
   if (!Array.isArray(found)) return found;
-  const mine = found.filter(({ by }) => by === world.who);
-  return [...latest(mine).flatMap((run) => noticeOf(run) ?? []), ...deletions(world)];
+  const mine = current(found).filter(({ by }) => by === world.who);
+  return [...mine.flatMap((run) => noticeOf(run) ?? []), ...deletions(world)];
 }
 
 export function bell(notices: readonly Notice[], muted: readonly string[]) {

@@ -28,6 +28,7 @@ export type Run = {
   id: string;
   path: string;
   project: string;
+  thing: string;
   summary: string;
   by: string;
   at: string;
@@ -44,11 +45,9 @@ function whyStopped(change: Pressed & Extract<ChangeState, { state: "stopped" }>
   if (change.because === "check") {
     return { by: "check", why: `The check “${change.check}” failed`, stays };
   }
-  return {
-    by: "git",
-    why: change.because === "moved" ? "Another change came first" : "Somebody closed it in Git",
-    stays,
-  };
+  return change.because === "moved"
+    ? { by: "git", why: "Another change came first", stays: "Nothing of this change was applied" }
+    : { by: "git", why: "Somebody closed it in Git", stays };
 }
 
 const finished = 3;
@@ -62,8 +61,8 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
 
 function runOf(change: Change, progress: Progress | undefined, who: string): Run {
   const { id, pressed } = change;
-  const { path, answers, project, summary, by, at, done, undo } = pressed;
-  const run = { id, path, project, summary, by, at };
+  const { path, answers, project, thing, summary, by, at, done, undo, stays } = pressed;
+  const run = { id, path, project, thing, summary, by, at };
   if (change.state === "checking") return { ...run, state: "saved", steps: stepsOf(pressed, 0) };
   if (change.state === "stopped") {
     return {
@@ -92,7 +91,9 @@ function runOf(change: Change, progress: Progress | undefined, who: string): Run
         stopped: {
           by: "delivery",
           why: progress.error,
-          stays: "It is saved in Git, but it does not work yet",
+          stays: progress.stillRuns
+            ? `It is saved in Git, but it did not happen. ${stays}`
+            : "It is saved in Git, but it is not finished. Look at what runs now",
         },
         undo,
       };
@@ -135,7 +136,16 @@ async function runsIn(
 }
 
 export const latestRuns = (adapters: Adapters, world: World, last: number) =>
-  runsIn(adapters, world, adapters.code.changes({ repositories: repositoriesOf(world), last }));
+  runsIn(
+    adapters,
+    world,
+    adapters.code.changes({
+      by: world.who,
+      projects: [...world.description.projects.keys()].filter(world.mayLook),
+      repositories: repositoriesOf(world),
+      last,
+    }),
+  );
 
 export async function runs(
   adapters: Adapters,

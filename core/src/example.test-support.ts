@@ -30,6 +30,7 @@ const everything: Record<string, Document> = {
       cloud: {
         name: "Cloudflare",
         previews: true,
+        backups: true,
         offers: {
           "web-app": 0,
           service: 0,

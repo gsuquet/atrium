@@ -2,13 +2,37 @@ import type { Component } from "./description.ts";
 import { type Obstacle, ok, type Path, row } from "./path.ts";
 import { componentNamed, namesOf, noProject, way } from "./path-common.ts";
 import type { Preview } from "./ports.ts";
-import { repositoryOf, versionsOf, type World } from "./world.ts";
+import { agree, list } from "./words.ts";
+import { goesLive, repositoryOf, sharing, versionsOf, type World } from "./world.ts";
 
-const hasPreviews = (world: World, component: Component) =>
-  world.place(component.runs).previews && repositoryOf(component) !== undefined;
+const sharesWithOthers = (world: World, component: Component) =>
+  sharing(world, repositoryOf(component)).some(({ project }) => !world.mayChange(project));
 
 export const previewed = (world: World) =>
-  world.components.filter((component) => hasPreviews(world, component));
+  world.components.filter(
+    (component) => goesLive(world, component) && !sharesWithOthers(world, component),
+  );
+
+function whyNoVersions(world: World, component: Component): string | undefined {
+  const { name } = component;
+  if (!goesLive(world, component)) {
+    return `${name} has no previews, so Atrium cannot change its versions yet.`;
+  }
+  return sharesWithOthers(world, component)
+    ? `A project of somebody else uses the repository of ${name} too. Change the version in Git.`
+    : undefined;
+}
+
+function together(world: World, component: Component): string[] {
+  const others = sharing(world, repositoryOf(component)).filter(
+    ({ name, retired }) => name !== component.name && !retired,
+  );
+  if (others.length === 0) return [];
+  const names = list(others.map(({ name }) => name));
+  return [
+    `${names} ${agree(others, "comes", "come")} from the same repository, and ${agree(others, "changes", "change")} too.`,
+  ];
+}
 
 function notReady({ checks, works, fits }: Preview): string | undefined {
   if (checks === "running") return "Its checks are still running. Try again when they are done.";
@@ -38,9 +62,7 @@ const refusedOf = (world: World, chosen: Component[], why: (name: string) => str
     .map((component) => ({
       value: component.name,
       text: component.name,
-      why: hasPreviews(world, component)
-        ? why(component.name)
-        : `${component.name} has no previews, so Atrium cannot change its versions yet.`,
+      why: whyNoVersions(world, component) ?? why(component.name),
     }));
 
 function repositoryNamed(component: Component): string {
@@ -54,7 +76,7 @@ function needsVersions(world: World): Obstacle | undefined {
   if (world.components.length > 0) {
     return {
       title: "Atrium cannot do this here yet",
-      text: "It works for components that have a preview for each branch.",
+      text: "It works for components that have a preview for each branch, from a repository that is yours. Until then, change the version in Git.",
     };
   }
   return {
@@ -66,7 +88,7 @@ function needsVersions(world: World): Obstacle | undefined {
 
 export const live: Path = {
   name: "Put it live",
-  gives: "What works in a preview, for everybody",
+  gives: "Makes a preview the version on Live",
   group: "Change",
   readsVersions: true,
   missing(world) {
@@ -88,7 +110,7 @@ export const live: Path = {
       world,
       ask.choice({
         key: "what",
-        label: "Which component",
+        label: "Which component?",
         choices: namesOf(components),
         refused: refusedOf(
           world,
@@ -100,7 +122,7 @@ export const live: Path = {
     const ready = readyOf(world, component);
     const chosen = ask.choice({
       key: "version",
-      label: "Which preview",
+      label: "Which preview?",
       choices: ready.map(({ id, name, note, address }) => ({
         value: id,
         text: name,
@@ -114,6 +136,7 @@ export const live: Path = {
     const { live: now } = versionsOf(world, component);
     return {
       project: component.project,
+      thing: component.name,
       summary: `Put ${preview.name} live on ${component.name}`,
       changes: [
         row("Goes live", preview.name),
@@ -125,7 +148,12 @@ export const live: Path = {
         ok("Every check passed"),
         ok("It fits with what is live now"),
       ],
-      warnings: [],
+      warnings: [
+        ...together(world, component),
+        ...(now && component.uses.length > 0
+          ? ["Going back later does not undo changes to data."]
+          : []),
+      ],
       edit: {
         kind: "live",
         repository: repositoryNamed(component),
@@ -140,7 +168,7 @@ export const live: Path = {
       stays: now ? `Live still runs ${now.name}` : "Nothing is live yet",
       undo: now
         ? way(`Go back to ${now.name}`, "back", { what: component.name, version: now.id })
-        : { never: `Nothing was live before. You can retire ${component.name}.` },
+        : { never: "Nothing was live before." },
     };
   },
 };
@@ -164,7 +192,7 @@ export const back: Path = {
       world,
       ask.choice({
         key: "what",
-        label: "Which component",
+        label: "Which component?",
         choices: namesOf(components),
         refused: refusedOf(
           world,
@@ -176,20 +204,23 @@ export const back: Path = {
     const { live: now, older } = versionsOf(world, component);
     const chosen = ask.choice({
       key: "version",
-      label: "To what was live before",
+      label: "To which version?",
       choices: older.map(({ id, name, note }) => ({ value: id, text: name, hint: note })),
     });
     const version = older.find(({ id }) => id === chosen);
     if (!now || !version) throw new Error(`${component.name} has no version ${chosen}`);
     return {
       project: component.project,
+      thing: component.name,
       summary: `Take ${component.name} back to ${version.name}`,
       changes: [row("On Live", `From ${now.name} to ${version.name}`)],
       checks: [ok(`${version.name} still exists`)],
-      warnings:
-        component.uses.length > 0
+      warnings: [
+        ...together(world, component),
+        ...(component.uses.length > 0
           ? ["Its data stays as it is now. Going back does not undo changes to data."]
-          : [],
+          : []),
+      ],
       edit: {
         kind: "back",
         repository: repositoryNamed(component),

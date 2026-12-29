@@ -60,7 +60,8 @@ const notAChoice = (value: string, choices: readonly Choice[]) =>
 const isList = (answer: unknown): answer is readonly string[] =>
   Array.isArray(answer) && answer.every((item) => typeof item === "string");
 
-export function questionnaire(answers: Answers) {
+export function questionnaire(given: Answers) {
+  const answers: Answers = typeof given === "object" && given !== null ? given : {};
   const questions: Question[] = [];
   const answered = (key: string): unknown =>
     Object.hasOwn(answers, key) ? answers[key] : undefined;
@@ -111,9 +112,9 @@ export function questionnaire(answers: Answers) {
     },
     several({ missing, ...asked }) {
       const answer = answered(asked.key);
-      const given = isList(answer) ? [...new Set(answer)] : [];
-      const found = asked.choices.filter(({ value }) => given.includes(value));
-      const wrong = given.find((value) => !found.some((good) => good.value === value));
+      const items = isList(answer) ? [...new Set(answer)] : [];
+      const found = asked.choices.filter(({ value }) => items.includes(value));
+      const wrong = items.find((value) => !found.some((good) => good.value === value));
       let fault = found.length === 0 ? missing : undefined;
       if (wrong !== undefined) fault = notAChoice(wrong, asked.choices);
       if (answer !== undefined && !isList(answer)) {
@@ -122,7 +123,7 @@ export function questionnaire(answers: Answers) {
       questions.push({
         ...asked,
         several: true,
-        value: given,
+        value: items,
         given: answer !== undefined,
         ...(fault === undefined ? {} : { fault }),
       });

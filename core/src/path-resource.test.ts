@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { shop } from "./example.test-support.ts";
-import { documentOf, prepareAs } from "./example-paths.test-support.ts";
+import { documentOf, homeShop, limited, prepareAs } from "./example-paths.test-support.ts";
 
 const storefrontFile = `${shop}/components/storefront.yaml`;
 
@@ -76,5 +76,27 @@ it("says why no place can hold it, before anything else", () => {
   expect(obstacle).toEqual({
     title: "Nothing can run this yet",
     text: "Cloudflare: it has no database yet. Change an answer, or ask the people who run the platform.",
+  });
+});
+
+it("keeps a resource of a home project at home", () => {
+  const changes = { [`${shop}/project.yaml`]: homeShop };
+  const asked = { project: "shop", what: "queue", use: ["orders"] };
+  expect(prepareAs("lea", "resource", asked, changes).row("Runs")).toBe("At home");
+  expect(prepareAs("lea", "resource", { ...asked, place: "cloud" }, changes).fault("place")).toBe(
+    "It would leave your home. Choose At home.",
+  );
+});
+
+it("counts against the limit of the owner, whoever adds it, and can be retired again", () => {
+  const changes = { "people/lea.yaml": limited(5, 8) };
+  const asked = { project: "shop", what: "queue", use: ["orders"], place: "paid" };
+  expect(prepareAs("sam", "resource", asked, changes).obstacle?.title).toBe(
+    "This is above the limit of lea",
+  );
+  expect(prepareAs("sam", "resource", asked).undo).toEqual({
+    text: "Retire it",
+    path: "retire",
+    answers: { what: "shop-queue" },
   });
 });

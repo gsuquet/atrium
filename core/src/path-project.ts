@@ -12,12 +12,6 @@ function privacyOf(audience: Audience, home: boolean): Privacy {
   return home ? "home" : "private";
 }
 
-const whoOpens: Record<Audience, string> = {
-  me: "Only you",
-  people: "You, and the members you add in Git",
-  everyone: "Nobody yet. Open an endpoint to let everyone in",
-};
-
 const priceOf = (cost: number) =>
   cost > 0
     ? `€0 while it is empty, about ${euros(cost)} a month with a first component`
@@ -37,11 +31,15 @@ export const project: Path = {
     });
     const audience = ask.choice<Audience>({
       key: "audience",
-      label: "Who can open it",
+      label: "Who can open it?",
       initial: "people",
       choices: [
-        { value: "me", text: "Only me", hint: "Nobody else can open it." },
-        { value: "people", text: "People I choose", hint: "They sign in." },
+        { value: "me", text: "Only me", hint: "Nobody else is in the project." },
+        {
+          value: "people",
+          text: "People I choose",
+          hint: "They sign in. You add them in Git, as members.",
+        },
         {
           value: "everyone",
           text: "Everyone",
@@ -67,7 +65,7 @@ export const project: Path = {
     const other =
       need === "project"
         ? world.project(
-            ask.choice({ key: "with", label: "Which project", choices: namesOf(world.projects) }),
+            ask.choice({ key: "with", label: "Which project?", choices: namesOf(world.projects) }),
           )
         : undefined;
     const home =
@@ -103,12 +101,18 @@ export const project: Path = {
     const limits = world.limitsOf(world.who);
     return {
       project: name,
+      thing: `project:${name}`,
       summary: `Start a project called ${name}`,
       changes: [
         row("New project", name),
         runsRow(chosen),
         row("Privacy", privacyNames[privacy]),
-        row("Has", place.previews ? "A preview for each branch, and Live" : "Test and Live"),
+        row(
+          "Has",
+          place.previews
+            ? "A preview for each branch, and Live"
+            : "Test. Atrium cannot put it live there yet",
+        ),
         row("Cost", priceOf(cost)),
       ],
       checks: [
@@ -131,7 +135,10 @@ export const project: Path = {
       steps: [`Its space ${onPlace(place)} is prepared`, `${name} is ready`],
       done: {
         title: `${name} is ready`,
-        rows: [runsRow(chosen), row("Who can open it", whoOpens[audience])],
+        rows: [
+          runsRow(chosen),
+          row("Who can open it", "Nobody yet. Open an endpoint to choose who"),
+        ],
       },
       stays: "Nothing changed",
       undo: retireWay(world, name, `project:${name}`),

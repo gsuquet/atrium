@@ -18,7 +18,7 @@ it("writes one file, with its owner, its privacy and where it runs", () => {
   });
   expect(row("Has")).toBe("A preview for each branch, and Live");
   expect(row("Cost")).toBe("€0 while it is empty");
-  expect(done("Who can open it")).toBe("You, and the members you add in Git");
+  expect(done("Who can open it")).toBe("Nobody yet. Open an endpoint to choose who");
   expect(undo).toEqual({
     text: "Retire it",
     path: "retire",
@@ -41,7 +41,7 @@ it("runs at home what only its owner opens", () => {
     audience: "me",
   });
   expect(written).toMatchObject({ "projects/garden/project.yaml": { runs: "home" } });
-  expect(done("Who can open it")).toBe("Only you");
+  expect(done("Who can open it")).toBe("Nobody yet. Open an endpoint to choose who");
   expect(warnings).toEqual([]);
   expect(prepareAs("sam", "project", { name: "garden", audience: "everyone" }).warnings).toEqual(
     [],
@@ -57,7 +57,7 @@ it("runs beside the project it talks to, and says what a first component would c
   );
   expect(written).toMatchObject({ "projects/garden/project.yaml": { runs: "paid" } });
   expect(row("Cost")).toBe("€0 while it is empty, about €3 a month with a first component");
-  expect(row("Has")).toBe("Test and Live");
+  expect(row("Has")).toBe("Test. Atrium cannot put it live there yet");
 });
 
 it("does not offer a project to talk to when there is none", () => {
@@ -77,7 +77,7 @@ it("opens to nobody yet, and warns that an open project at home needs the intern
     "Everyone can open it, but only while the internet at your home works.",
   ]);
   expect(written).toMatchObject({ "projects/garden/project.yaml": { privacy: "public" } });
-  expect(done("Who can open it")).toBe("Nobody yet. Open an endpoint to let everyone in");
+  expect(done("Who can open it")).toBe("Nobody yet. Open an endpoint to choose who");
 });
 
 it("refuses a name that is taken, also by a retired project or by one that cannot be read", () => {
@@ -95,7 +95,7 @@ it("refuses a name that is taken, also by a retired project or by one that canno
 it("stops at the number of projects a person can have, retired ones aside", () => {
   const file = "projects/yard/project.yaml";
   expect(prepareAs("kim", "project", {}, { [file]: yard }).obstacle?.text).toContain(
-    "You have 1 of 1 projects",
+    "You can have 1, and you have 1.",
   );
   expect(
     prepareAs("kim", "project", { name: "garden" }, { [file]: { ...yard, retired } }).state,

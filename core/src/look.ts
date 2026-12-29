@@ -1,4 +1,10 @@
-import { type Description, personPath, platformPath, readDocuments } from "./description.ts";
+import {
+  type Description,
+  type Platform,
+  personPath,
+  platformPath,
+  readDocuments,
+} from "./description.ts";
 import type { Obstacle } from "./path.ts";
 import { previewed } from "./path-versions.ts";
 import type { Adapters } from "./ports.ts";
@@ -27,26 +33,29 @@ export const silent = ({ code }: Adapters, text: string): Obstacle => ({
 
 export const unchanged = "Nothing changed. Try again in a moment.";
 
-function accessObstacle(description: Description, who: Who): Obstacle | undefined {
-  const { platform, people, faults } = description;
-  const faultIn = (path: string) => faults.find((fault) => fault.path === path)?.text;
-  if (!platform) {
-    return {
-      title: "The platform cannot be read",
-      text: `${platformPath}: ${faultIn(platformPath)}. Correct it in Git first.`,
-    };
-  }
-  if (people.has(who.name)) return undefined;
-  const fault = faultIn(personPath(who.name));
-  return fault
-    ? {
-        title: "Your access cannot be read",
-        text: `${fault}. Ask the people who run the platform.`,
-      }
-    : {
-        title: `${who.name} has no access yet`,
-        text: "Ask the people who run the platform to let you in.",
-      };
+const mistake = (path: string, text = "") => ({
+  title: `${path} has a mistake`,
+  text: "Ask the people who run the platform to correct it in Git.",
+  detail: `${path}: ${text}`,
+});
+
+function access(
+  { platform, people, faults }: Description,
+  { name }: Who,
+): { platform: Platform } | { obstacle: Obstacle } {
+  const faultIn = (path: string) => faults.find((fault) => fault.path === path);
+  if (!platform) return { obstacle: mistake(platformPath, faultIn(platformPath)?.text) };
+  if (people.has(name)) return { platform };
+  const path = personPath(name);
+  const fault = faultIn(path);
+  return {
+    obstacle: fault
+      ? mistake(path, fault.text)
+      : {
+          title: `${name} has no access yet`,
+          text: "Ask the people who run the platform to let you in.",
+        },
+  };
 }
 
 export async function look(
@@ -57,9 +66,9 @@ export async function look(
   if (!read) return { obstacle: silent(adapters, unchanged) };
   const { revision, documents } = read.value;
   const description = readDocuments(documents);
-  const { platform } = description;
-  const obstacle = accessObstacle(description, who);
-  if (obstacle || !platform) return { obstacle: obstacle ?? silent(adapters, unchanged) };
+  const found = access(description, who);
+  if ("obstacle" in found) return found;
+  const { platform } = found;
   const today = now.slice(0, 10);
   return {
     revision,

@@ -2,6 +2,7 @@ import {
   type Adapters,
   type Answers,
   follow,
+  isObstacle,
   notices,
   type PathId,
   prepare,
@@ -17,7 +18,7 @@ const now = "2026-12-29T12:00:00Z";
 
 async function look(adapters: Adapters, name: string, id: string): Promise<Run> {
   const run = await follow(adapters, { who: { name, agent: false }, id, now });
-  if (!run || "title" in run) throw new Error(`No run ${id}`);
+  if (!run || isObstacle(run)) throw new Error(`No run ${id}`);
   return run;
 }
 
@@ -38,7 +39,7 @@ async function walk(
 }
 
 async function undo(adapters: Adapters, name: string, run: Run): Promise<Run> {
-  if (run.state !== "done" || "never" in run.undo) throw new Error("It cannot be undone");
+  if (!("undo" in run) || !run.undo || "never" in run.undo) throw new Error("It cannot be undone");
   const { path, answers }: Way = run.undo;
   return walk(adapters, name, path as PathId, answers);
 }
@@ -105,14 +106,22 @@ it("follows a change from the press until it works, and can try again after a fa
 it("offers the way back, not another try, when what was merged does not work", async () => {
   const { adapters, deliver } = createPretend();
   const { id } = await walk(adapters, "lea", "live", {});
-  deliver(id, { state: "failed", while: "starting", error: "No answer after 60 s" });
+  deliver(id, {
+    state: "failed",
+    while: "starting",
+    error: "No answer after 60 s",
+    stillRuns: true,
+  });
   expect(await look(adapters, "lea", id)).toMatchObject({
     state: "stopped",
     undo: { path: "back", answers: { version: "c3" } },
   });
   const asked = { who: { name: "lea", agent: false }, now, last: 50 };
   expect(await runs(adapters, asked)).toHaveLength(1);
+
   expect(await notices(adapters, asked)).toMatchObject([
     { level: "needs-you", text: expect.stringContaining("It is saved in Git") },
   ]);
+  await undo(adapters, "lea", await look(adapters, "lea", id));
+  expect(await notices(adapters, asked)).toMatchObject([{ level: "your-results" }]);
 });

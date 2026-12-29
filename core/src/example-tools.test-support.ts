@@ -24,6 +24,7 @@ export const pressed: Pressed = {
   by: "lea",
   at: "2026-12-29T12:00:00Z",
   project: "shop",
+  thing: "storefront",
   summary: "Retire storefront",
   steps: ["Its place is freed", "storefront stops"],
   done: { title: "storefront is retired", rows: [] },

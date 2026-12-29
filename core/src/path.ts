@@ -12,6 +12,7 @@ export interface Obstacle {
 
 export interface Plan {
   project: string;
+  thing: string;
   summary: string;
   changes: Row[];
   checks: Check[];

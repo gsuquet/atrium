@@ -3,7 +3,7 @@ import { type Audience, type Component, type Project, partPath } from "./descrip
 import { documentAt, ok, type Path, row, write } from "./path.ts";
 import { componentNamed, namesOf, noProject, way } from "./path-common.ts";
 import { peopleOf, upper } from "./words.ts";
-import type { World } from "./world.ts";
+import { goesLive, type World } from "./world.ts";
 
 const widest = ["platform", "projects", "sign-in", "internet"] as const;
 const reaches: Record<Audience, number> = {
@@ -14,12 +14,14 @@ const reaches: Record<Audience, number> = {
   internet: 4,
 };
 
-function closedTo({ name, privacy }: Project, audience: Audience): string | undefined {
+const inGit = "Its owner can change the privacy in Git.";
+
+export function closedTo({ name, privacy }: Project, audience: Audience): string | undefined {
   if (audience === "internet" && privacy !== "public") {
-    return `${name} is not public, so it cannot open to everyone.`;
+    return `${name} is not public, so it cannot open to everyone. ${inGit}`;
   }
   return audience === "sign-in" && privacy === "home"
-    ? `${name} stays at home, so it cannot open to the internet.`
+    ? `${name} stays at home, so it cannot open to the internet. ${inGit}`
     : undefined;
 }
 
@@ -63,12 +65,17 @@ function freeAddress(world: World, component: Component, end: string): string {
   return address;
 }
 
+const underDomain = (world: World, address: string) =>
+  world.description.platform.domains.some(
+    (domain) => address === domain || address.endsWith(`.${domain}`),
+  );
+
 function addressFault(world: World, address: string, component: Component): string | undefined {
   const { domains } = world.description.platform;
   if (!isAddress(address)) {
     return `Write a full address, for example ${component.name}.${domains[0]}.`;
   }
-  if (!domains.some((domain) => address === domain || address.endsWith(`.${domain}`))) {
+  if (!underDomain(world, address)) {
     return `Atrium can only open addresses under ${domains.join(" or ")}.`;
   }
   return isFree(world, address, component)
@@ -100,12 +107,12 @@ export const endpoint: Path = {
   plan(world, ask) {
     const component = componentNamed(
       world,
-      ask.choice({ key: "what", label: "To which component", choices: namesOf(answering(world)) }),
+      ask.choice({ key: "what", label: "To which component?", choices: namesOf(answering(world)) }),
     );
     const project = world.project(component.project);
     const audience = ask.choice({
       key: "who",
-      label: "Who can reach it",
+      label: "Who can reach it?",
       hint: "Its own project can always reach it.",
       ...audiencesFor(project),
     });
@@ -124,25 +131,32 @@ export const endpoint: Path = {
 
     const path = partPath(component.project, "endpoints", address);
     const before = world.description.endpoints.get(address);
+    const led = before && world.description.components.get(before.to);
     const people = peopleOf(audience, project.owner);
     return {
       project: component.project,
-      summary: `Open ${component.name} to ${people}`,
+      thing: address,
+      summary: `Open ${address} to ${people}`,
       changes: [
         row(before ? "Opens again" : "New address", address),
         ...(before && before.to !== component.name ? [row("Led before to", before.to)] : []),
-        row("Leads to", component.name),
+        row("Leads to", goesLive(world, component) ? component.name : `${component.name}, on Test`),
         row("Open to", upper(people)),
       ],
       checks: [
         ok(before ? "The address is still yours" : "The address is free"),
         ok(`The privacy of ${component.project} allows it`),
       ],
-      warnings: audience === "internet" ? [openWarning(address)] : [],
+      warnings: [
+        ...(audience === "internet" ? [openWarning(address)] : []),
+        ...(led?.retired && led.name !== component.name
+          ? [`${led.name} will not get this address back when you bring it back.`]
+          : []),
+      ],
       edit: write({
         [path]: { ...documentAt(world, path), to: component.name, "open-to": audience },
       }),
-      steps: ["The certificate is made", `${address} answers`],
+      steps: ["The address is made safe", `${address} answers`],
       done: { title: `${address} is open`, rows: [row("Open to", upper(people))] },
       stays: `${component.name} goes on running, without this address`,
       undo: way("Close it again", "reach", { what: address, who: "nobody" }),
@@ -172,7 +186,7 @@ export const reach: Path = {
   plan(world, ask) {
     const address = ask.choice({
       key: "what",
-      label: "Which address",
+      label: "Which address?",
       choices: namesOf(world.endpoints),
     });
     const found = world.endpoints.find(({ name }) => name === address);
@@ -184,7 +198,7 @@ export const reach: Path = {
     const today = { value: openTo, text: upper(peopleOf(openTo, owner)) };
     const audience = ask.mustChoose<Audience>({
       key: "who",
-      label: "Who can reach it",
+      label: "Who can reach it?",
       hint: `Today: ${peopleOf(openTo, owner)}.`,
       missing: "Choose who can reach it.",
       choices: [...choices, { value: "nobody" as const, text: "Nobody, close it" }].filter(
@@ -199,12 +213,17 @@ export const reach: Path = {
     const closes = audience === "nobody";
     const from = peopleOf(openTo, owner);
     const people = peopleOf(audience, owner);
-    const lost = closedTo(project, openTo);
+    const lost =
+      closedTo(project, openTo) ??
+      (closes && !underDomain(world, address)
+        ? `The platform does not have the domain of ${address} any more.`
+        : undefined);
     const back = closes
       ? way("Open it again", "endpoint", { what: to, name: address, who: openTo })
       : way("Put it back", "reach", { what: address, who: openTo });
     return {
       project: found.project,
+      thing: address,
       summary: closes ? `Close ${address}` : `Open ${address} to ${people}`,
       changes: [
         row("Address", address),
@@ -226,7 +245,7 @@ export const reach: Path = {
         rows: [row("It leads to", to)],
       },
       stays: `${address} stays open to ${from}`,
-      undo: lost ? { never: `${lost} It was opened before that.` } : back,
+      undo: lost ? { never: `You cannot undo this. ${lost}` } : back,
     };
   },
 };

@@ -96,14 +96,14 @@ export function prepareIn(world: World, id: PathId, answers: Answers): Prepared 
   if (extra.length > 0) {
     const plural = extra.length > 1;
     return blocked(id, questions, {
-      title: `Atrium does not need the answer${plural ? "s" : ""} ${extra.join(", ")} here`,
+      title: `Atrium does not need the answer${plural ? "s" : ""} “${extra.join("”, “")}” here`,
       text: `Leave ${plural ? "them" : "it"} out, or change the answers before ${plural ? "them" : "it"}.`,
     });
   }
 
   const shown = shownOf(plan);
   if (plan.obstacle) return blocked(id, questions, plan.obstacle, shown);
-  const { project: of, summary, steps, done, stays, undo, edit, toType } = plan;
+  const { project: of, thing, summary, steps, done, stays, undo, edit, toType } = plan;
   const resolved = Object.fromEntries(questions.map(({ key, value }) => [key, value]));
   return {
     preparation: {
@@ -116,7 +116,17 @@ export function prepareIn(world: World, id: PathId, answers: Answers): Prepared 
     },
     press: {
       edit,
-      pressed: { path: id, answers: resolved, project: of, summary, steps, done, stays, undo },
+      pressed: {
+        path: id,
+        answers: resolved,
+        project: of,
+        thing,
+        summary,
+        steps,
+        done,
+        stays,
+        undo,
+      },
       ...(toType === undefined ? {} : { toType }),
     },
   };

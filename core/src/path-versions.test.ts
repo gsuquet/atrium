@@ -40,11 +40,39 @@ describe("Put it live", () => {
     expect(prepareAs("lea", "live", { version }).fault("version")).toBe(fault);
   });
 
+  it("names what else changes with a shared repository", () => {
+    const path = `${shop}/components/orders.yaml`;
+    const shared = { [path]: { ...documentOf(path), repository: `https://${storefront}.git` } };
+    const warning = "orders comes from the same repository, and changes too.";
+    for (const id of ["live", "back"] as const) {
+      expect(prepareAs("lea", id, { what: "storefront" }, shared).warnings).toEqual([warning]);
+    }
+  });
+
+  it("does not touch a repository that a project of somebody else uses too", () => {
+    const mirror = { type: "web-app", repository: storefront, runs: "cloud" };
+    const changes = {
+      [`${shop}/project.yaml`]: { ...paidShop, members: {} },
+      "projects/blog/components/mirror.yaml": mirror,
+    };
+    for (const id of ["live", "back"] as const) {
+      expect(prepareAs("sam", id, { what: "mirror" }, changes).press).toBeUndefined();
+      expect(prepareAs("lea", id, {}, changes).press).toBeUndefined();
+    }
+  });
+
+  it("says before the press that going back leaves the data", () => {
+    const using = { [file]: { ...documentOf(file), uses: ["shop-db"] } };
+    expect(prepareAs("lea", "live", {}, using).warnings).toEqual([
+      "Going back later does not undo changes to data.",
+    ]);
+  });
+
   it("cannot go back from a first version", () => {
     const found = versions.get(storefront);
     const held = new Map([[storefront, { previews: found?.previews ?? [], older: [] }]]);
     const { undo, press } = prepareAs("lea", "live", {}, {}, { held });
-    expect(undo).toEqual({ never: "Nothing was live before. You can retire storefront." });
+    expect(undo).toEqual({ never: "Nothing was live before." });
     expect(press?.edit).not.toHaveProperty("live");
   });
 
@@ -115,6 +143,14 @@ describe("Go back a version", () => {
     const using = { [file]: { ...documentOf(file), uses: ["shop-db"] } };
     expect(prepareAs("lea", "back", {}, using).warnings).toHaveLength(1);
     expect(prepareAs("lea", "back").warnings).toEqual([]);
+  });
+
+  it("needs a version that is live now", () => {
+    const older = versions.get(storefront)?.older ?? [];
+    const held = new Map([[storefront, { previews: [], older }]]);
+    expect(prepareAs("lea", "back", {}, {}, { held }).obstacle?.title).toBe(
+      "There is no older version yet",
+    );
   });
 
   it("says that there is no older version yet, or no project", () => {
