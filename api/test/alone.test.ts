@@ -113,6 +113,16 @@ describe("Atrium with its own key", () => {
     ]);
   });
 
+  it("takes no key that can write for who has no access, or not the right", async () => {
+    const { github, askAs, walk, jsonAs } = await start();
+    await walk("lea", "project", answers);
+    const before = github.keysGiven.length;
+    await askAs("kim", "paths/project/press", { answers, seen: "" });
+    const wanted = { what: "project:garden" };
+    await jsonAs("sam", "paths/retire/press", { answers: wanted, seen: "", typed: "garden" });
+    expect(github.keysGiven).toHaveLength(before);
+  });
+
   it("does nothing without the right, although its key could", async () => {
     const { github, walk, jsonAs } = await start();
     await walk("lea", "project", answers);
@@ -168,6 +178,7 @@ describe("Atrium with its own key", () => {
       { PEOPLE: "sam" },
       { PEOPLE: "[]" },
       { PEOPLE: '{"a":1}' },
+      { PEOPLE: '{"lea@example.com":"lea","Lea@example.com":"sam"}' },
       { TEAM_DOMAIN: "example" },
     ]) {
       expect((await askWith(pass, "me", undefined, { ...all, ...wrong })).status).toBe(503);

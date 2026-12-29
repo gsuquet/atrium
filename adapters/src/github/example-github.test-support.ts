@@ -48,6 +48,7 @@ export interface GitHubStart {
   files?: Files;
   checks?: readonly string[];
   upToDate?: boolean;
+  strictWithoutChecks?: boolean;
   mergesItself?: boolean;
   hides?: "checks" | "pull requests" | "rules" | "everything";
   people?: Readonly<Record<string, Person>>;
@@ -67,6 +68,15 @@ const bytesOf = (base64: string) => new TextDecoder().decode(Uint8Array.fromBase
 const isRed = (conclusion: string | null) => conclusion === "FAILURE" || conclusion === "ERROR";
 const notAllowed = () => new Fault("FORBIDDEN", "Resource not accessible by personal access token");
 
+const strictRuleWithoutChecks = {
+  type: "REQUIRED_STATUS_CHECKS",
+  parameters: {
+    __typename: "RequiredStatusChecksParameters",
+    strictRequiredStatusChecksPolicy: true,
+    requiredStatusChecks: [],
+  },
+};
+
 interface Listing {
   first: number;
   after?: string;
@@ -77,6 +87,7 @@ export function exampleGitHub({
   files = {},
   checks = [],
   upToDate = checks.length > 0,
+  strictWithoutChecks = false,
   mergesItself = true,
   hides,
   people: known = { "key-of-sam": { login: "sam", rights: "merge" } },
@@ -216,6 +227,7 @@ export function exampleGitHub({
                   requiredStatusChecks: checks.map((context) => ({ context })),
                 },
               },
+              ...(strictWithoutChecks ? [strictRuleWithoutChecks] : []),
             ]
           : [];
       return { nodes: nodes.slice(0, first) };

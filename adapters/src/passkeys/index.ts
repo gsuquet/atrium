@@ -1,5 +1,5 @@
 import type { Confirmed, Passkeys, SignIn } from "@atrium/core";
-import { type Made, madeIn, type Signed, sha256, signedIn, verifies } from "./webauthn.ts";
+import { type Made, madeIn, type Signed, signedIn, verifies } from "./webauthn.ts";
 
 export interface Passkey {
   id: string;
@@ -20,9 +20,15 @@ const longest = 5 * 60_000;
 const most = 10;
 const adding = "add a passkey";
 
-async function challengeAt(at: number, person: string, what: string): Promise<string> {
-  const hash = await sha256(new TextEncoder().encode(JSON.stringify([at, person, what])));
-  return new TextEncoder().encode(`${at}.${hash.toBase64(url)}`).toBase64(url);
+const seal = { name: "HMAC", hash: "SHA-256" };
+const purpose = "the challenge of a passkey in Atrium";
+const encoded = (text: string) => new TextEncoder().encode(text);
+
+async function challengeAt(secret: string, at: number, person: string, what: string) {
+  const key = await crypto.subtle.importKey("raw", encoded(secret), seal, false, ["sign"]);
+  const said = encoded(JSON.stringify([purpose, at, person, what]));
+  const sealed = new Uint8Array(await crypto.subtle.sign(seal, key, said));
+  return encoded(`${at}.${sealed.toBase64(url)}`).toBase64(url);
 }
 
 function timeIn(challenge: string): number {
@@ -34,18 +40,20 @@ function timeIn(challenge: string): number {
   }
 }
 
-async function answersNow(challenge: string, person: string, what: string, now: string) {
-  const at = timeIn(challenge);
-  const age = Date.parse(now) - at;
-  return age >= 0 && age <= longest && challenge === (await challengeAt(at, person, what));
-}
-
 export function createPasskeys(
   kept: KeptPasskeys,
   origin: string,
+  secret: string,
 ): Pick<SignIn, "confirms"> & { passkeys: Passkeys } {
+  async function answersNow(challenge: string, person: string, what: string, now: string) {
+    const at = timeIn(challenge);
+    const age = Date.parse(now) - at;
+    const isRecent = age >= 0 && age <= longest;
+    return isRecent && challenge === (await challengeAt(secret, at, person, what));
+  }
+
   const asking = async (person: string, what: string, now: string, known: readonly Passkey[]) => ({
-    challenge: await challengeAt(Date.parse(now), person, what),
+    challenge: await challengeAt(secret, Date.parse(now), person, what),
     passkeys: known.map(({ id }) => id),
   });
 

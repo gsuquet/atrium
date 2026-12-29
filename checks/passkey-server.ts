@@ -14,7 +14,10 @@ const pretend = openPretend("sam");
 const app = createApp((request) => {
   const { adapters, who } = pretend();
   const { origin } = new URL(request.url);
-  const signIn = { ...adapters["sign-in"], ...createPasskeys(kept, origin) };
+  const signIn = {
+    ...adapters["sign-in"],
+    ...createPasskeys(kept, origin, "a secret for the checks"),
+  };
   return { adapters: { ...adapters, "sign-in": signIn }, who };
 });
 const site = withWebsite((request) => app.fetch(request), "website/dist");

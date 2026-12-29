@@ -13,11 +13,15 @@ export function createGitHub({
   pause = wait,
   now = Date.now,
   alone = false,
+  tokenToWrite,
   ...connection
-}: Connection & { repository: string } & Partial<Pick<Setting, "pause" | "now" | "alone">>) {
+}: Connection & { repository: string; tokenToWrite?: Connection["token"] } & Partial<
+    Pick<Setting, "pause" | "now" | "alone">
+  >) {
   const ask = connectTo(connection);
+  const askToWrite = tokenToWrite ? connectTo({ ...connection, token: tokenToWrite }) : ask;
   return {
-    code: createCode({ ask, repository, pause, now, alone, tell: connection.tell }),
+    code: createCode({ ask, askToWrite, repository, pause, now, alone, tell: connection.tell }),
     visitor: () => visitorOf(ask, repository),
   };
 }

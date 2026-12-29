@@ -5,7 +5,7 @@ import { createAccess, type KeptCertificates } from "./index.ts";
 
 let clock = Date.parse("2026-12-29T12:00:00Z");
 const now = () => clock;
-const people = { "lea@example.com": "lea", "Sam@Example.com": "sam" };
+const people = { "lea@example.com": "lea", "Sam@Example.com": "sam", "kim@example.com": "kim" };
 
 async function start() {
   const access = await exampleAccess(now);
@@ -35,7 +35,7 @@ describe("Who Cloudflare Access lets in", () => {
   });
 
   it("has no access without such a name, whatever address they have", async () => {
-    for (const email of ["lea@example.org", "lea", "constructor"]) {
+    for (const email of ["lea@example.org", "lea", "constructor", "\u212aim@example.com"]) {
       const found = await visitor(await shared.sign({ email }));
       expect(found?.name).toBe(email);
       expect(await found?.signIn.groupsOf(email)).toBeUndefined();
@@ -67,6 +67,13 @@ describe("Who Cloudflare Access lets in", () => {
   ];
   it.each(wrong)("shows no pass %s", async (_, claims, head) => {
     expect(await visitor(await shared.sign(claims, head))).toBeUndefined();
+  });
+
+  it("shows no pass that says nothing", async () => {
+    const [head] = (await shared.sign()).split(".");
+    for (const body of ["null", "1", "[]"]) {
+      expect(await visitor(`${head}.${btoa(body).replaceAll("=", "")}.YQ`)).toBeUndefined();
+    }
   });
 
   it("shows a pass that nobody changed", async () => {

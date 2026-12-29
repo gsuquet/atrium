@@ -44,7 +44,7 @@ function readParts(token: string) {
     const [{ alg, kid }, claims] = [head, body].map((part) =>
       JSON.parse(new TextDecoder().decode(bytesIn(part))),
     );
-    if (alg !== "RS256" || typeof kid !== "string") return undefined;
+    if (alg !== "RS256" || typeof kid !== "string" || !claims) return undefined;
     const said = new TextEncoder().encode(`${head}.${body}`);
     return { kid, claims: claims as Claims, said, signature: bytesIn(signature) };
   } catch {
@@ -52,8 +52,11 @@ function readParts(token: string) {
   }
 }
 
+export const inSmallLetters = (email: string) =>
+  email.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
 const namedIn = (people: Readonly<Record<string, string>>, email: string) =>
-  Object.entries(people).find(([one]) => one.toLowerCase() === email.toLowerCase())?.[1];
+  Object.entries(people).find(([one]) => inSmallLetters(one) === inSmallLetters(email))?.[1];
 
 const groupsIn = ({ custom }: Claims): string[] => {
   const groups = custom?.groups;

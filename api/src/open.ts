@@ -33,9 +33,6 @@ const notYet: Delivery = {
 const keyIn = (request: Request) =>
   /^bearer +(\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
 
-const isPress = (request: Request) =>
-  request.method === "POST" && new URL(request.url).pathname.endsWith("/press");
-
 const noSignIn = (error: unknown): SignIn => ({
   tool,
   works: async () => false,
@@ -51,16 +48,17 @@ function openAlone(
   const fetch = given ? { fetch: given } : {};
   const { visitor } = createAccess({ ...access, kept: memory.certificates, ...fetch });
 
-  const adaptersFor = (request: Request, signIn: SignIn): Adapters => {
-    const token = keyOf({
-      app,
+  const adaptersFor = (signIn: SignIn): Adapters => {
+    const keyTo = (may: "read" | "write") =>
+      keyOf({ app, repository, may, kept: memory.keys, tell, ...fetch });
+    const { code } = createGitHub({
+      token: keyTo("read"),
+      tokenToWrite: keyTo("write"),
       repository,
-      may: isPress(request) ? "write" : "read",
-      kept: memory.keys,
       tell,
+      alone: true,
       ...fetch,
     });
-    const { code } = createGitHub({ token, repository, tell, alone: true, ...fetch });
     return { ...pretend().adapters, code, delivery: notYet, "sign-in": signIn };
   };
 
@@ -71,9 +69,10 @@ function openAlone(
       const found = await visitor(assertion);
       if (!found) return undefined;
       const { origin } = new URL(request.url);
-      const signIn = { ...found.signIn, ...createPasskeys(toldWhenAway(passkeys, tell), origin) };
+      const confirming = createPasskeys(toldWhenAway(passkeys, tell), origin, app.privateKey);
+      const signIn = { ...found.signIn, ...confirming };
       const who = { name: found.name, agent: false };
-      return { adapters: adaptersFor(request, signIn), who };
+      return { adapters: adaptersFor(signIn), who };
     } catch (error) {
       tell({ doing: "sign in", milliseconds: 0, fault: String(error) });
       const who = { name: "", agent: false };

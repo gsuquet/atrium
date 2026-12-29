@@ -34,7 +34,13 @@ function start({
   const keyFor = (may: "read" | "write") =>
     keyOf({ ...shared, app: { ...app, installation, privateKey }, may, kept });
   const codeFor = (may: "read" | "write") =>
-    createGitHub({ ...shared, token: keyFor(may), alone: true, pause: async () => {} }).code;
+    createGitHub({
+      ...shared,
+      token: keyFor("read"),
+      tokenToWrite: keyFor(may),
+      alone: true,
+      pause: async () => {},
+    }).code;
   return { github, told, keyFor, codeFor };
 }
 
@@ -128,6 +134,10 @@ it.each([
   ["no check is required", { checks: [] }],
   ["the rules are hidden", { hides: "rules" }],
   ["changes made side by side could both go in", { upToDate: false }],
+  [
+    "only a rule without checks asks for the newest state",
+    { upToDate: false, strictWithoutChecks: true },
+  ],
   ["GitHub may not merge by itself", { mergesItself: false }],
 ] satisfies [string, GitHubStart][])(
   "writes nothing with its own key when %s",
@@ -138,8 +148,21 @@ it.each([
     const { revision: base } = await code.read();
     await expect(code.save({ ...garden, base })).rejects.toThrow("example/projects");
     expect(github.pulls).toEqual([]);
+    expect(github.keysGiven).toHaveLength(1);
   },
 );
+
+it("merges only the commit that it wrote", async () => {
+  const { github, codeFor } = start();
+  const code = codeFor("write");
+  const { revision: base } = await code.read();
+  github.beforeNext("createPullRequest", () => {
+    github.push({ "projects/garden/project.yaml": "owner: kim" }, "Kim", github.branches().at(-1));
+  });
+  await expect(code.save({ ...garden, base })).rejects.toThrow();
+  expect(github.pulls).toMatchObject([{ state: "CLOSED", mergesItself: false }]);
+  expect(github.head()?.message).toBe("Start");
+});
 
 it("knows only the changes that the App itself proposed", async () => {
   const { github, codeFor } = start();
@@ -175,4 +198,5 @@ it("writes only the files that describe the platform and its projects", async ()
     );
   }
   expect(github.asked).toEqual([]);
+  expect(github.keysGiven).toHaveLength(1);
 });

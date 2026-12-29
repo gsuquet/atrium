@@ -1,3 +1,4 @@
+import { inSmallLetters } from "@atrium/adapters/cloudflare-access";
 import { type Database, keptInD1 } from "@atrium/adapters/passkeys";
 import type { Alone, Memory } from "./open.ts";
 
@@ -35,6 +36,11 @@ function peopleIn(written: string): Record<string, string> | undefined {
   }
 }
 
+function hasAnAddressTwice(people: Record<string, string>): boolean {
+  const addresses = Object.keys(people);
+  return new Set(addresses.map(inSmallLetters)).size < addresses.length;
+}
+
 export function aloneIn(
   env: AloneEnv & { GITHUB_REPOSITORY?: string },
   memory: Memory,
@@ -53,6 +59,7 @@ export function aloneIn(
   const missing = [
     ...names.filter((name) => !env[name]),
     ...(env.PEOPLE && !people ? ["PEOPLE, as JSON"] : []),
+    ...(people && hasAnAddressTwice(people) ? ["PEOPLE, with each address once"] : []),
     ...(domain && !/^https:\/\/[a-z0-9.-]+$/.test(team) ? ["TEAM_DOMAIN, as https://…"] : []),
     ...(/^[^/\s]+\/[^/\s]+$/.test(env.GITHUB_REPOSITORY ?? "") ? [] : ["GITHUB_REPOSITORY"]),
   ];

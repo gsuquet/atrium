@@ -9,17 +9,19 @@ everyone without a sign-in, or to bring back something that is open like that. N
 there.
 
 **The key.** The private key of the App is a secret of the Worker. Atrium asks GitHub with it for a key that lasts one
-hour and opens one repository. The key that can write is made for one press. The key to read is kept for ten minutes at
-most, in memory only. Atrium writes only `platform.yaml` and the files in `groups/`, `people/` and `projects/`.
+hour and opens one repository. The key that can write is made for one press, once Atrium has found that the person may
+make the change. The key to read is kept for ten minutes at most, in memory only. Atrium writes only `platform.yaml` and
+the files in `groups/`, `people/` and `projects/`.
 
-**The rules on GitHub.** Atrium writes with its own key only when it sees that a check is required, that branches must be
-up to date, and that GitHub merges by itself. Two presses at once then cannot both go in. It follows only the changes
-that the App itself proposed.
+**The rules on GitHub.** Atrium writes with its own key only when it sees that a check is required, that branches must
+be up to date, and that GitHub merges by itself. Two presses at once then cannot both go in. It follows only the changes
+that the App itself proposed, and merges only the commit that it wrote. It cannot see whether the branches `atrium/**`
+are closed to others.
 
-**The passkey.** What a person signs names them, the change with its answers and every file it writes, and the
-revision of Git. It holds for five minutes. A signature for one change does nothing for another, nor for the same change
-once Git has moved. The public keys are in D1. The first passkey of a person needs only their sign-in, and each further
-one needs a signature of one they have.
+**The passkey.** What a person signs names them, the change with its answers and every file it writes, and the revision
+of Git. Atrium seals it with the private key of the App, so nobody can prepare one for later. It holds for five minutes.
+A signature for one change does nothing for another, nor for the same change once Git has moved. The public keys are in
+D1. The first passkey of a person needs only their sign-in, and each further one needs a signature of one they have.
 
 **Why.** A press in Atrium is enough, for people who never use GitHub. A second service that confirms each change would
 also hold when Atrium itself is taken over, but it is one more thing to run while one person uses Atrium. It can be

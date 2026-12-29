@@ -40,8 +40,14 @@ interface Proposed {
   id: string;
   number: number;
   headRefOid: string;
+  written: string;
   headRefName: string;
   baseRef: { target: { oid: string } };
+}
+
+interface Written {
+  createCommitOnBranch: { commit: { oid: string } };
+  createPullRequest: { pullRequest: Omit<Proposed, "written"> };
 }
 
 interface Page {
@@ -95,7 +101,7 @@ const propose = `mutation(
   $ref: CreateRefInput!, $commit: CreateCommitOnBranchInput!, $pull: CreatePullRequestInput!
 ) {
   createRef(input: $ref) { clientMutationId }
-  createCommitOnBranch(input: $commit) { clientMutationId }
+  createCommitOnBranch(input: $commit) { commit { oid } }
   createPullRequest(input: $pull) { pullRequest {
     id number headRefOid headRefName baseRef { target { oid } }
   } }
@@ -125,6 +131,7 @@ interface Newest {
 
 export interface Setting {
   ask: Ask;
+  askToWrite: Ask;
   repository: string;
   pause: (milliseconds: number) => Promise<void>;
   now: () => number;
@@ -132,7 +139,15 @@ export interface Setting {
   alone?: boolean;
 }
 
-export function createCode({ ask, repository, pause, now, tell, alone = false }: Setting): Code {
+export function createCode({
+  ask,
+  askToWrite,
+  repository,
+  pause,
+  now,
+  tell,
+  alone = false,
+}: Setting): Code {
   const [owner, name] = repository.split("/");
   const here = { owner, name };
   let known: Place | undefined;
@@ -146,7 +161,10 @@ export function createCode({ ask, repository, pause, now, tell, alone = false }:
     const mustPass = checks.flatMap(({ requiredStatusChecks = [] }) =>
       requiredStatusChecks.map(({ context }) => context),
     );
-    const upToDate = checks.some((rule) => rule.strictRequiredStatusChecksPolicy);
+    const upToDate = checks.some(
+      ({ strictRequiredStatusChecksPolicy: strict, requiredStatusChecks = [] }) =>
+        strict && requiredStatusChecks.length > 0,
+    );
     known = {
       id,
       branch: defaultBranchRef.name,
@@ -178,7 +196,7 @@ export function createCode({ ask, repository, pause, now, tell, alone = false }:
     const { id, branch } = place;
     const head = branchPrefix + crypto.randomUUID();
     const title = titleOf(pressed);
-    const asked = ask<{ createPullRequest: { pullRequest: Proposed } }>("propose", propose, {
+    const asked = askToWrite<Written>("propose", propose, {
       ref: { repositoryId: id, name: `refs/heads/${head}`, oid: base },
       commit: {
         branch: { repositoryNameWithOwner: repository, branchName: head },
@@ -195,24 +213,25 @@ export function createCode({ ask, repository, pause, now, tell, alone = false }:
       },
     });
     try {
-      return (await asked).createPullRequest.pullRequest;
+      const { createCommitOnBranch, createPullRequest } = await asked;
+      return { ...createPullRequest.pullRequest, written: createCommitOnBranch.commit.oid };
     } catch (error) {
       if (!(error instanceof GitHubFault && error.about === "createRef")) {
-        await ask("take back", removeBranch, without(place, head)).catch(() => undefined);
+        await askToWrite("take back", removeBranch, without(place, head)).catch(() => undefined);
       }
       throw error;
     }
   }
 
-  async function merge(how: string, { id, number, headRefOid }: Proposed, pressed: Pressed) {
+  async function merge(how: string, { id, number, written }: Proposed, pressed: Pressed) {
     const input = {
       pullRequestId: id,
-      expectedHeadOid: headRefOid,
+      expectedHeadOid: written,
       mergeMethod: "SQUASH",
       commitHeadline: `${titleOf(pressed)} (#${number})`,
       commitBody: recordOf(pressed),
     };
-    await ask("merge", how, { merge: input });
+    await askToWrite("merge", how, { merge: input });
   }
 
   const takeBack = (
@@ -222,7 +241,7 @@ export function createCode({ ask, repository, pause, now, tell, alone = false }:
     why: string,
     fault?: unknown,
   ) =>
-    ask("take back", withdraw, {
+    askToWrite("take back", withdraw, {
       pull: {
         pullRequestId: id,
         state: "CLOSED",
@@ -244,6 +263,11 @@ export function createCode({ ask, repository, pause, now, tell, alone = false }:
     made: Proposed,
     { base, pressed }: Proposal,
   ): Promise<Saved> {
+    if (made.headRefOid !== made.written) {
+      const fault = new GitHubFault("Somebody else changed the branch");
+      await takeBack(place, made, pressed, notMerged, fault);
+      throw fault;
+    }
     const saved = { id: String(made.number) };
     let head = made.baseRef.target.oid;
     let how = place.mustPass.length > 0 ? mergeOnceChecked : mergeNow;

@@ -22,8 +22,8 @@ function inMemory(): KeptPasskeys {
   };
 }
 
-function start(kept = inMemory()) {
-  const { confirms, passkeys } = createPasskeys(kept, origin);
+function start(kept = inMemory(), secret = "the secret of Atrium") {
+  const { confirms, passkeys } = createPasskeys(kept, origin, secret);
   const askFor = async (asked = retire) => {
     const answer = await confirms(asked);
     if (typeof answer === "string") throw new Error(`It answered ${answer}`);
@@ -90,6 +90,12 @@ describe("The confirmation with a passkey", () => {
     for (const challenge of ["", "YWJj", "%", btoa(`${Date.parse(now)}.x`)]) {
       isAskedAgain(await confirms({ ...retire, proof: await phone.sign(challenge) }));
     }
+  });
+
+  it("does not take a challenge made with another secret", async () => {
+    const { kept, phone, confirms } = await withOne();
+    const { challenge } = await start(kept, "a guess").askFor();
+    isAskedAgain(await confirms({ ...retire, proof: await phone.sign(challenge) }));
   });
 
   const wrong: [string, Changed][] = [

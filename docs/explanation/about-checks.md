@@ -19,9 +19,9 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
-A route may ask GitHub seven times: the sign-in or the key of the App, the files, three pages of pull requests, the proposal and its merge.
-A change that GitHub does not take at once asks more, and is not in this check. The free plan of
-Cloudflare stops a request after 50 calls.
+A route may ask GitHub eight times: the two keys of the App, to read and to write, the files, three pages of pull
+requests, the proposal and its merge. A change that GitHub does not take at once asks more, and is not in this check.
+The free plan of Cloudflare stops a request after 50 calls.
 
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has
 to start the code, and only the real Cloudflare can tell how long that takes.

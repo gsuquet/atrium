@@ -39,7 +39,8 @@ While only some of the settings below are there, Atrium opens to nobody and says
 
 ## Hold the App with rules
 
-Atrium writes with its own key only when it can see these rules, so that changes go in one by one.
+Atrium writes with its own key only when it can see steps 1 and 2, so that changes go in one by one. It cannot see step 3,
+so check that one yourself.
 
 1. In the settings of the repository, switch on **Allow auto-merge** and **Automatically delete head branches**.
 2. Under **Rules**, add a ruleset for the default branch: require a pull request, and require at least one status check
@@ -75,6 +76,9 @@ ID. Atrium makes the table itself.
 
 ## Give Atrium its settings
 
+Only `main` may build this Worker: the build of another branch could replace the live Atrium and read its secrets. First,
+open **Settings**, then **Build**, and make sure that **Enable Preview Builds** is off.
+
 1. In the settings of the Worker, under **Variables and Secrets**, add two of the type **Secret**:
 
     | Name | Value |
@@ -84,6 +88,7 @@ ID. Atrium makes the table itself.
 
     A name is what the files in Git call the person, as in `people/<name>.yaml`. Everybody can read it there, so do not
     use the address, and leave out spaces, colons and slashes. Two people never share a name: they would have the same rights and passkeys.
+    Write each address once, whatever its capital letters.
 2. Delete the `.pem` file from your computer. You can always generate another one.
 3. Add the rest to [`api/wrangler.jsonc`](../../api/wrangler.jsonc), and merge the change. None of it is secret.
 

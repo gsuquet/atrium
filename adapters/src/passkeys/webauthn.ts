@@ -34,7 +34,7 @@ const algorithms = new Map([
   [-257, rsa],
 ]);
 
-export const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
+const sha256 = async (bytes: Uint8Array<ArrayBuffer>) =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
 
 const isFields = (value: unknown): value is Record<string, unknown> =>
