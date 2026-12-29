@@ -62,12 +62,13 @@ A project asks for a database, file storage, a queue or a cache, and never for a
 [Decision 9](../decisions/0009-the-platform-chooses-the-provider.md) says why. Atrium takes the place in this order:
 
 1. At home, when the project stays at home.
-2. The place that `resources` names for this kind of storage.
+2. The place that `resources` names for this kind of storage. A project then gets only its sizes and its language.
 3. Otherwise the place where the components that use it run, or that of the project when they run in several, then the
    cheapest one. Home comes last, unless `first` is `home`.
 
-It passes over a place that does not speak the language that the code needs, or cannot hold the size. All this is in
-`platform.yaml`. An offer is a price a month, or a price with what else there is to know:
+Without a named place, it passes over those that do not speak the language that the code needs, or cannot hold the size.
+When there are several languages, Atrium asks, and never guesses. All this is in `platform.yaml`. An offer is a price a
+month, or a price with what else there is to know:
 
 ```yaml
 spec:
@@ -87,11 +88,12 @@ spec:
 |---|---|
 | `resources.<type>` | The place that keeps new storage of this type. Without it, Atrium chooses |
 | `cost` | The price of one, each month |
-| `largest` | The most gigabytes that one can hold. Without it, Atrium offers every size |
-| `speaks` | What the code needs to talk to it, such as `PostgreSQL`. A project sees this word |
+| `largest` | The most gigabytes that one can hold. Without it, Atrium offers 1, 5 and 20 GB |
+| `speaks` | What the code needs to talk to it, such as `PostgreSQL`. A project sees this word. When one place has it for a type, every place that offers this type needs it |
 | `backups` | Whether this kind is backed up, when it differs from the place |
 
-`resources` counts for new storage only. What exists stays where its file says, in `runs`, because its data is there.
+`resources` counts for new storage only. What exists stays where its file says, in `runs`, because its data is there. To
+stop new storage at a place, name another one and leave the offer: storage whose offer is gone counts as free.
 
 ## The life of a path
 

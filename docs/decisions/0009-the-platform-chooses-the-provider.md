@@ -15,7 +15,7 @@ Atrium asks which one only when the platform has both. The sizes, the cost and t
 Atrium takes.
 
 **The price.** The file of a resource keeps `runs`, written by Atrium: the data is somewhere, and a new choice of the
-platform must not lose it. So whoever reads Git can see the provider, and Atrium does not move data that exists yet. Two
-providers that speak the same language are not always reached the same way: a database that only the code on its own
-provider can reach ties that code to it. The platform avoids that by offering only databases that are reached like any
-other of their language.
+platform must not lose it. So whoever reads the file, or a mistake in its `runs`, can see the provider, and Atrium does
+not move data that exists yet. Two providers that speak the same language are not always reached the same way: a database
+that only the code on its own provider can reach ties that code to it. The platform avoids that by offering only
+databases that are reached like any other of their language.

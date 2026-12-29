@@ -1,4 +1,10 @@
-import { componentTypes, type Project, type ResourceType, repositoryAt } from "./description.ts";
+import {
+  componentTypes,
+  type Place,
+  type Project,
+  type ResourceType,
+  repositoryAt,
+} from "./description.ts";
 import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
 import { isObstacle, ok, type Path, row, write } from "./path.ts";
@@ -13,7 +19,14 @@ import {
   takenName,
   versionOf,
 } from "./path-common.ts";
-import { askStorage, backupOf, speaksRows, storageSpec } from "./path-storage.ts";
+import {
+  askKeepers,
+  backupOf,
+  firstOf,
+  speaksRows,
+  storageSpec,
+  usualSize,
+} from "./path-storage.ts";
 import { whereItRuns } from "./places.ts";
 import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
 import { claimsOn, type World } from "./world.ts";
@@ -125,27 +138,24 @@ export const component: Path = {
       ],
     });
     const stored: ResourceType | undefined = stores === "nothing" ? undefined : stores;
+    const keepers = stored && askKeepers(world, ask, project, stored);
+    if (keepers && isObstacle(keepers)) return keepers;
+    const storageAt = (place: Place) => keepers && firstOf(keepers.beside(place.id));
     const chosen = askPlace(
       whereItRuns(platform, {
         types: [type],
         image: from === "image",
         stayHome: project.privacy === "home",
         beside: { place: project.runs, project: project.name },
+        extra: (place) => storageAt(place)?.offer.cost ?? 0,
       }),
       ask,
     );
     if (isObstacle(chosen)) return chosen;
 
-    const { place } = chosen;
-    const storage =
-      stored &&
-      askStorage(world, ask, stored, {
-        project,
-        beside: place.id,
-        usual: stored === "file-storage" ? 10 : 1,
-      });
-    if (storage && isObstacle(storage)) return storage;
-    const cost = chosen.cost + (storage?.offer.cost ?? 0);
+    const { place, cost } = chosen;
+    const kept = storageAt(place);
+    const storage = kept && usualSize(kept);
     const runsFrom = from === "repository" ? repositoryAt(source) : source;
     const store = stored && `${name}-${suffixes[stored]}`;
     const { check, obstacle } = costsOf(world, project.owner, cost);

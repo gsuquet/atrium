@@ -190,9 +190,10 @@ const costOf = (world: World, { runs, type }: Component | Resource) =>
   costAt(world.place(runs), [type]);
 
 function counts(world: World, part: Component | Resource): boolean {
-  const project = world.project(part.project);
+  const project = world.description.projects.get(part.project);
   const stopped =
-    isGone(world, project, `project:${project.name}`) || isGone(world, part, nameInRuns(part));
+    (project && isGone(world, project, `project:${part.project}`)) ||
+    isGone(world, part, nameInRuns(part));
   return !stopped || world.counts(part);
 }
 

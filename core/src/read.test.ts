@@ -333,6 +333,13 @@ it("tells who runs the platform where everything is kept, also in projects of ot
   ]);
 });
 
+it("still shows the platform, and what is kept, when the file of a project has a mistake", async () => {
+  const broken = { [`${shop}/project.yaml`]: { owner: "lea", runs: "cloud" } };
+  const { resources, faults } = answer(await platform(example(broken), as("sam")));
+  expect(resources).toMatchObject([{ name: "shop-db", project: "shop" }]);
+  expect(faults).toMatchObject([{ path: `${shop}/project.yaml` }]);
+});
+
 it("says what a project's code needs, from the platform", async () => {
   const base = specIn(documents().get("platform.yaml"));
   const places = base.places as Record<string, { offers: Document }>;
@@ -341,7 +348,7 @@ it("says what a project's code needs, from the platform", async () => {
     database: { cost: 0, speaks: "SQLite", backups: false },
   };
   const changes = {
-    "platform.yaml": { ...base, places: { ...places, cloud: { ...places.cloud, offers } } },
+    "platform.yaml": { ...base, places: { cloud: { ...places.cloud, offers } } },
   };
   expect((await shopFor("lea", changes)).resources).toMatchObject([
     { name: "shop-db", speaks: "SQLite", backups: false },

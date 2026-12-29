@@ -13,7 +13,14 @@ import {
   retireWay,
   suffixes,
 } from "./path-common.ts";
-import { askStorage, backupOf, besideOf, speaksRows, storageSpec } from "./path-storage.ts";
+import {
+  askKeepers,
+  askSize,
+  backupOf,
+  besideOf,
+  speaksRows,
+  storageSpec,
+} from "./path-storage.ts";
 import { keepsData } from "./places.ts";
 import { agree, list, lower, typeHints, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
@@ -117,8 +124,10 @@ export const resource: Path = {
     if (how !== "new") return connect(world, ask, project, how, components);
 
     const users = components.length > 0 ? askUsers(ask, components) : [];
-    const storage = askStorage(world, ask, type, { project, beside: besideOf(project, users) });
-    if (isObstacle(storage)) return storage;
+    const keepers = askKeepers(world, ask, project, type);
+    if (isObstacle(keepers)) return keepers;
+    const beside = besideOf(project, users);
+    const storage = askSize(ask, keepers.beside(beside));
 
     const name = freeName(world, project.name, type);
     const names = list(users.map((one) => one.name)) || "Nothing yet";
@@ -132,7 +141,7 @@ export const resource: Path = {
         row(`New ${lower(typeNames[type])}`, gigabytes ? `${name}, ${gigabytes} GB` : name),
         ...speaksRows(storage),
         ...(users.length > 0 ? restartRows(users) : [row("Used by", names)]),
-        row(storage.place.previews ? "Previews and Live" : "Test and Live", "Separate data"),
+        row(world.place(beside).previews ? "Previews and Live" : "Test and Live", "Separate data"),
         row(
           "Backup",
           keepsData(type)

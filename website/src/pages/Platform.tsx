@@ -13,7 +13,7 @@ import { Column, Page, Section } from "../shell/Page.tsx";
 import { iconOfPlace } from "../states.ts";
 import { count, euros, list, onPlace, tabTitle, upper } from "../words.ts";
 import { Kept } from "./Kept.tsx";
-import { limitsInWords, whatRunsIn, whereItIs } from "./platformWords.ts";
+import { limitsInWords, retiredIn, whatRunsIn, whereItIs } from "./platformWords.ts";
 import "./Platform.css";
 
 const tabs: Record<string, PlatformTab | undefined> = {
@@ -47,7 +47,7 @@ function Places(props: { seen: PlatformSeen }) {
           {(place) => (
             <Row
               title={place.name}
-              detail={`${whatRunsIn(place)}. ${keeps(place)}`}
+              detail={`${whatRunsIn(place, retiredIn(props.seen, place))}. ${keeps(place)}`}
               icon={iconOfPlace(place)}
               end={place.home ? whereItIs(place) : undefined}
               href={hrefs.place(place.id)}

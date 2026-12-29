@@ -329,26 +329,42 @@ it("keeps its database where the platform says, and counts both costs", () => {
   });
   expect(row("Runs on")).toBe("Cloudflare");
   expect(row("Cost")).toBe("About €9 a month");
-  expect(question("place")?.choices?.[0]).toMatchObject({ value: "cloud", cost: "€0" });
+  expect(question("place")?.choices?.[0]).toMatchObject({
+    value: "cloud",
+    cost: "About €9 a month",
+  });
 });
 
-it("keeps its database beside itself, and lets its code choose the language", () => {
-  const changes = platformWith(
+it("keeps its database beside itself, when that speaks the language of its code", () => {
+  const { "platform.yaml": base } = platformWith(
     { database: sqlite },
     { database: { cost: 9, speaks: "PostgreSQL" } },
   );
+  const { home: _, ...places } = base.places as Record<string, Document>;
+  const changes = { "platform.yaml": { ...base, places } };
   const asked = { ...answers, stores: "database" };
-  const beside = prepareAs("lea", "component", asked, changes);
-  expect(beside.question("speaks")?.value).toBe("SQLite");
+  expect(prepareAs("lea", "component", asked, changes).fault("speaks")).toBe(
+    "Choose what your code speaks.",
+  );
+  const beside = prepareAs("lea", "component", { ...asked, speaks: "SQLite" }, changes);
   expect(beside.row("With it, database")).toBe("gift-cards-db, 0.5 GB. No backup yet");
   expect(beside.row("Your code needs")).toBe("SQLite");
-  const paid = prepareAs("lea", "component", { ...asked, place: "paid" }, changes);
-  expect(paid.question("speaks")?.value).toBe("PostgreSQL");
   const other = prepareAs("lea", "component", { ...asked, speaks: "PostgreSQL" }, changes);
   expect(other.written).toMatchObject({
     [file]: { runs: "cloud" },
     [`${shop}/resources/gift-cards-db.yaml`]: { gigabytes: 1, runs: "paid" },
   });
+});
+
+it.each(["cloud", "paid", "home"])("shows the price in %s with its database", (place) => {
+  const { question, row } = prepareAs("lea", "component", {
+    ...answers,
+    stores: "database",
+    place,
+  });
+  const chosen = question("place")?.choices?.find(({ value }) => value === place);
+  expect(chosen?.cost).toBe(place === "paid" ? "About €12 a month" : "€0");
+  expect(row("Cost")).toBe(chosen?.cost);
 });
 
 it("runs where there is no database, when another place keeps it", () => {

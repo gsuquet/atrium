@@ -155,6 +155,24 @@ it.each([
     { places: { home: { name: "At home", offers: { database: { cost: 0, largest: 0 } } } } },
     "spec.places.home.offers.database.largest must be more than zero",
   ],
+  [
+    {
+      places: {
+        one: { name: "One", offers: { database: { cost: 0, speaks: "SQLite" } } },
+        two: { name: "Two", offers: { database: 0 } },
+      },
+    },
+    "spec.places.two.offers.database.speaks is missing, and the offer of one has it",
+  ],
+  [
+    {
+      places: {
+        one: { name: "One", offers: { database: { cost: 0, speaks: "PostgreSQL" } } },
+        two: { name: "Two", offers: { database: { cost: 0, speaks: "postgresql" } } },
+      },
+    },
+    "spec.places.two.offers.database.speaks is “postgresql”, and one writes it “PostgreSQL”",
+  ],
 ])("finds the fault %j in the file of the platform", (wrong, text) => {
   const platform = { ...specIn(documents().get("platform.yaml")), ...wrong };
   const { faults } = read(documents({ "platform.yaml": platform }));

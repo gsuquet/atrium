@@ -11,7 +11,7 @@ import { NothingHere } from "../shell/Problem.tsx";
 import { iconOfPlace } from "../states.ts";
 import { isThere } from "../things.ts";
 import { Kept } from "./Kept.tsx";
-import { offerInWords, whereItIs } from "./platformWords.ts";
+import { offerInWords, retiredIn, whereItIs } from "./platformWords.ts";
 
 const partsIn = (project: ProjectSeen, place: string) =>
   project.components.filter((component) => component.runs.id === place && isThere(component));
@@ -42,6 +42,14 @@ export function Place(props: PageProps) {
                   facts={[
                     { name: "Components", value: `${found().components}` },
                     { name: "Resources", value: `${found().resources}` },
+                    ...(retiredIn(platform(), found()) > 0
+                      ? [
+                          {
+                            name: "Retired resources",
+                            value: `${retiredIn(platform(), found())}`,
+                          },
+                        ]
+                      : []),
                     { name: "Previews", value: found().previews ? "Yes" : "No" },
                     { name: "Backups", value: found().backups ? "Yes" : "No" },
                   ]}

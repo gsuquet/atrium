@@ -129,6 +129,16 @@ it("says what each place gives for a kind of storage", async () => {
   expect(find(root, "main").textContent).toContain("Queue€0 a monthCache");
 });
 
+it("does not say that a place is empty while it keeps something retired", async () => {
+  const started = asSam();
+  await started.walk("retire", { what: "project:smart-home" });
+  const root = started.visit("/platform");
+  await see(root, "Nothing runs here, but it keeps 1 retired resource");
+  const home = started.visit("/platform/places/home");
+  await see(home, "Resources0", "Retired resources1");
+  expect(rowTo(home, "/projects/smart-home/resources/home-files").textContent).toContain("Retired");
+});
+
 it("says so when a place keeps nothing", async () => {
   const {
     "projects/shop/resources/shop-queue.yaml": _,

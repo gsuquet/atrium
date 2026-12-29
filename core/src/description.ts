@@ -188,6 +188,27 @@ function placeIn(id: string, place: Fields): Place {
   };
 }
 
+function checkLanguages(all: Fields, places: Platform["places"]) {
+  for (const type of resourceTypes) {
+    const offering = [...places.values()].filter(({ offers }) => offers.has(type));
+    const speaking = offering.filter(({ offers }) => offers.get(type)?.speaks !== undefined);
+    const written = new Map<string, Place>();
+    for (const place of speaking.length > 0 ? offering : []) {
+      const field = `${all.pathOf(place.id)}.offers.${type}.speaks`;
+      const speaks = place.offers.get(type)?.speaks;
+      if (speaks === undefined) {
+        throw new Unreadable(`${field} is missing, and the offer of ${speaking[0]?.id} has it`);
+      }
+      const before = written.get(speaks.toLowerCase()) ?? place;
+      const same = before.offers.get(type)?.speaks;
+      if (same !== speaks) {
+        throw new Unreadable(`${field} is “${speaks}”, and ${before.id} writes it “${same}”`);
+      }
+      written.set(speaks.toLowerCase(), before);
+    }
+  }
+}
+
 function resourcesIn(fields: Fields, places: Platform["places"]): Platform["resources"] {
   const resources = fields.section("resources");
   return new Map(
@@ -209,6 +230,7 @@ function resourcesIn(fields: Fields, places: Platform["places"]): Platform["reso
 function platformOf(fields: Fields): Platform {
   const all = fields.section("places");
   const places = new Map(all.keys().map((id) => [id, placeIn(id, all.section(id))]));
+  checkLanguages(all, places);
   return {
     domains: fields.texts("domains").map((domain) => domain.toLowerCase()),
     first: fields.oneOf("first", ["cheapest", "home"]),

@@ -8,6 +8,7 @@ export interface Needs {
   devices?: boolean;
   image?: boolean;
   onlyMe?: boolean;
+  extra?: (place: Place) => number;
   beside?: { place: string; project: string };
 }
 
@@ -68,7 +69,10 @@ export function whereItRuns(platform: Platform, needs: Needs): Where {
 
   const possible = places
     .filter((place) => !obstacle(place, needs))
-    .map((place) => ({ place, cost: costAt(place, needs.likely ?? needs.types) }))
+    .map((place) => ({
+      place,
+      cost: costAt(place, needs.likely ?? needs.types) + (needs.extra?.(place) ?? 0),
+    }))
     .sort((a, b) => rank(a.place) - rank(b.place) || a.cost - b.cost)
     .map(({ place, cost }, index) => ({ place, cost, why: why(place, cost, index === 0) }));
   const impossible = places.flatMap((place) => {

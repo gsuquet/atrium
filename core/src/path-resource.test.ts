@@ -134,25 +134,36 @@ it("puts new ones where the platform says", () => {
   });
 });
 
-it("asks which language the code needs, when the platform has several", () => {
-  const { question, row, written } = prepareAs("lea", "resource", asked, twoLanguages);
+it("asks which language the code needs, and never guesses it", () => {
+  const { question, state } = prepareAs("lea", "resource", asked, twoLanguages);
+  expect(state).toBe("asking");
   expect(question("speaks")).toMatchObject({
     label: "Which database does your code need?",
-    value: "SQLite",
+    value: "",
+    fault: "Choose what your code speaks.",
     choices: [
-      { value: "SQLite", text: "SQLite", hint: "€0." },
-      { value: "PostgreSQL", text: "PostgreSQL", hint: "About €9 a month." },
+      { value: "PostgreSQL", text: "PostgreSQL", hint: "From €0 a month." },
+      { value: "SQLite", text: "SQLite", hint: "From €0 a month." },
     ],
   });
+  const { row, written } = prepareAs(
+    "lea",
+    "resource",
+    { ...asked, speaks: "SQLite" },
+    twoLanguages,
+  );
   expect(row("Your code needs")).toBe("SQLite");
   expect(written).toMatchObject({ [newDatabase]: { gigabytes: 0.5, runs: "cloud" } });
 });
 
 it("offers only the sizes that something can hold, and takes what holds the size", () => {
   const sizes = (answers: Answers) =>
-    prepareAs("lea", "resource", { ...asked, ...answers }, twoLanguages).choices("size");
-  expect(sizes({})).toEqual(["0.5"]);
-  expect(sizes({ speaks: "PostgreSQL" })).toEqual(["1", "5", "20"]);
+    prepareAs("lea", "resource", { ...asked, ...answers }, twoLanguages);
+  expect(sizes({ speaks: "SQLite" }).choices("size")).toEqual(["0.5"]);
+  expect(sizes({ speaks: "PostgreSQL" }).choices("size")).toEqual(["1", "5", "20"]);
+  expect(sizes({ speaks: "SQLite", size: "20" }).fault("size")).toBe(
+    "One holds 0.5 GB at most. Choose a smaller size.",
+  );
 
   const changes = { [platformFile]: databaseOf("cloud", { cost: 0, largest: 0.5 }) };
   const small = prepareAs("lea", "resource", asked, changes);
@@ -168,11 +179,40 @@ it("offers only the sizes that something can hold, and takes what holds the size
   ]);
 });
 
+it("offers what the named place has, and nothing of the others", () => {
+  const named = {
+    [platformFile]: { ...twoLanguages[platformFile], resources: { database: "cloud" } },
+  };
+  const { question, choices, row } = prepareAs("lea", "resource", asked, named);
+  expect(question("speaks")).toBeUndefined();
+  expect(choices("size")).toEqual(["0.5"]);
+  expect(row("Your code needs")).toBe("SQLite");
+});
+
+it("speaks of previews when the components that use it have them, wherever it is kept", () => {
+  const changes = {
+    [platformFile]: { ...documentOf(platformFile), resources: { database: "paid" } },
+  };
+  expect(prepareAs("lea", "resource", asked, changes).row("Previews and Live")).toBe(
+    "Separate data",
+  );
+  const orders = { ...documentOf(`${shop}/components/orders.yaml`), runs: "paid" };
+  const paid = {
+    [platformFile]: { ...documentOf(platformFile), resources: { database: "cloud" } },
+    [`${shop}/components/orders.yaml`]: orders,
+  };
+  expect(prepareAs("lea", "resource", asked, paid).row("Test and Live")).toBe("Separate data");
+});
+
 it("does not ask for a language when only one is there, but says it", () => {
-  const changes = { [platformFile]: databaseOf("cloud", { cost: 0, speaks: "SQLite" }) };
+  const { [platformFile]: platform } = twoLanguages;
+  const { home, paid } = platform.places;
+  const changes = {
+    [platformFile]: { ...platform, places: { cloud: { ...paid, name: "Cloud" }, home } },
+  };
   const { question, row } = prepareAs("lea", "resource", asked, changes);
   expect(question("speaks")).toBeUndefined();
-  expect(row("Your code needs")).toBe("SQLite");
+  expect(row("Your code needs")).toBe("PostgreSQL");
 });
 
 it("tells the backup of this kind of storage, not of the whole provider", () => {
