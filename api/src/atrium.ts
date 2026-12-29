@@ -13,14 +13,27 @@ const noAnswer: Obstacle = {
   silent: true,
 };
 
+const notSetUp = (missing: readonly string[]): Obstacle => ({
+  title: "Atrium is not set up yet",
+  text: `The people who run the platform still have to give it ${missing.join(", ")}.`,
+  silent: true,
+});
+
 const nameOf = (doing: string) => doing.replaceAll(" ", "-");
 
 export function createAtrium(
   { version, ...setting }: Setting,
   log: (line: string) => void = console.log,
 ) {
+  const { alone } = setting;
   const open = openWith(setting);
   return async (request: Request): Promise<Response> => {
+    if (alone && "missing" in alone) {
+      return Response.json(
+        { obstacle: notSetUp(alone.missing) },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
+    }
     const told: Told[] = [];
     const app = createApp(open((one) => void told.push(one)));
     app.onError((error, c) => {

@@ -1,0 +1,262 @@
+import { env } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  audience,
+  exampleAccess,
+  team,
+} from "../../adapters/src/cloudflare-access/example-access.test-support.ts";
+import { exampleAuthenticator } from "../../adapters/src/passkeys/example-authenticator.test-support.ts";
+import {
+  answers,
+  appSettings,
+  exampleGitHub,
+  files,
+  repository,
+  send,
+} from "./example-atrium.test-support.ts";
+
+const origin = "https://atrium.example";
+const database = env.PASSKEYS;
+const garden = "projects/garden/project.yaml";
+
+interface Found {
+  outcome?: string;
+  seen?: string;
+  challenge?: string;
+  ask?: { challenge: string };
+  passkeys?: object[];
+}
+
+beforeEach(async () => {
+  await database.batch([database.prepare("DROP TABLE IF EXISTS passkeys")]);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+async function start() {
+  vi.resetModules();
+  const worker = (await import("../src/worker.ts")).default;
+  const { app, settings } = await appSettings();
+  const github = exampleGitHub({ files, app });
+  github.wait(Date.now() - github.time());
+  const access = await exampleAccess(Date.now);
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url.startsWith(team) ? access.fetch(url) : github.fetch(url, init),
+  );
+  const lines: string[] = [];
+  vi.spyOn(console, "log").mockImplementation((line) => void lines.push(String(line)));
+  const all = {
+    GITHUB_REPOSITORY: repository,
+    GITHUB_APP_ID: settings.id,
+    GITHUB_APP_INSTALLATION: settings.installation,
+    GITHUB_APP_PRIVATE_KEY: settings.privateKey,
+    TEAM_DOMAIN: team,
+    POLICY_AUD: audience,
+    PEOPLE: JSON.stringify({ "sam@example.com": "sam", "lea@example.com": "lea" }),
+    PASSKEYS: database,
+  };
+  const as = async (email: string) => access.sign({ email });
+  const askWith = (pass: string | undefined, address: string, body?: object, setting = all) => {
+    const request = send(address, body, "");
+    if (pass) request.headers.set("Cf-Access-Jwt-Assertion", pass);
+    return worker.fetch(request, setting as never);
+  };
+  const askAs = async (who: string, address: string, body?: object) =>
+    askWith(await as(`${who}@example.com`), address, body);
+  const jsonAs = async (who: string, address: string, body?: object) =>
+    (await askAs(who, address, body)).json() as Promise<Found>;
+  const walk = async (who: string, path: string, given: object, more: object = {}) => {
+    const { seen } = await jsonAs(who, `paths/${path}/prepare`, { answers: given });
+    return jsonAs(who, `paths/${path}/press`, { answers: given, seen, ...more });
+  };
+  const addPasskey = async (who: string, id: string) => {
+    const phone = await exampleAuthenticator(origin, { id });
+    const { challenge = "" } = await jsonAs(who, "passkeys/ask", {});
+    const added = await jsonAs(who, "passkeys", { made: await phone.make(challenge) });
+    return { phone, added };
+  };
+  return { github, access, lines, all, askWith, askAs, jsonAs, as, walk, addPasskey };
+}
+
+describe("Atrium with its own key", () => {
+  it("makes the change of a person without a GitHub account, and says who pressed", async () => {
+    const { github, walk, lines, all } = await start();
+    expect(await walk("lea", "project", answers)).toEqual({ outcome: "saved", run: "1" });
+    expect(github.file(garden)).toContain("owner: lea");
+    expect(github.head()?.message).toContain('"by":"lea"');
+    const { token = "" } = github.keysGiven.at(-1) ?? {};
+    expect(token).not.toBe("");
+    for (const secret of [token, all.GITHUB_APP_PRIVATE_KEY.slice(40, 80), "@example.com"]) {
+      expect(lines.join()).not.toContain(secret);
+    }
+  });
+
+  it("takes a key that can write only at a press", async () => {
+    const { github, askAs, walk } = await start();
+    for (const address of ["me", "projects", "paths", "changes", "notices", "status"]) {
+      expect((await askAs("lea", address)).status).toBe(200);
+    }
+    expect(github.keysGiven.map(({ permissions }) => permissions)).toMatchObject([
+      { contents: "read" },
+    ]);
+    await walk("lea", "project", answers);
+    expect(github.keysGiven.map(({ permissions }) => permissions)).toMatchObject([
+      { contents: "read" },
+      { contents: "write" },
+    ]);
+  });
+
+  it("does nothing without the right, although its key could", async () => {
+    const { github, walk, jsonAs } = await start();
+    await walk("lea", "project", answers);
+    const wanted = { what: "project:garden" };
+    const { seen } = await jsonAs("lea", "paths/retire/prepare", { answers: wanted });
+    const press = { answers: wanted, seen, typed: "garden" };
+    expect((await jsonAs("sam", "paths/retire/press", press)).outcome).not.toBe("saved");
+    expect(github.pulls).toHaveLength(1);
+  });
+
+  it("lets nobody in without a pass, with a GitHub key, or with a pass of its own", async () => {
+    const { github, askWith, all } = await start();
+    const other = await (await exampleAccess(Date.now)).sign({ email: "sam@example.com" });
+    for (const pass of [undefined, "a.b.c", other]) {
+      expect((await askWith(pass, "me")).status).toBe(401);
+    }
+    const { default: worker } = await import("../src/worker.ts");
+    expect((await worker.fetch(send("me"), all as never)).status).toBe(401);
+    expect(github.keysGiven).toEqual([]);
+  });
+
+  it("lets in nobody that the platform gave no name", async () => {
+    const { askWith, as } = await start();
+    const answer = await askWith(await as("kim@example.com"), "projects");
+    expect(answer.status).toBe(409);
+    expect(await answer.text()).toContain("has no access yet");
+    expect((await askWith(await as("kim@example.com"), "passkeys/ask", {})).status).toBe(409);
+  });
+
+  it("lets nobody in while Cloudflare Access does not answer", async () => {
+    const { access, github, as, askWith } = await start();
+    const pass = await as("lea@example.com");
+    access.goAway();
+    const answer = await askWith(pass, "me");
+    expect(answer.status).toBe(503);
+    expect(await answer.text()).toContain("Cloudflare Access does not answer");
+    expect(github.keysGiven).toEqual([]);
+  });
+
+  it("opens to nobody while it is only half set up, and says what is missing", async () => {
+    const { all, askWith, as } = await start();
+    const pass = await as("lea@example.com");
+    const names = Object.keys(all) as (keyof typeof all)[];
+    for (const name of names) {
+      const answer = await askWith(pass, "me", undefined, { ...all, [name]: undefined as never });
+      expect(answer.status).toBe(503);
+      expect(await answer.text()).toContain(name);
+    }
+    for (const wrong of [
+      { PEOPLE: "sam" },
+      { PEOPLE: "[]" },
+      { PEOPLE: '{"a":1}' },
+      { TEAM_DOMAIN: "example" },
+    ]) {
+      expect((await askWith(pass, "me", undefined, { ...all, ...wrong })).status).toBe(503);
+    }
+  });
+});
+
+describe("A risky change", () => {
+  const wanted = { what: "project:garden" };
+  const typed = { typed: "garden" };
+
+  it("waits for a passkey, then for its signature", async () => {
+    const { github, walk, addPasskey } = await start();
+    await walk("lea", "project", answers);
+    expect(await walk("lea", "retire", wanted, typed)).toMatchObject({
+      outcome: "refused",
+      obstacle: { title: "Add a passkey first" },
+    });
+    const { phone, added } = await addPasskey("lea", "cGhvbmU");
+    expect(added).toEqual({ outcome: "added" });
+    const asked = await walk("lea", "retire", wanted, typed);
+    expect(asked).toMatchObject({ outcome: "confirm", ask: { passkeys: ["cGhvbmU"] } });
+    expect(github.pulls).toHaveLength(1);
+    const proof = await phone.sign(asked.ask?.challenge ?? "");
+    expect(await walk("lea", "retire", wanted, { ...typed, proof })).toEqual({
+      outcome: "saved",
+      run: "2",
+    });
+    expect(github.file(garden)).toContain("retired:");
+  });
+
+  it("is not confirmed twice by one signature", async () => {
+    const { github, walk, addPasskey } = await start();
+    await walk("lea", "project", answers);
+    const { phone } = await addPasskey("lea", "cGhvbmU");
+    const asked = await walk("lea", "retire", wanted, typed);
+    const proof = await phone.sign(asked.ask?.challenge ?? "");
+    await walk("lea", "retire", wanted, { ...typed, proof });
+    await walk("lea", "bring", wanted);
+    expect(github.pulls).toHaveLength(3);
+    expect(await walk("lea", "retire", wanted, { ...typed, proof })).toMatchObject({
+      outcome: "confirm",
+    });
+  });
+
+  it("is not confirmed by the passkey of somebody else", async () => {
+    const { walk, addPasskey } = await start();
+    await walk("lea", "project", answers);
+    await addPasskey("lea", "cGhvbmU");
+    const { phone } = await addPasskey("sam", "c2Ft");
+    const asked = await walk("lea", "retire", wanted, typed);
+    const proof = await phone.sign(asked.ask?.challenge ?? "");
+    expect(await walk("lea", "retire", wanted, { ...typed, proof })).toMatchObject({
+      outcome: "refused",
+    });
+  });
+});
+
+describe("The passkeys, kept in D1", () => {
+  it("are listed for their owner only, and a second one needs the first", async () => {
+    const { jsonAs, addPasskey } = await start();
+    expect(await jsonAs("lea", "passkeys")).toEqual({ possible: true, passkeys: [] });
+    const { phone } = await addPasskey("lea", "cGhvbmU");
+    expect(await jsonAs("lea", "passkeys")).toEqual({
+      possible: true,
+      passkeys: [{ addedAt: expect.any(String) }],
+    });
+    expect(await jsonAs("sam", "passkeys")).toMatchObject({ passkeys: [] });
+    const laptop = await exampleAuthenticator(origin, { id: "bGFwdG9w" });
+    const { challenge = "" } = await jsonAs("lea", "passkeys/ask", {});
+    const made = await laptop.make(challenge);
+    const asked = await jsonAs("lea", "passkeys", { made });
+    expect(asked).toMatchObject({ outcome: "confirm" });
+    const proof = await phone.sign(asked.ask?.challenge ?? "");
+    expect(await jsonAs("lea", "passkeys", { made, proof })).toEqual({ outcome: "added" });
+    expect((await jsonAs("lea", "passkeys")).passkeys).toHaveLength(2);
+  });
+
+  it("belong to one person each, and the first one is the first only once", async () => {
+    const { keptInD1 } = await import("@atrium/adapters/passkeys");
+    const kept = keptInD1(database);
+    const passkey = { id: "one", algorithm: -7, key: "key", addedAt: "2026-12-29" };
+    const first = { onlyAsFirst: true };
+    expect(await kept.add("lea", passkey, first)).toBe(true);
+    expect(await kept.add("sam", passkey, first)).toBe(false);
+    expect(await kept.add("lea", { ...passkey, id: "two" }, first)).toBe(false);
+    expect(await kept.add("lea", { ...passkey, id: "two" }, { onlyAsFirst: false })).toBe(true);
+    expect(await kept.of("lea")).toHaveLength(2);
+    expect(await kept.of("sam")).toEqual([]);
+  });
+
+  it("are taken as JSON only, so that no other site can send one", async () => {
+    const { askWith, as, all } = await start();
+    const pass = await as("lea@example.com");
+    expect((await askWith(pass, "passkeys", { made: 1 })).status).toBe(400);
+    expect((await askWith(pass, "passkeys", { made: "x", proof: 1 })).status).toBe(400);
+    const request = send("passkeys/ask", {}, "");
+    request.headers.set("Cf-Access-Jwt-Assertion", pass);
+    request.headers.set("Content-Type", "text/plain");
+    const { default: worker } = await import("../src/worker.ts");
+    expect((await worker.fetch(request, all as never)).status).toBe(415);
+  });
+});

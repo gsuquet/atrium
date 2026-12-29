@@ -35,6 +35,9 @@ async function serve(port: number, args: readonly string[], env: NodeJS.ProcessE
 export const serveContainer = (port: number) =>
   serve(port, ["api/src/container.ts"], { PORT: `${port}` });
 
+export const serveWithPasskeys = (port: number) =>
+  serve(port, ["checks/passkey-server.ts"], { PORT: `${port}` });
+
 export const serveWorker = (port: number) =>
   serve(
     port,

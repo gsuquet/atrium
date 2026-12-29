@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type axe from "axe-core";
 import { connect, type Page } from "puppeteer-core";
-import { openChrome, serveContainer, serveWorker } from "./browser.ts";
+import { openChrome, serveContainer, serveWithPasskeys, serveWorker } from "./browser.ts";
 import { pages } from "./pages.ts";
 
 declare global {
@@ -110,13 +110,57 @@ async function chooseTheLook(page: Page, address: string) {
   if ((await background()) === light) throw new Error("Dark stays light");
 }
 
+async function confirmWithAPasskey(page: Page, address: string) {
+  const device = await page.createCDPSession();
+  await device.send("WebAuthn.enable");
+  const { authenticatorId } = await device.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await startAProject(page, address);
+  await page.goto(`${address}/paths/retire?what=project:garden#check`);
+  await tabTo(page, "Type garden to go on");
+  await page.keyboard.type("garden");
+  await tabTo(page, "Retire garden");
+  await page.keyboard.press("Enter");
+  await says(page, "Add a passkey first");
+  await page.goto(`${address}/you`);
+  await tabTo(page, "Passkeys");
+  await page.keyboard.press("Enter");
+  same("What axe finds on the passkeys", (await faultsOf(page)).join(", "), "");
+  await tabTo(page, "Add a passkey");
+  await page.keyboard.press("Enter");
+  await says(page, "Add another passkey");
+  await page.goto(`${address}/paths/retire?what=project:garden#check`);
+  await tabTo(page, "Type garden to go on");
+  await page.keyboard.type("garden");
+  await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+  await tabTo(page, "Retire garden");
+  await page.keyboard.press("Enter");
+  await says(page, "You did not confirm it");
+  await device.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: true });
+  await tabTo(page, "Retire garden");
+  await page.keyboard.press("Enter");
+  await says(page, "Bring it back");
+}
+
 const journeys = { everyPage, startAProject, retireIt, chooseTheLook };
-const entries = { container: serveContainer, worker: serveWorker };
+const entries = {
+  container: { serve: serveContainer, journeys },
+  worker: { serve: serveWorker, journeys },
+  passkeys: { serve: serveWithPasskeys, journeys: { confirmWithAPasskey } },
+};
 
 let failed = false;
 const chrome = await openChrome();
 try {
-  for (const [index, [name, serve]] of Object.entries(entries).entries()) {
+  for (const [index, [name, { serve, journeys: walks }]] of Object.entries(entries).entries()) {
     const atrium = await serve(8790 + index);
     const browser = await connect({ browserURL: `http://localhost:${chrome.port}` });
     try {
@@ -128,7 +172,7 @@ try {
       page.on("console", (message) => {
         if (["error", "warn"].includes(message.type())) problems.push(message.text());
       });
-      for (const [journey, walk] of Object.entries(journeys)) {
+      for (const [journey, walk] of Object.entries(walks)) {
         const problem = await walk(page, atrium.address).then(
           () => problems.splice(0).join(", "),
           (error: Error) => `${error.message} (at ${page.url()})`,

@@ -50,6 +50,7 @@ export interface GitHubStart {
   mergesItself?: boolean;
   hides?: "checks" | "pull requests" | "rules" | "everything";
   people?: Readonly<Record<string, Person>>;
+  app?: { id: string; installation: string; publicKey: CryptoKey };
 }
 
 class Fault extends Error {
@@ -77,8 +78,11 @@ export function exampleGitHub({
   upToDate = checks.length > 0,
   mergesItself = true,
   hides,
-  people = { "key-of-sam": { login: "sam", rights: "merge" } },
+  people: known = { "key-of-sam": { login: "sam", rights: "merge" } },
+  app,
 }: GitHubStart = {}) {
+  const people: Record<string, Person> = { ...known };
+  const keysGiven: { token: string; repositories: string[]; permissions: object }[] = [];
   const commits = new Map<string, Commit>();
   const branches = new Map<string, string>();
   const pulls: Pull[] = [];
@@ -417,9 +421,42 @@ export function exampleGitHub({
   const typeOf = ({ originalError }: GraphQLError) =>
     originalError instanceof Fault ? { type: originalError.type } : {};
 
+  async function isSignedByApp(authorization: string | null): Promise<boolean> {
+    const [head = "", body = "", signature = ""] = (authorization ?? "").slice(7).split(".");
+    if (!app || !signature) return false;
+    const read = (part: string) => Uint8Array.fromBase64(part, { alphabet: "base64url" });
+    const { iss, iat, exp } = JSON.parse(new TextDecoder().decode(read(body)));
+    const seconds = clock / 1000;
+    if (iss !== app.id || iat > seconds || exp <= seconds || exp > seconds + 600) return false;
+    const said = new TextEncoder().encode(`${head}.${body}`);
+    return crypto.subtle.verify("RSASSA-PKCS1-v1_5", app.publicKey, read(signature), said);
+  }
+
+  async function giveKey(address: string, init: RequestInit): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (!(await isSignedByApp(headers.get("Authorization")))) {
+      return Response.json({ message: "A JSON web token could not be decoded" }, { status: 401 });
+    }
+    if (address !== `/app/installations/${app?.installation}/access_tokens`) {
+      return Response.json({ message: "Not Found" }, { status: 404 });
+    }
+    const { repositories, permissions } = JSON.parse(String(init.body));
+    const token = `key-of-atrium-${keysGiven.length + 1}`;
+    keysGiven.push({ token, repositories, permissions });
+    people[token] = {
+      login: "atrium[bot]",
+      rights: permissions.contents === "write" ? "merge" : "read",
+    };
+    return Response.json({ token, expires_at: now() }, { status: 201 });
+  }
+
   const fetch = async (url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     if (isAway) throw new TypeError("The network connection was lost");
     const headers = new Headers(init.headers);
+    const { origin, pathname } = new URL(String(url));
+    if (origin === "https://api.github.com" && pathname.startsWith("/app/")) {
+      return giveKey(pathname, init);
+    }
     if (String(url) !== "https://api.github.com/graphql" || init.method !== "POST") {
       return Response.json({ message: "Not Found" }, { status: 404 });
     }
@@ -459,6 +496,7 @@ export function exampleGitHub({
   return {
     fetch,
     asked,
+    keysGiven,
     pulls,
     finishChecks,
     propose,

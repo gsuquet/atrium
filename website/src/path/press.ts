@@ -1,6 +1,7 @@
 import type { Answers, Obstacle, PathId, Preparation, Run } from "@atrium/core";
 import { api, isStopped } from "../api.ts";
 import type { Atrium } from "../atrium.ts";
+import { confirmWith } from "../passkey.ts";
 import { hrefs } from "../router.ts";
 import type { Message } from "../shell/messages.ts";
 
@@ -25,6 +26,13 @@ export interface Lost {
   summary: string;
   before?: ReadonlySet<string>;
 }
+
+const mostConfirmations = 3;
+
+const notConfirmed: Obstacle = {
+  title: "You did not confirm it",
+  text: "Nothing changed. Press again, and use your passkey.",
+};
 
 const isUndoneSince = (found: Run, later: readonly Run[]) =>
   later.some(({ things }) => things.some((thing) => found.things.includes(thing)));
@@ -71,10 +79,18 @@ export function createPress({ changes, me, lostPresses }: Atrium) {
     try {
       const run = before && (await savedAfterAll(before));
       if (run) return isSaved(run);
-      const answer = await api.press(path, { answers, seen, ...(toType ? { typed } : {}) });
+      const pressing = { answers, seen, ...(toType ? { typed } : {}) };
+      let answer = await api.press(path, pressing);
+      for (let asked = 0; answer.outcome === "confirm" && asked < mostConfirmations; asked += 1) {
+        const proof = await confirmWith(answer.ask).catch(() => undefined);
+        if (proof === undefined) return { kind: "refused", obstacle: notConfirmed };
+        answer = await api.press(path, { ...pressing, proof });
+      }
       switch (answer.outcome) {
         case "saved":
           return isSaved(answer.run);
+        case "confirm":
+          return { kind: "refused", obstacle: notConfirmed };
         case "unsure":
           return isLost();
         case "refused": {

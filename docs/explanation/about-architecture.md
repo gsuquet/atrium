@@ -13,7 +13,7 @@ as a port, and an adapter does it with one tool.
 | code | Read and propose changes in Git | GitHub | GitLab |
 | runtime | Where components run | Cloudflare | Kubernetes |
 | delivery | Bring a merged change to life | Workers Builds | Argo CD |
-| sign-in | Who comes in, and their groups | GitHub | Any OpenID provider |
+| sign-in | Who comes in, their groups, and whether they confirm | GitHub | Cloudflare Access, with passkeys |
 | secrets | Pass a value on, once | Workers secrets | external-secrets |
 | signals | Health and use | Cloudflare | VictoriaMetrics |
 | cost | What it costs | Cloudflare | OpenCost |
@@ -29,7 +29,8 @@ What this asks of the code:
 * **The words of a tool stay in its adapter.** The core says "a change", only the GitHub adapter says "pull request".
 
 Every port asks its adapter the name of its tool, and whether it works. Three ports ask more today, because the first
-paths need them: `sign-in` gives the groups of a person, or says that it does not know them. `code` reads the documents
+paths need them: `sign-in` gives the groups of a person, or says that it does not know them, and
+tells whether the person confirmed a risky change. `code` reads the documents
 and the versions of a repository, saves a change, and lists the changes it saved. `delivery` tells how far each merged
 change is. Each other port grows with the first path that needs it.
 
@@ -47,7 +48,10 @@ What these ports promise, beyond what the contract tests can check:
 GitHub is the first real `code` adapter. It reads the files, saves a change and follows it.
 [Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how. It knows no versions yet, so Put it live
 and Go back a version wait for the first project with previews. The first `sign-in` adapter is GitHub without teams:
-whoever may write to the repository of the projects comes in, and has no group.
+whoever may write to the repository of the projects comes in, and has no group. The second is Cloudflare Access: Atrium
+checks the pass that it gives to each request, and knows the name of each e-mail address. The names are a setting,
+because the files in Git are public and an address is not. The groups come from the `groups` claim, when the sign-in
+service behind Access gives one.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
@@ -70,7 +74,8 @@ flowchart LR
 ```
 
 * **Nothing changes before the press.** `prepare` can be asked at every key, also by an agent. It is `asking`,
-  `blocked` or `ready`. Only a person presses, and only when it is ready. To retire something, they also type its name.
+  `blocked` or `ready`. Only a person presses, and only when it is ready. To retire something, or to open it to the
+  internet, they also type its name and use a passkey.
 * **You press what you saw.** `press` gets back what `prepare` showed. If the change would be another one by now, it
   saves nothing and shows the new one.
 * **The run is kept in Git.** What was asked, by whom, the steps, what still runs if it fails and how to undo it are
@@ -105,10 +110,13 @@ The same code runs in two places:
 | Index and usage | Two D1 databases | Two SQLite files |
 | Regular work | Cron trigger, every 5 minutes | A timer in the process |
 
-The databases and the regular work are not there yet. Nor can anybody sign in on the website: a request that brings a
+The index, the usage and the regular work are not there yet. The first database holds the passkeys. Until Atrium is
+[set up to write alone](../how-to/how-to-let-atrium-write-alone.md), nobody can sign in on the website: a request that brings a
 GitHub key in its `Authorization` header acts with the rights of that key, on the repository named by
 `GITHUB_REPOSITORY`, if the person may write there, and Atrium does not keep the key. Any other request gets the pretend
-tools. The answer to a request with a key says how long GitHub took for each part, in its `Server-Timing` header.
+tools. The answer to a request that asked GitHub says how long
+each part took, in its `Server-Timing` header. Once it is set up, a request without a pass of Cloudflare Access gets
+nothing, and Atrium opens to nobody while a setting is missing.
 
 ## Where everything is kept
 
@@ -173,16 +181,16 @@ leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-ou
 
 Atrium does only what the person in front of it may do. It checks their rights, asks them to confirm, and writes and
 merges with the key of its own GitHub App. The change says who pressed. Nobody needs a GitHub account for it.
+[Decision 8](../decisions/0008-atrium-confirms-and-writes-alone.md) says how, and what it costs.
 
 * **Only the core checks the rights of a person.** It does so when it shows a change and again at the press, with the
   groups and the files as they are then. With one key for everybody, GitHub cannot tell who pressed.
 * **GitHub checks the change, not the person.** It merges only when the required checks of the repository pass, so they
   have to hold even if Atrium is wrong. The cluster checks its quotas again.
 * **A repository of a component still needs a rule.** Whoever may change a project can name any repository that no other
-  project uses. Before Put it live works on GitHub, Atrium must know that the repository is theirs, because its own key
-  could merge there.
-
-The App is not there yet. Until people can sign in, a request brings a GitHub key, and Atrium writes with that one.
+  project uses. Today the key of Atrium opens the repository of the projects only. Before Put it live works on GitHub,
+  a repository has to name its project in a small file of its own.
+* **An agent only prepares.** It cannot press, nor add a passkey.
 
 ## Words
 

@@ -30,6 +30,11 @@ export function* documentsIn(entries: Entry[], folder = ""): Generator<[string, 
   }
 }
 
+const written =
+  /^(platform|(people|groups)\/[^/]+|projects\/[^/]+\/(project|(components|resources|endpoints)\/[^/]+))\.yaml$/;
+
+export const isWritten = (path: string) => written.test(path) && !path.includes("..");
+
 export const fileOf = (document: Json) =>
   new TextEncoder()
     .encode(dump(document, { schema: CORE_SCHEMA, lineWidth: -1, noRefs: true }))

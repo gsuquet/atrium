@@ -3,7 +3,7 @@ import type { Document } from "./documents.ts";
 import { documents, shop } from "./example.test-support.ts";
 import { type Changes, paidShop, retired, versions } from "./example-paths.test-support.ts";
 import { noAnswer, tools } from "./example-tools.test-support.ts";
-import type { Answers } from "./ports.ts";
+import type { Answers, Confirmed, Confirming, SignIn } from "./ports.ts";
 import type { PathId, Preparation } from "./prepare.ts";
 import { type Asked, pathsFor, prepare, press } from "./run.ts";
 
@@ -128,6 +128,95 @@ describe("the press", () => {
     expect(await press(from.adapters, { ...asked, seen, typed: "storefront " })).toEqual({
       outcome: "saved",
       run: "1",
+    });
+  });
+
+  describe("of a risky change", () => {
+    const retiring = { path: "retire" as const, answers: { what: "storefront" }, now, who: lea };
+    const typed = "storefront";
+    const answering = (...answers: Confirmed[]) => {
+      const from = tools({ saves: ["moved", { id: "1" }] });
+      const asked: Confirming[] = [];
+      const signIn: SignIn = {
+        ...from.adapters["sign-in"],
+        confirms: async (one) => {
+          asked.push(one);
+          return (answers.length > 1 ? answers.shift() : answers[0]) ?? "no";
+        },
+      };
+      return { ...from, asked, adapters: { ...from.adapters, "sign-in": signIn } };
+    };
+
+    it("asks who presses to confirm it, and saves nothing before", async () => {
+      const ask = { challenge: "abc", passkeys: ["one"] };
+      const { adapters, asked, saved } = answering({ ask });
+      const seen = await seenBy(lea, retiring);
+      expect(await press(adapters, { ...retiring, seen, typed })).toEqual({
+        outcome: "confirm",
+        ask,
+      });
+      expect(asked).toEqual([{ person: "lea", what: expect.any(String), now }]);
+      expect(saved).toEqual([]);
+    });
+
+    it("passes the proof on, and saves once it is confirmed, also when Git moved", async () => {
+      const { adapters, asked, saved } = answering("yes");
+      const seen = await seenBy(lea, retiring);
+      const answer = await press(adapters, { ...retiring, seen, typed, proof: "signed" });
+      expect(answer).toEqual({ outcome: "saved", run: "1" });
+      expect(asked.map(({ proof }) => proof)).toEqual(["signed", "signed"]);
+      expect(saved).toHaveLength(2);
+    });
+
+    it("saves nothing without a passkey, with a wrong one, or without an answer", async () => {
+      const seen = await seenBy(lea, retiring);
+      const pressedWith = async (...answers: Confirmed[]) => {
+        const { adapters, saved } = answering(...answers);
+        const answer = await press(adapters, { ...retiring, seen, typed, proof: "signed" });
+        expect(saved).toEqual([]);
+        return answer;
+      };
+      expect(await pressedWith("no-passkey")).toMatchObject({
+        outcome: "refused",
+        obstacle: { title: "Add a passkey first" },
+      });
+      expect(await pressedWith("no")).toMatchObject({
+        outcome: "refused",
+        obstacle: { title: "This was not confirmed" },
+      });
+      const { adapters, saved } = answering();
+      adapters["sign-in"].confirms = noAnswer;
+      expect(await press(adapters, { ...retiring, seen, typed })).toMatchObject({
+        outcome: "refused",
+        obstacle: { title: "The sign-in tool does not answer", silent: true },
+      });
+      expect(saved).toEqual([]);
+    });
+
+    it("is confirmed for this change on this revision only", async () => {
+      const whatFor = async (answers: Answers, name: string, revision = "r1") => {
+        const { adapters, asked } = answering("no");
+        const { read } = adapters.code;
+        adapters.code.read = async () => ({ ...(await read()), revision });
+        const one = { ...retiring, answers };
+        const seen = await seenBy(lea, one);
+        await press(adapters, { ...one, seen, typed: name });
+        return asked[0]?.what;
+      };
+      const found = [
+        await whatFor({ what: "storefront" }, "storefront"),
+        await whatFor({ what: "orders" }, "orders"),
+        await whatFor({ what: "storefront" }, "storefront", "r2"),
+      ];
+      expect(new Set(found).size).toBe(3);
+      expect(found).not.toContain(undefined);
+    });
+
+    it("asks for no confirmation of any other change", async () => {
+      const { adapters, asked } = answering("no");
+      const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+      expect(answer).toMatchObject({ outcome: "saved" });
+      expect(asked).toEqual([]);
     });
   });
 

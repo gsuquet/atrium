@@ -1,6 +1,6 @@
 import type { Change, Code, Pressed, Proposal, Saved } from "@atrium/core";
 import { type Ask, GitHubFault, isForbidden, isMissing, type Told } from "./client.ts";
-import { documentsIn, type Entry, fileOf } from "./files.ts";
+import { documentsIn, type Entry, fileOf, isWritten } from "./files.ts";
 import {
   branchPrefix,
   cameLate,
@@ -280,6 +280,11 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
       const fault = `${repository} must merge by itself, and only what is up to date`;
       tell?.({ doing: "propose", milliseconds: 0, fault });
       throw new GitHubFault(fault);
+    }
+    const other = Object.keys(edit.documents).find((path) => !isWritten(path));
+    if (other !== undefined) {
+      tell?.({ doing: "propose", milliseconds: 0, fault: `Atrium never writes ${other}` });
+      return "refused";
     }
     const files = Object.entries(edit.documents).map(([path, document]) => ({
       path,

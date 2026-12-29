@@ -12,6 +12,7 @@ import { looks } from "../kept.ts";
 import { mistakesOf } from "../project/mistakes.ts";
 import { Page } from "../shell/Page.tsx";
 import { count, euros, list } from "../words.ts";
+import { Passkeys } from "./Passkeys.tsx";
 import "./You.css";
 
 function Look() {
@@ -144,6 +145,7 @@ export function You() {
         <Look />
         <Muting />
         <Use />
+        <Passkeys />
         <OtherWays />
         <BehindAtrium />
       </div>

@@ -1,0 +1,92 @@
+# How to let Atrium write alone
+
+People sign in with Cloudflare Access, and Atrium changes Git with the key of its own GitHub App. Nobody needs a GitHub
+account. [Decision 8](../decisions/0008-atrium-confirms-and-writes-alone.md) says why it works this way.
+
+Do this first with a repository to try things in, such as `atrium-test`, never with `gitops-tenants`: the checks that
+GitHub requires there have to be in place before Atrium gets a key to it.
+
+You need an Atrium that is [online](how-to-put-atrium-online.md). While only some of the settings below are there,
+Atrium opens to nobody and says which ones are missing.
+
+## Create the GitHub App
+
+1. [Create a GitHub App](https://github.com/settings/apps/new). Name it, for example, `atrium-<your login>`, write the address of
+   Atrium as its homepage, and switch off **Active** under **Webhook**.
+2. Under **Repository permissions**, choose these and nothing else:
+
+    | Permission | Access |
+    |---|---|
+    | Checks | Read-only |
+    | Commit statuses | Read-only |
+    | Contents | Read and write |
+    | Metadata | Read-only |
+    | Pull requests | Read and write |
+
+    Never add **Workflows** or **Administration**: with them, Atrium could change the checks that hold it.
+3. Under **Where can this GitHub App be installed?**, keep **Only on this account**, then create it.
+4. Write down its **Client ID**, and select **Generate a private key**. Your browser downloads a `.pem` file.
+5. Select **Install App**, then **Only select repositories**, and choose the one repository. The number at the end of the
+   address of the page that follows is the installation.
+
+## Let people sign in
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open the Worker `atrium`, then
+   its **Access** tab, and select **Protect this Worker behind Access** for **All traffic**.
+2. Let in only the e-mail addresses of the people you know. Ask for a second factor in the sign-in service itself.
+3. In **Zero Trust**, open the application that this made, and copy its **Application Audience (AUD) tag**. The team
+   domain is `https://<your team>.cloudflareaccess.com`.
+
+## Create the database of the passkeys
+
+In the dashboard, open **Storage & databases**, then **D1**, create a database called `atrium-passkeys`, and copy its
+ID. Atrium makes the table itself.
+
+## Give Atrium its settings
+
+1. In the settings of the Worker, under **Variables and Secrets**, add two of the type **Secret**:
+
+    | Name | Value |
+    |---|---|
+    | `GITHUB_APP_PRIVATE_KEY` | The whole text of the `.pem` file |
+    | `PEOPLE` | The name of each e-mail address, as JSON: `{"lea@example.com": "lea"}` |
+
+    A name is what the files in Git call the person, as in `people/<name>.yaml`. Everybody can read it there, so do not
+    use the address. Two people never share a name: they would have the same rights and passkeys.
+2. Delete the `.pem` file from your computer. You can always generate another one.
+3. Add the rest to [`api/wrangler.jsonc`](../../api/wrangler.jsonc), and merge the change. None of it is secret.
+
+    ```json
+    "d1_databases": [
+      { "binding": "PASSKEYS", "database_name": "atrium-passkeys", "database_id": "<its ID>" }
+    ],
+    "vars": {
+      "GITHUB_APP_ID": "<the Client ID>",
+      "GITHUB_APP_INSTALLATION": "<the number of the installation>",
+      "GITHUB_REPOSITORY": "<your login>/atrium-test",
+      "POLICY_AUD": "<the AUD tag>",
+      "TEAM_DOMAIN": "https://<your team>.cloudflareaccess.com"
+    }
+    ```
+
+    If Cloudflare says that the build may not use the database, add **D1**, **Edit** to the token of the build, in the
+    settings of the Worker, under **Builds**.
+
+## Try it
+
+1. Open Atrium, and sign in. Then add a passkey under **You**, and a second one on another device. Do this at once: until the
+   first one is there, whoever has your session can add theirs.
+2. Start a project, then retire it. Atrium asks for the name of the project, and your passkey.
+3. Look in the repository: two pull requests by the App, each merged, and each saying that you pressed.
+
+## When something goes wrong
+
+* **Somebody took over Atrium, or its private key.** [Suspend the App](https://github.com/settings/installations) on GitHub: this
+  stops it at once. Then delete the private key in the settings of the App, and undo the changes in Git.
+* **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
+  from the next request on, also with a session that is still open.
+* **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:
+  `DELETE FROM passkeys WHERE person = 'lea'`. They add a new first one.
+* **The address of Atrium changes.** A passkey belongs to one address, so everybody needs a new first one: empty the
+  table.
+* **The key has to change.** Generate another private key, put it in the secret, then delete the old one on GitHub.

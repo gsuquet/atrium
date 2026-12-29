@@ -403,6 +403,7 @@ export const bring: Path = {
         (isPart(thing) ? undefined : projectsObstacle(world, owner)) ??
         obstacle ??
         tooOpen(project, opens),
+      ...(opens.some((one) => one.openTo === "internet") ? { toType: name } : {}),
       edit: write({ [path]: spec }),
       steps: [
         kept.length > 0 ? "Its data is connected again" : "The change is applied",
