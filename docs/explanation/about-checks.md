@@ -17,12 +17,14 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | Is it light? | Compressed size of the first visit, of every page together, the Worker and the CLI | `mise run check:sizes` |
 | | Processor time and calls to GitHub of every route, with 10 projects of 4 components and 400 pull requests, the middle of 31 runs | `mise run check:routes` |
 | | Rows of the index that a page reads and a refresh writes, on a real D1 with 1,000 changes | `mise run test` |
-| | Processor time and calls to GitHub of the timer | `mise run check:routes` |
+| | Processor time and calls to GitHub of the timer, also when it fills an empty index | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
-With Atrium's own key, a page may not ask GitHub at all. A press may ask eight times, and asks five: the two keys of
-the App, to read and to write, the last pull requests, the proposal and its merge. It asks once more when Git changed. A change that GitHub does not take at once asks more, and is not in this check.
+With Atrium's own key, a page may not wait for GitHub at all once the index is filled. A press may ask eight times, and
+asks five: the two keys of the App, to read and to write, the last pull requests, the proposal and its merge. It asks
+once more when a change still waits, and once more when Git changed. A change that GitHub does not take at once asks
+more, and is not in this check.
 The free plan of Cloudflare stops a request after 50 calls.
 
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has
@@ -44,4 +46,4 @@ Each one is agreed, and arrives with the first code it can check:
 | API v1 compared with the last release | The first release |
 | Sizes compared with `main` | The first release |
 | Scan of the container image and of our own code | The container image |
-| Database steps that can be undone | The first database |
+| Database steps that can be undone | The first data that Git does not hold and that changes its shape. The index is filled again instead ([decision 9](../decisions/0009-pages-read-an-index.md)) |

@@ -71,6 +71,23 @@ describe("the press", () => {
     expect(asked).toEqual(["sam"]);
   });
 
+  it("asks for nothing fresh for somebody who has no access", async () => {
+    const { adapters, saved } = tools();
+    let asked = 0;
+    adapters["sign-in"].groupsOf = async () => undefined;
+    adapters.code.toPress = async () => {
+      asked += 1;
+      return adapters.code;
+    };
+    const kim = { name: "kim", agent: false };
+    const answer = await press(adapters, { ...garden, who: kim, seen: "" });
+    expect(answer).toMatchObject({
+      preparation: { obstacle: { title: "kim has no access yet" } },
+    });
+    expect(asked).toBe(0);
+    expect(saved).toEqual([]);
+  });
+
   it("waits when a person pressed too often", async () => {
     const { adapters, saved } = tools();
     adapters.code.toPress = async () => "too-many";

@@ -8,7 +8,7 @@ import limits from "../../limits.json" with { type: "json" };
 import { exampleGitHub } from "./example-atrium.test-support.ts";
 
 const place = "example/projects";
-const tables = ["files_1", "changes_1", "versions_1", "state_1", "presses_1"];
+const tables = ["files_1", "changes_1", "lists_1", "versions_1", "state_1", "presses_1"];
 
 beforeEach(async () => {
   await env.INDEX.batch(tables.map((name) => env.INDEX.prepare(`DROP TABLE IF EXISTS ${name}`)));
@@ -57,11 +57,17 @@ const pressedAt = (at: string, project: string): Pressed => ({
 });
 
 const start = Date.parse("2026-12-29T12:00:00Z");
-const manyChanges = Array.from({ length: 1000 }, (_, index): { change: Change } => {
-  const at = new Date(start + index * 1000).toISOString();
-  const pressed = pressedAt(at, `project-${index % 10}`);
-  return { change: { id: String(index + 1), pressed, state: "merged", at, revision: "r" } };
-});
+const manyChanges = Array.from(
+  { length: 1000 },
+  (_, index): { change: Change; isOpen: boolean } => {
+    const at = new Date(start + index * 1000).toISOString();
+    const pressed = pressedAt(at, `project-${index % 10}`);
+    return {
+      change: { id: String(index + 1), pressed, state: "merged", at, revision: "r" },
+      isOpen: false,
+    };
+  },
+);
 const manyRepositories = Array.from({ length: 40 }, (_, index) => `a.example/sam/web-${index}`);
 const versions = new Map(manyRepositories.map((name) => [name, { previews: [], older: [] }]));
 
@@ -87,7 +93,7 @@ describe("The rows of the index", () => {
     askedAt,
     works: true,
     isMoving: false,
-    files: { revision: "r", documents: new Map(), repositories: manyRepositories, askedAt },
+    files: { revision: "r", documents: new Map(), repositories: manyRepositories },
     changes: manyChanges.slice(-100),
     gone: [],
     versions,
@@ -110,9 +116,10 @@ describe("The rows of the index", () => {
     const { rows, counted } = counting(env.INDEX);
     const kept = keptInD1(counted, place);
     await kept.keep({ ...refreshed(1), changes: manyChanges });
-    rows.written = 0;
+    Object.assign(rows, { read: 0, written: 0 });
     await kept.before();
-    await kept.keep(refreshed(2));
+    await kept.keep({ ...refreshed(2), changes: [] });
+    console.log(`A refresh with nothing new reads ${rows.read} rows, writes ${rows.written}`);
     expect(rows.written).toBeLessThanOrEqual(limits.timerRowsWritten);
   });
 });

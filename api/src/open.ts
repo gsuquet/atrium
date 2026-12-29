@@ -52,12 +52,13 @@ const noSignIn = (error: unknown): SignIn => ({
 });
 
 type Tell = (told: Told) => void;
+type Behind = (by: "page" | "press") => void;
 
 function indexOf(
   { app, index, memory }: Alone,
   { repository = "", fetch: given }: Setting,
   tell: Tell,
-  behind: () => void,
+  behind: Behind,
 ) {
   const fetch = given ? { fetch: given } : {};
   const keyTo = (may: "read" | "write") =>
@@ -77,15 +78,15 @@ export async function refreshIndex(
   alone: Alone,
   setting: Setting,
   tell: Tell,
-  by: "timer" | "page",
+  by: "timer" | "page" | "press",
 ): Promise<void> {
   const { refresh, catchUp } = indexOf(alone, setting, tell, () => {});
   if (by === "page") return catchUp();
-  const { tidy } = await refresh();
-  await tidy();
+  const { tidy } = await refresh({ readsFiles: by === "timer" });
+  if (by === "timer") await tidy();
 }
 
-function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: () => void): Open {
+function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: Behind): Open {
   const { app, access, passkeys, memory } = alone;
   const { pretend, fetch } = setting;
   const { visitor } = createAccess({
@@ -132,7 +133,7 @@ function toldWhenAway(kept: KeptPasskeys, tell: Tell): KeptPasskeys {
   };
 }
 
-export function openWith(setting: Setting, behind: () => void) {
+export function openWith(setting: Setting, behind: Behind) {
   const { alone, repository, pretend, fetch } = setting;
   return (tell: Tell): Open => {
     if (alone && "missing" in alone) return () => undefined;

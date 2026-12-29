@@ -28,7 +28,7 @@ const nameOf = (doing: string) => doing.replaceAll(" ", "-");
 
 export function createRefresh(setting: Setting, log: Log = console.log) {
   const { alone } = setting;
-  return async (by: "timer" | "page"): Promise<void> => {
+  return async (by: "timer" | "page" | "press"): Promise<void> => {
     if (!alone || "missing" in alone) return;
     const told: Told[] = [];
     try {
@@ -43,7 +43,7 @@ export function createRefresh(setting: Setting, log: Log = console.log) {
 export function createAtrium(setting: Setting, log: Log = console.log) {
   const { alone, version, later = () => {} } = setting;
   const refresh = createRefresh(setting, log);
-  const open = openWith(setting, () => later(refresh("page")));
+  const open = openWith(setting, (by) => later(refresh(by)));
   return async (request: Request): Promise<Response> => {
     if (alone && "missing" in alone) {
       return Response.json(

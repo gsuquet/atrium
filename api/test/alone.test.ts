@@ -30,7 +30,7 @@ interface Found {
 
 beforeEach(async () => {
   await database.batch([database.prepare("DROP TABLE IF EXISTS passkeys")]);
-  const tables = ["files_1", "changes_1", "versions_1", "state_1", "presses_1"];
+  const tables = ["files_1", "changes_1", "lists_1", "versions_1", "state_1", "presses_1"];
   await env.INDEX.batch(tables.map((name) => env.INDEX.prepare(`DROP TABLE IF EXISTS ${name}`)));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -245,6 +245,30 @@ describe("The index of Atrium", () => {
     vi.restoreAllMocks();
     expect(github.pulls).toMatchObject([{ state: "CLOSED" }]);
     expect(await jsonAs("lea", "changes/1")).toMatchObject({ state: "stopped" });
+  });
+
+  it("closes nothing behind a page, which has no time for it", async () => {
+    const { github, jsonAs, later } = await start();
+    const { seen } = await jsonAs("lea", "paths/project/prepare", { answers });
+    await jsonAs("lea", "paths/project/press", { answers, seen });
+    github.finishChecks("1", "files");
+    github.wait(300_000);
+    const time = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => time + 300_000);
+    await jsonAs("lea", "changes/1");
+    expect(later).toHaveLength(1);
+    await Promise.all(later);
+    vi.restoreAllMocks();
+    expect(github.pulls).toMatchObject([{ state: "OPEN" }]);
+    expect(await jsonAs("lea", "changes/1")).toMatchObject({ state: "stopped" });
+  });
+
+  it("reads the files each time with the timer, also when Git did not change", async () => {
+    const { timer, lines } = await start();
+    await timer();
+    lines.length = 0;
+    await timer();
+    expect(lines.join()).toContain('"doing":"read"');
   });
 
   it("says in the log why the timer did not work, and tells no secret", async () => {

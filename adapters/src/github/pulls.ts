@@ -54,11 +54,13 @@ const stoppedByAnother = "Git changed first";
 
 const fine = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 const waiting = ["PENDING", "EXPECTED"];
+const notStarted = "9999";
 const longestWithoutMerge = 60_000;
 const longestAfterHiddenFailure = 3_600_000;
 
 function failedCheck(checks: (Check | null)[], mustPass: readonly string[]): string | undefined {
-  const startOf = ({ startedAt, createdAt }: Check) => startedAt ?? createdAt ?? "";
+  const startOf = ({ startedAt, createdAt, conclusion }: Check) =>
+    startedAt ?? createdAt ?? (conclusion ? "" : notStarted);
   const last = new Map<string, Check>();
   for (const check of checks) {
     if (!check) continue;
@@ -127,8 +129,11 @@ function stateOf(found: Pull, base: string | undefined, main: Main, now: number)
 export const isCameLate = ({ state, title }: Pull) =>
   state === "CLOSED" && title.startsWith(cameLate);
 
+export const isOfAtrium = (one: Pick<Pull, "isCrossRepository" | "headRefName">) =>
+  !one.isCrossRepository && one.headRefName.startsWith(branchPrefix);
+
 export function changeIn(found: Pull, main: Main, now: number): Change | undefined {
-  if (found.isCrossRepository || !found.headRefName.startsWith(branchPrefix)) return undefined;
+  if (!isOfAtrium(found)) return undefined;
   const [first] = found.commits.nodes;
   const pressed = pressedIn(first?.commit.message ?? "");
   if (!pressed) return undefined;

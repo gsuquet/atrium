@@ -83,7 +83,10 @@ const beginOnPretend = (checks: "pass" | "wait") => async (): Promise<VersionsSt
     lately: async () => ({
       revision: (await source.read()).revision,
       works: true,
-      changes: await source.changes(everything),
+      changes: (await source.changes(everything)).map((change) => ({
+        change,
+        isOpen: change.state === "checking",
+      })),
       gone: [],
       tidy: async () => {},
     }),
@@ -141,6 +144,16 @@ async function press({ code, github }: All, more: Partial<Pressed> = {}, person 
     pressed: { ...pressed, at, by: person, ...more },
   });
 }
+
+it("reads the files again with the timer, for a new Atrium that reads them differently", async () => {
+  const all = connect();
+  all.github.push(kim);
+  const read = async () => ({ ...(await all.gitHub.read()), documents: new Map() });
+  await createIndexed({ ...all.setting, source: { ...all.gitHub, read } }).refresh();
+  expect((await all.code.read()).documents.size).toBe(0);
+  await all.refresh({ readsFiles: true });
+  expect((await all.code.read()).documents.has("people/kim.yaml")).toBe(true);
+});
 
 describe("A page", () => {
   it("asks GitHub nothing", async () => {
@@ -237,7 +250,7 @@ describe("A change", () => {
     expect(all.behind).toHaveBeenCalledOnce();
     all.calls.length = 0;
     await Promise.all([all.catchUp(), all.catchUp(), all.catchUp()]);
-    expect(all.calls).toEqual(["list"]);
+    expect(all.calls).toEqual(["list", "follow"]);
     all.behind.mockClear();
     await all.code.read();
     expect(all.behind).not.toHaveBeenCalled();
@@ -278,31 +291,6 @@ describe("A change", () => {
     expect(await all.code.change("1")).toMatchObject({ state: "merged" });
   });
 
-  it("never goes back to an earlier state, whichever answer comes last", async () => {
-    const all = connect();
-    await all.refresh();
-    await press(all);
-    const { kept } = all.setting;
-    const change = (await all.code.change("1")) as Change;
-    all.github.finishChecks("1");
-    const early = all.github.time();
-    all.github.wait(5000);
-    await all.refresh();
-    const files = await all.code.read();
-    const late = {
-      askedAt: early,
-      works: false,
-      isMoving: true,
-      changes: [{ change }],
-      gone: [],
-      files: { revision: "old", documents: new Map(), repositories: [], askedAt: early },
-    };
-    await kept.keep(late);
-    expect(await all.code.change("1")).toMatchObject({ state: "merged" });
-    expect(await all.code.read()).toEqual(files);
-    expect(await all.code.works()).toBe(true);
-  });
-
   it("goes away when Atrium proposed it again", async () => {
     const all = connect();
     await all.refresh();
@@ -332,14 +320,232 @@ describe("A change", () => {
     expect(await all.code.change("1")).toMatchObject({ state: "checking" });
   });
 
-  it("is kept however long the answers of a person are", async () => {
+  it("is kept however long the answers of a person are, and the newest are listed", async () => {
     const all = connect({});
     await all.refresh();
-    for (let made = 0; made < 12; made += 1) {
+    for (let made = 0; made < 6; made += 1) {
       await press(all, { answers: { name: "a".repeat(150_000) } });
     }
     await all.refresh();
-    expect(await all.code.changes(mine)).toHaveLength(12);
+    const listed = await all.code.changes(mine);
+    expect(listed.map(({ id }) => id)).toEqual(["6", "5", "4"]);
+    expect(await all.code.change("1")).toMatchObject({ state: "merged" });
+  });
+
+  it("is looked for soon when nobody knows if it was saved", async () => {
+    const all = connect();
+    await all.refresh();
+    const save: typeof all.gitHub.save = async (proposal) => {
+      await all.gitHub.save(proposal);
+      throw new Error("The answer was lost");
+    };
+    const { code, catchUp } = createIndexed({ ...all.setting, source: { ...all.gitHub, save } });
+    await expect(press({ ...all, code })).rejects.toThrow("lost");
+    all.github.wait(11_000);
+    await code.read();
+    expect(all.behind).toHaveBeenCalledWith("page");
+    await catchUp();
+    expect(await code.changes(mine)).toHaveLength(1);
+  });
+
+  it("is looked for at once when the index could not keep it", async () => {
+    const all = connect();
+    await all.refresh();
+    const keepSaved = () => Promise.reject(new Error("away"));
+    const { code } = createIndexed({ ...all.setting, kept: { ...all.setting.kept, keepSaved } });
+    expect(await press({ ...all, code })).toEqual({ id: "1" });
+    expect(all.behind).toHaveBeenCalledWith("press");
+  });
+
+  it("is still followed when GitHub does not list it yet", async () => {
+    const all = connect();
+    await all.refresh();
+    await press(all);
+    const lately: typeof all.setting.lately = async () => ({
+      ...{ revision: "r", works: true, changes: [], gone: [] },
+      tidy: async () => {},
+    });
+    await createIndexed({ ...all.setting, lately }).refresh();
+    all.github.wait(11_000);
+    await all.code.read();
+    expect(all.behind).toHaveBeenCalledWith("page");
+    expect(await all.code.change("1")).toMatchObject({ state: "checking" });
+  });
+
+  it("goes away when Git no longer knows it, and holds up no other", async () => {
+    const all = connect();
+    await all.refresh();
+    const { kept } = all.setting;
+    const at = new Date(all.github.time()).toISOString();
+    for (let id = 900; id < 930; id += 1) {
+      const change: Change = { id: String(id), pressed: { ...pressed, at }, state: "checking" };
+      await kept.keepSaved({ change }, all.github.time());
+    }
+    all.github.wait(minutes(20));
+    await press(all);
+    all.github.finishChecks("1");
+    await all.refresh();
+    expect(await all.code.change("1")).toMatchObject({ state: "merged" });
+    expect(await all.code.change("900")).toBeUndefined();
+    expect(await all.code.changes(mine)).toHaveLength(1);
+  });
+
+  it("that stopped is closed and followed, also behind many pull requests of others", async () => {
+    const all = connect();
+    await all.refresh();
+    await press(all);
+    all.github.branch("by-hand");
+    for (let made = 0; made < 350; made += 1) all.github.propose({ branch: "by-hand" });
+    all.github.finishChecks("1", "types");
+    await all.refresh();
+    all.github.wait(minutes(5));
+    expect(await all.code.change("1")).toMatchObject({ state: "stopped" });
+    await (await all.refresh()).tidy();
+    expect(all.github.pulls[0]?.state).toBe("CLOSED");
+    await all.refresh();
+    expect(await all.code.change("1")).toMatchObject({ because: "check", check: "types" });
+  });
+
+  it("shows that it went in after it stopped", async () => {
+    const all = connect();
+    await all.refresh();
+    await press(all);
+    all.github.finishChecks("1", "types");
+    await all.refresh();
+    expect(await all.code.change("1")).toMatchObject({ state: "stopped" });
+    all.github.finishChecks("1");
+    all.github.branch("by-hand");
+    for (let made = 0; made < 150; made += 1) all.github.propose({ branch: "by-hand" });
+    await all.refresh();
+    expect(await all.code.change("1")).toMatchObject({ state: "merged" });
+  });
+
+  it("is not written again when nothing about it is new", async () => {
+    const all = connect();
+    const sent: number[] = [];
+    const keep: typeof all.setting.kept.keep = async (refreshed) => {
+      sent.push(refreshed.changes.length);
+      await all.setting.kept.keep(refreshed);
+    };
+    const { refresh } = createIndexed({ ...all.setting, kept: { ...all.setting.kept, keep } });
+    await refresh();
+    await press(all);
+    sent.length = 0;
+    await refresh();
+    all.github.finishChecks("1");
+    await refresh();
+    await refresh();
+    expect(sent).toEqual([0, 1, 0]);
+  });
+
+  it("keeps the reason why it stopped when somebody closes it", async () => {
+    const all = connect();
+    await all.refresh();
+    await press(all);
+    all.github.finishChecks("1", "types");
+    await all.refresh();
+    const [pull] = all.github.pulls;
+    if (pull) pull.state = "CLOSED";
+    await all.refresh();
+    expect(await all.code.change("1")).toMatchObject({ because: "check", check: "types" });
+  });
+});
+
+describe("What the index keeps", () => {
+  const checking: Change = { id: "7", pressed, state: "checking" };
+  const stopped: Change = { id: "7", pressed, state: "stopped", because: "stuck" };
+  const merged: Change = { id: "7", pressed, state: "merged", at: pressed.at, revision: "r" };
+  const refreshed = (askedAt: number, change?: Change) => ({
+    ...{ askedAt, works: true, isMoving: false, gone: [] },
+    changes: change ? [{ change, isOpen: change.state !== "merged" }] : [],
+  });
+  const begin = () => keptInD1(exampleDatabase().kept, place);
+
+  it("is not replaced by a refresh that began earlier", async () => {
+    const kept = begin();
+    const files = { revision: "new", documents: new Map(), repositories: [] };
+    const versions = new Map([["a", { previews: [], older: [] }]]);
+    await kept.keep({ ...refreshed(5, checking), files, versions });
+    await kept.keep(refreshed(10));
+    await kept.keep({
+      ...refreshed(7, stopped),
+      files: { ...files, revision: "old" },
+      versions: new Map([["a", undefined]]),
+    });
+    expect(await kept.change("7")).toEqual(checking);
+    expect((await kept.read()).snapshot?.revision).toBe("new");
+    expect(await kept.versions(["a"])).toEqual(versions);
+  });
+
+  it("does not bring back what is gone", async () => {
+    const kept = begin();
+    await kept.keep(refreshed(5, checking));
+    await kept.keep({ ...refreshed(10), gone: ["7"] });
+    await kept.keep(refreshed(7, checking));
+    expect(await kept.change("7")).toBeUndefined();
+    expect(await kept.changes(mine)).toEqual([]);
+  });
+
+  it("is not removed by a refresh that began earlier", async () => {
+    const kept = begin();
+    await kept.keep(refreshed(10, checking));
+    await kept.keep({ ...refreshed(7), gone: ["7"] });
+    expect(await kept.change("7")).toEqual(checking);
+  });
+
+  it("knows that a change was closed, also when it reads the same", async () => {
+    const kept = begin();
+    await kept.keep(refreshed(5, stopped));
+    await kept.keep({ ...refreshed(10), changes: [{ change: stopped, isOpen: false }] });
+    expect((await kept.before()).changes).toMatchObject([{ change: stopped, isOpen: false }]);
+  });
+
+  it("learns the repository from the press when the refresh came first", async () => {
+    const kept = begin();
+    await kept.keep(refreshed(5, checking));
+    await kept.keepSaved({ change: checking, repository: "a.example/sam/site" }, 6);
+    expect(await kept.changes(mine)).toEqual([]);
+  });
+
+  it("stays merged, whatever Git answers later", async () => {
+    const kept = begin();
+    await kept.keep(refreshed(5, merged));
+    await kept.keep(refreshed(10, checking));
+    expect(await kept.change("7")).toEqual(merged);
+  });
+
+  it("moves on when a press came during the refresh", async () => {
+    const kept = begin();
+    await kept.keep(refreshed(5));
+    await kept.keepSaved({ change: checking }, 12);
+    await kept.keep(refreshed(10));
+    expect((await kept.read()).state?.movedAt).toBe(12);
+    await kept.keep(refreshed(15));
+    expect((await kept.read()).state?.movedAt).toBe(0);
+  });
+
+  it("knows the repository of a change, also when Git does not name it", async () => {
+    const kept = begin();
+    await kept.keepSaved({ change: checking, repository: "a.example/sam/site" }, 5);
+    await kept.keep(refreshed(10, stopped));
+    expect(await kept.changes(mine)).toEqual([]);
+    const asked = { ...mine, repositories: ["a.example/sam/site"] };
+    expect(await kept.changes(asked)).toEqual([stopped]);
+  });
+
+  it("is what the refresh found when it saw a change before the press kept it", async () => {
+    const kept = begin();
+    await kept.keep(refreshed(5, merged));
+    await kept.keepSaved({ change: checking }, 6);
+    expect(await kept.change("7")).toEqual(merged);
+  });
+
+  it("is what the refresh found when a page asked for versions before it", async () => {
+    const kept = begin();
+    const versions = new Map([["a", { previews: [], older: [] }]]);
+    await kept.keep({ ...refreshed(5), versions });
+    await kept.keepVersions(new Map([["a", undefined]]));
+    expect(await kept.versions(["a"])).toEqual(versions);
   });
 });
 
