@@ -79,7 +79,16 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
               </Show>
             }
           >
-            <Show when={users().length > 0} fallback={<p>No component uses it.</p>}>
+            <Show
+              when={users().length > 0}
+              fallback={
+                <p>
+                  {props.project.partlyRead
+                    ? "No component that could be read uses it."
+                    : "No component uses it."}
+                </p>
+              }
+            >
               <Rows>
                 <For each={users()} keyed={({ thing }) => thing.name}>
                   {(placed) => <PartRow placed={placed()} />}

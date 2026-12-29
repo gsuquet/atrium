@@ -11,29 +11,35 @@ import { stateOf } from "../project/state.ts";
 import { hrefs } from "../router.ts";
 import { Page, Section } from "../shell/Page.tsx";
 import { iconOfPlace, mistake } from "../states.ts";
-import { isGone, isThere } from "../things.ts";
-import { count, euros, privacyNames } from "../words.ts";
+import { isGone, isThere, stillKept } from "../things.ts";
+import { count, euros, list, privacyNames } from "../words.ts";
 import "./Projects.css";
 
-const contents = (components: number, resources: number) =>
-  [
-    components === 1 ? "component" : "components",
-    ...(resources > 0 ? [`and ${count(resources, "resource")}`] : []),
-  ].join(" ");
+function besides(resources: ProjectSeen["resources"]) {
+  const there = resources.filter(isThere).length;
+  const kept = stillKept(resources);
+  return [
+    ...(there > 0 ? [count(there, "resource")] : []),
+    ...(kept > 0 ? [count(kept, "retired resource")] : []),
+  ];
+}
 
-const numbersOf = ({ components, resources, cost, runs, privacy, partlyRead }: ProjectSeen) => [
-  {
-    icon: "package" as const,
-    value: `${components.filter(isThere).length}`,
-    detail: contents(components.filter(isThere).length, resources.filter(isThere).length),
-  },
-  {
-    icon: "wallet" as const,
-    value: euros(cost),
-    detail: partlyRead ? "a month or more" : "a month",
-  },
-  { icon: iconOfPlace(runs), value: runs.name, detail: privacyNames[privacy] },
-];
+const numbersOf = ({ components, resources, cost, runs, privacy, partlyRead }: ProjectSeen) => {
+  const running = components.filter(isThere).length;
+  return [
+    {
+      icon: "package" as const,
+      value: `${running}`,
+      detail: list([running === 1 ? "component" : "components", ...besides(resources)]),
+    },
+    {
+      icon: "wallet" as const,
+      value: euros(cost),
+      detail: partlyRead ? "a month or more" : "a month",
+    },
+    { icon: iconOfPlace(runs), value: runs.name, detail: privacyNames[privacy] },
+  ];
+};
 
 function Cards(props: { projects: readonly ProjectSeen[] }) {
   const atrium = useAtrium();
