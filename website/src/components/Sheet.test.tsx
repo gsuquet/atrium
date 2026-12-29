@@ -63,3 +63,18 @@ it("stays open when the page closes it and opens it again at once", async () => 
   expect(dialog.open).toBe(true);
   expect(onClose).not.toHaveBeenCalled();
 });
+
+it("can be opened again right after Escape", async () => {
+  const { dialog, onClose, setOpen } = shop();
+  if (dialog.dispatchEvent(new Event("cancel", { cancelable: true }))) {
+    dialog.close();
+  }
+  flush();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(dialog.open).toBe(false);
+  setOpen(true);
+  flush();
+  await closed();
+  expect(dialog.open).toBe(true);
+  expect(onClose).toHaveBeenCalledOnce();
+});

@@ -29,6 +29,10 @@ export function Sheet(props: {
       class={["sheet", { panel: props.panel }]}
       ref={dialog}
       aria-labelledby={id}
+      onCancel={(event) => {
+        event.preventDefault();
+        props.onClose();
+      }}
       onClose={() => {
         if (props.open && !dialog.open) {
           props.onClose();
@@ -38,7 +42,7 @@ export function Sheet(props: {
       <Show when={props.open}>
         <header>
           <h2 id={id}>{props.title}</h2>
-          <TextButton onPress={() => dialog.close()}>Close</TextButton>
+          <TextButton onPress={props.onClose}>Close</TextButton>
         </header>
         {props.children}
       </Show>
