@@ -4,7 +4,7 @@ import { find, key, open, press, texts } from "../testing.ts";
 import { Tabs } from "./Tabs.tsx";
 
 function project() {
-  const [tab, setTab] = createSignal("Overview");
+  const [tab, setTab] = createSignal<"Overview" | "Health" | "Settings">("Overview");
   return open(() => (
     <Tabs
       label="shop"

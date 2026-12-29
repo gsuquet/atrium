@@ -1,4 +1,4 @@
-import { type Element, Show } from "solid-js";
+import { createEffect, type Element, Show } from "solid-js";
 import { TextButton } from "./Button.tsx";
 import type { Action } from "./Press.tsx";
 import { StatusMark, StatusShape } from "./StatusMark.tsx";
@@ -12,10 +12,15 @@ export function Result(props: { text?: string; action: Action; onClose: () => vo
       before = relatedTarget;
     }
   };
-  const close = () => {
-    before?.focus();
-    props.onClose();
-  };
+  createEffect(
+    () => props.text,
+    (text) => {
+      if (!text && document.activeElement === document.body) {
+        before?.focus({ preventScroll: true });
+      }
+      before = undefined;
+    },
+  );
   return (
     <div class="result-message" role="status">
       <Show when={props.text}>
@@ -23,7 +28,7 @@ export function Result(props: { text?: string; action: Action; onClose: () => vo
           <span>{props.text}</span>
           <div class="choices">
             <TextButton {...props.action}>{props.action.label}</TextButton>
-            <TextButton onPress={close}>Close</TextButton>
+            <TextButton onPress={props.onClose}>Close</TextButton>
           </div>
         </div>
       </Show>

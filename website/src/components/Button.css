@@ -1,4 +1,5 @@
 .button {
+  max-width: 100%;
   display: inline-flex;
   gap: 8px;
   align-items: center;
@@ -14,6 +15,7 @@
   line-height: 1.375rem;
   text-align: center;
   text-decoration: none;
+  overflow-wrap: anywhere;
 
   &:hover {
     background: #ffb79c;
@@ -48,11 +50,6 @@
     &.quiet:hover {
       background: var(--ground);
     }
-  }
-
-  &[aria-disabled="true"] {
-    opacity: 0.45;
-    pointer-events: none;
   }
 }
 

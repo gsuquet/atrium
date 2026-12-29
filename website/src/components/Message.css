@@ -1,7 +1,7 @@
 .result-message {
   position: fixed;
   right: 12px;
-  bottom: 88px;
+  bottom: calc(min(4rem, 92px) + 24px);
   left: 12px;
   z-index: 4;
 
@@ -83,6 +83,10 @@
     width: 70%;
     height: 30px;
   }
+}
+
+html:has(.result-message > .inset:not(:empty)) {
+  scroll-padding-bottom: min(14rem, 45vh);
 }
 
 @media (min-width: 768px) {

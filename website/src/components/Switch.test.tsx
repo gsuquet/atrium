@@ -4,7 +4,7 @@ import { find, open, press, texts } from "../testing.ts";
 import { Switch } from "./Switch.tsx";
 
 it("shows which view is chosen, and changes it", () => {
-  const [view, setView] = createSignal("Add-ons");
+  const [view, setView] = createSignal<"Infrastructure" | "Add-ons" | "Types">("Add-ons");
   const root = open(() => (
     <Switch
       label="Views"

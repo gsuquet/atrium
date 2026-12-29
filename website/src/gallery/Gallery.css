@@ -40,7 +40,7 @@
     align-items: flex-start;
     min-width: 0;
 
-    > :not(.button, .text-button, .switch, .bell, .status-mark) {
+    > :not(.button, .text-button, .switch, .bell, .status-mark, .result-message) {
       width: 100%;
     }
   }

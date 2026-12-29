@@ -111,7 +111,7 @@ function Buttons() {
 }
 
 function Switches() {
-  const [view, setView] = createSignal("Add-ons");
+  const [view, setView] = createSignal<"Infrastructure" | "Add-ons" | "Types">("Add-ons");
   return (
     <Component name="Switch">
       <Example name="Views of a page">
@@ -204,26 +204,23 @@ function RunsOn() {
   );
 }
 
+const projectTabs = [
+  { name: "Overview" },
+  { name: "Health", needsALook: true },
+  { name: "Components" },
+  { name: "Map" },
+  { name: "Cost", needsALook: true },
+  { name: "Changes" },
+  { name: "Settings" },
+] as const;
+
 function ProjectTabs() {
-  const [tab, setTab] = createSignal("Overview");
-  const [empty, setEmpty] = createSignal("Overview");
+  const [tab, setTab] = createSignal<(typeof projectTabs)[number]["name"]>("Overview");
+  const [empty, setEmpty] = createSignal<"Overview" | "Settings">("Overview");
   return (
     <Component name="Tabs" one>
       <div>
-        <Tabs
-          label="shop"
-          tabs={[
-            { name: "Overview" },
-            { name: "Health", needsALook: true },
-            { name: "Components" },
-            { name: "Map" },
-            { name: "Cost", needsALook: true },
-            { name: "Changes" },
-            { name: "Settings" },
-          ]}
-          chosen={tab()}
-          onChoose={setTab}
-        >
+        <Tabs label="shop" tabs={projectTabs} chosen={tab()} onChoose={setTab}>
           <p>The page {tab()}</p>
         </Tabs>
         <Tabs
@@ -255,7 +252,15 @@ function Stacks() {
         <VersionStack
           layers={[
             { title: "Test", detail: "1.3.1", status: works },
-            { title: "Live", detail: "1.3.0", status: works },
+            {
+              title: "Live",
+              detail: "1.3.0",
+              status: works,
+              actions: [
+                { label: "Go back", onPress: nothing },
+                { label: "What changed", href: here },
+              ],
+            },
           ]}
         />
       </Example>
@@ -654,11 +659,18 @@ function Maps() {
         title="The project shop, on Google Cloud"
         moreHref={here}
         addresses={[
-          { name: "shop.example.com", detail: "The internet", icon: "globe", href: here },
+          {
+            id: "shop.example.com",
+            name: "shop.example.com",
+            detail: "The internet",
+            icon: "globe",
+            href: here,
+          },
         ]}
         columns={[
           [
             {
+              id: "storefront",
               name: "storefront",
               detail: "Web app, on Cloudflare",
               icon: "globe",
@@ -667,8 +679,16 @@ function Maps() {
             },
           ],
           [
-            { name: "orders", detail: "Service", icon: "package", status: slow, href: here },
             {
+              id: "orders",
+              name: "orders",
+              detail: "Service",
+              icon: "package",
+              status: slow,
+              href: here,
+            },
+            {
+              id: "mailer",
               name: "mailer",
               detail: "Background job",
               icon: "package",
@@ -676,6 +696,7 @@ function Maps() {
               href: here,
             },
             {
+              id: "cleanup",
               name: "cleanup",
               detail: "Scheduled task",
               icon: "clock",
@@ -683,12 +704,22 @@ function Maps() {
               href: here,
             },
           ],
-          [{ name: "orders-db", detail: "Database", icon: "database", status: works, href: here }],
+          [
+            {
+              id: "orders-db",
+              name: "orders-db",
+              detail: "Database",
+              icon: "database",
+              status: works,
+              href: here,
+            },
+          ],
         ]}
         links={[
           { from: "shop.example.com", to: "storefront" },
           { from: "storefront", to: "orders" },
           { from: "orders", to: "orders-db" },
+          { from: "storefront", to: "orders-db" },
           { from: "mailer", to: "orders-db" },
           { from: "cleanup", to: "orders-db" },
         ]}
@@ -699,21 +730,64 @@ function Maps() {
         addresses={[]}
         columns={[
           [
-            { name: "scanner", detail: "Service", icon: "package", status: works, href: here },
-            { name: "labels", detail: "Service", icon: "package", status: works, href: here },
+            {
+              id: "scanner",
+              name: "scanner",
+              detail: "Service",
+              icon: "package",
+              status: works,
+              href: here,
+            },
+            {
+              id: "labels",
+              name: "labels",
+              detail: "Service",
+              icon: "package",
+              status: works,
+              href: here,
+            },
           ],
           [
-            { name: "stock", detail: "Service", icon: "package", status: works, href: here },
-            { name: "returns", detail: "Service", icon: "package", status: works, href: here },
-            { name: "suppliers", detail: "Service", icon: "package", status: works, href: here },
             {
+              id: "stock",
+              name: "stock",
+              detail: "Service",
+              icon: "package",
+              status: works,
+              href: here,
+            },
+            {
+              id: "returns",
+              name: "returns",
+              detail: "Service",
+              icon: "package",
+              status: works,
+              href: here,
+            },
+            {
+              id: "suppliers",
+              name: "suppliers",
+              detail: "Service",
+              icon: "package",
+              status: works,
+              href: here,
+            },
+            {
+              id: "payment-reconciliation-worker",
               name: "payment-reconciliation-worker",
               detail: "Background job",
               icon: "package",
               status: failed,
               href: here,
             },
-            { name: "reports", detail: "Scheduled task", icon: "clock", status: works, href: here },
+            {
+              id: "reports",
+              name: "reports",
+              detail: "Scheduled task",
+              icon: "clock",
+              status: works,
+              href: here,
+            },
           ],
         ]}
         links={[

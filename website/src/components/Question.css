@@ -37,6 +37,7 @@
   }
 
   .show {
+    flex: none;
     min-width: 64px;
     min-height: 48px;
     border-radius: 8px;
@@ -53,6 +54,7 @@
   .choices label {
     position: relative;
     display: inline-flex;
+    max-width: 100%;
     gap: 8px;
     align-items: center;
     min-height: 48px;
@@ -60,6 +62,7 @@
     border: 2px solid var(--control);
     border-radius: 8px;
     font-weight: 500;
+    overflow-wrap: anywhere;
     cursor: pointer;
 
     input {
@@ -70,6 +73,10 @@
       margin: 0;
       opacity: 0;
       cursor: pointer;
+    }
+
+    .option {
+      min-width: 0;
     }
 
     .icon {

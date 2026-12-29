@@ -143,6 +143,11 @@ img,
   }
 }
 
+[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 :focus-visible {
   outline: 3px solid var(--link);
   outline-offset: 4px;

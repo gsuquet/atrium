@@ -1,7 +1,8 @@
-import { type Element, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
+import { TextButton } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.ts";
-import { Press, type PressTarget } from "./Press.tsx";
+import { type Action, Press, type PressTarget } from "./Press.tsx";
 import { type Status, StatusMark } from "./StatusMark.tsx";
 import "./layers.css";
 import "./Stack.css";
@@ -31,7 +32,7 @@ export function PathStack(props: {
 }
 
 export function VersionStack(props: {
-  layers: readonly { title: string; detail: string; status: Status; actions?: Element }[];
+  layers: readonly { title: string; detail: string; status: Status; actions?: readonly Action[] }[];
 }) {
   return (
     <ol class="version-stack">
@@ -41,8 +42,12 @@ export function VersionStack(props: {
             <strong>{layer().title}</strong>
             <span class="detail">{layer().detail}</span>
             <StatusMark {...layer().status} />
-            <Show when={layer().actions}>
-              {(actions) => <div class="layer-actions">{actions()}</div>}
+            <Show when={layer().actions?.length}>
+              <div class="layer-actions">
+                <For each={layer().actions} keyed={false}>
+                  {(action) => <TextButton {...action()}>{action().label}</TextButton>}
+                </For>
+              </div>
             </Show>
           </li>
         )}

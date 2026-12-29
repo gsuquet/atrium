@@ -90,3 +90,33 @@ it("takes several answers, and keeps them in the order of the question", () => {
   expect(used()).toEqual(["orders"]);
   expect(texts(root, "label")).toEqual(["orders", "mailer", "cleanup"]);
 });
+
+it("shows the answer it has, in one group", () => {
+  const root = open(() => (
+    <OneAnswer
+      label="Who can open it"
+      options={["Only me", "Everyone"]}
+      value="Everyone"
+      onAnswer={() => {}}
+      mistake="Not on this platform."
+    />
+  ));
+  const inputs = [...root.querySelectorAll("input")];
+  expect(inputs.map(({ checked }) => checked)).toEqual([false, true]);
+  expect(inputs[0]?.name).toBeTruthy();
+  expect(inputs[0]?.name).toBe(inputs[1]?.name);
+  expect(inputs.map((input) => input.getAttribute("aria-invalid"))).toEqual(["true", "true"]);
+});
+
+it("says what is wrong with the only answer too", () => {
+  const root = open(() => (
+    <OneAnswer
+      label="Runs on"
+      options={["Cloudflare"]}
+      value=""
+      onAnswer={() => {}}
+      mistake="Not allowed."
+    />
+  ));
+  expect(root.textContent).toBe("Runs onCloudflareNot allowed.");
+});

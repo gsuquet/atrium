@@ -1,5 +1,6 @@
+import { createSignal, flush } from "solid-js";
 import { expect, it } from "vitest";
-import { open, pressable, texts } from "../testing.ts";
+import { find, open, pressable, texts } from "../testing.ts";
 import { WaitingChanges } from "./WaitingChanges.tsx";
 
 const changes = (count: number) =>
@@ -30,4 +31,16 @@ it("says so when nothing waits", () => {
   const root = open(() => <WaitingChanges changes={[]} total={0} allHref="/activity" />);
   expect(root.textContent).toBe("Nothing is waiting.");
   expect(root.querySelector("ul")).toBeNull();
+});
+
+it("keeps the focus on the same change when another one arrives", () => {
+  const [all, setAll] = createSignal(changes(2));
+  const root = open(() => <WaitingChanges changes={all()} total={2} allHref="/activity" />);
+  const second = find(root, "li:nth-child(2) a");
+  const words = second.textContent;
+  second.focus();
+  setAll((now) => [{ ...now[0], title: "new", href: "/new" } as (typeof now)[number], ...now]);
+  flush();
+  expect(texts(root, "li")[0]).toContain("new");
+  expect(document.activeElement?.textContent).toBe(words);
 });

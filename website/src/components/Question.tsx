@@ -14,7 +14,7 @@ interface Typed extends Asked {
   optional?: boolean;
 }
 
-function Help(props: { id: string; hint?: string; mistake?: string }) {
+function Help(props: { id?: string; hint?: string; mistake?: string }) {
   return (
     <div class="help" id={props.id}>
       <Show when={props.mistake}>
@@ -98,7 +98,7 @@ function Choices(
                 onChange={() => props.onChoose(option)}
               />
               <Icon name="check" size={18} />
-              {option}
+              <span class="option">{option}</span>
             </label>
           )}
         </For>
@@ -121,10 +121,8 @@ export function OneAnswer(
       fallback={
         <div class="question">
           <strong>{props.label}</strong>
-          <span>{props.value}</span>
-          <Show when={props.hint}>
-            <p class="help">{props.hint}</p>
-          </Show>
+          <span>{props.options[0]}</span>
+          <Help hint={props.hint} mistake={props.mistake} />
         </div>
       }
     >

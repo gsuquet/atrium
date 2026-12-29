@@ -5,7 +5,7 @@ export function WhereItRuns(props: {
   suggested: { name: string; why: string; cost: string };
   others: readonly { name: string; cost: string }[];
   impossible: readonly { name: string; why: string }[];
-  chosen: string;
+  chosen?: string;
   onChoose: (name: string) => void;
 }) {
   const id = createUniqueId();
@@ -13,13 +13,17 @@ export function WhereItRuns(props: {
   const now = () => {
     const { suggested } = props;
     const other = own();
+    const gone = props.impossible.find(({ name }) => name === props.chosen);
+    if (gone) {
+      return { by: "You chose", cost: "Choose another one", ...gone };
+    }
     return other
       ? { by: "You chose", why: `Atrium would take ${suggested.name}`, ...other }
       : { by: "Atrium suggests", ...suggested };
   };
   const rest = () => {
     const { suggested } = props;
-    return own()
+    return now().name !== suggested.name
       ? [
           { name: suggested.name, cost: `Suggested, ${suggested.cost}` },
           ...props.others.filter(({ name }) => name !== props.chosen),

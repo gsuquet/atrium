@@ -38,3 +38,25 @@ it("keeps the focus when the same layers come again", () => {
   flush();
   expect(document.activeElement).toBe(start);
 });
+
+it("keeps the focus on what you can do when a layer changes", () => {
+  const [word, setWord] = createSignal("Works");
+  const root = open(() => (
+    <VersionStack
+      layers={[
+        {
+          title: "Live",
+          detail: "1.3.0",
+          status: { state: "works", word: word() },
+          actions: [{ label: "Go back", href: "/back" }],
+        },
+      ]}
+    />
+  ));
+  const back = pressable(root, "Go back");
+  back.focus();
+  setWord("Since today");
+  flush();
+  expect(root.textContent).toContain("Since today");
+  expect(document.activeElement).toBe(back);
+});

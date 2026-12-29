@@ -13,7 +13,7 @@ export function WaitingChanges(props: {
     <div>
       <Show when={props.total > 0} fallback={<p>Nothing is waiting.</p>}>
         <Rows>
-          <For each={props.changes.slice(0, shown)} keyed={false}>
+          <For each={props.changes.slice(0, shown)} keyed={(change) => change.href ?? change.title}>
             {(change) => <Row {...change()} />}
           </For>
         </Rows>

@@ -69,3 +69,19 @@ it("says why the others are not possible", () => {
   expect(root.querySelector("button")).toBeNull();
   expect(root.textContent).toContain("Not possibleCloudflare. It cannot reach devices at home.");
 });
+
+it("says when what you chose is not possible any more", () => {
+  const root = open(() => (
+    <WhereItRuns
+      suggested={suggested}
+      others={[]}
+      impossible={[{ name: "At home", why: "It cannot serve everyone" }]}
+      chosen="At home"
+      onChoose={() => {}}
+    />
+  ));
+  expect(find(root, "[aria-live]").textContent).toBe(
+    "You choseAt homeIt cannot serve everyone. Choose another one.",
+  );
+  expect(texts(root, "button")).toEqual(["CloudflareSuggested, €0"]);
+});

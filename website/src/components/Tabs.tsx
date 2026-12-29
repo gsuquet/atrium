@@ -4,7 +4,7 @@ import "./Tabs.css";
 export function Tabs<Name extends string>(props: {
   label: string;
   tabs: readonly { name: Name; needsALook?: boolean }[];
-  chosen: Name;
+  chosen: NoInfer<Name>;
   onChoose: (name: Name) => void;
   children: Element;
 }) {

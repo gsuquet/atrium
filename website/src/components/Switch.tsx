@@ -4,7 +4,7 @@ import "./Switch.css";
 export function Switch<Choice extends string>(props: {
   label: string;
   choices: readonly Choice[];
-  chosen: Choice;
+  chosen: NoInfer<Choice>;
   onChoose: (choice: Choice) => void;
 }) {
   return (

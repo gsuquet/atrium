@@ -53,3 +53,21 @@ it("gives the focus back to where it was", () => {
   press(root, "Close");
   expect(document.activeElement).toBe(pressable(root, "Before"));
 });
+
+it("gives the focus back when what you can do closes it", () => {
+  const [text, setText] = createSignal<string | undefined>("shop is retired");
+  const root = open(() => (
+    <>
+      <button type="button">Before</button>
+      <Result
+        text={text()}
+        action={{ label: "Undo", onPress: () => setText(undefined) }}
+        onClose={() => {}}
+      />
+    </>
+  ));
+  pressable(root, "Before").focus();
+  pressable(root, "Undo").focus();
+  press(root, "Undo");
+  expect(document.activeElement).toBe(pressable(root, "Before"));
+});
