@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+#MISE description="Check the packages: known holes with a repair (npm audit, govulncheck) and the licences of what we ship"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+require go govulncheck jq npm
+
+failures=0
+
+audit="$(npm audit --json || true)"
+jq -e 'has("vulnerabilities")' > /dev/null <<< "$audit" || fail "npm audit gave no answer: $audit"
+holes_with_a_repair="$(jq -r '.vulnerabilities[]
+  | select((.severity == "high" or .severity == "critical") and .fixAvailable != false)
+  | "\(.name): \(.severity)"' <<< "$audit")"
+if [ -n "$holes_with_a_repair" ]; then
+  log_error "Packages with a known hole and a repair: $holes_with_a_repair"
+  failures=$((failures + 1))
+fi
+
+other_licences="$(jq -r '.packages | to_entries[]
+  | select((.key | contains("node_modules/")) and (.value | (.dev or .link) | not))
+  | select(.value.license | IN("0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT") | not)
+  | "\(.key): \(.value.license)"' package-lock.json)"
+if [ -n "$other_licences" ]; then
+  log_error "Shipped packages with a licence that is not allowed: $other_licences"
+  failures=$((failures + 1))
+fi
+
+govulncheck -C cli ./... || failures=$((failures + 1))
+
+[ "$failures" -eq 0 ] || exit 1
+log_info "The packages are safe"

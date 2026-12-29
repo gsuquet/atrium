@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Check the website of 'mise run build' with Lighthouse, as a phone, against limits.json (middle of 5 runs)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+require node
+
+node checks/lighthouse.ts

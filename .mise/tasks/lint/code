@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="Check the style, the types and the allowed imports (Biome, tsc, gofmt, go vet)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+require go gofmt npx
+
+npx biome check --error-on-warnings .
+npx tsc
+npx tsc --project core
+unformatted="$(gofmt -l cli)"
+[ -z "$unformatted" ] || fail "Run 'gofmt -w cli': $unformatted"
+go -C cli vet ./...
+log_info "The code is clean"

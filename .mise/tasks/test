@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Run every test (core, adapters, API on the Worker and the container, website, CLI)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+require go npx
+
+npx vitest run
+go -C cli test ./...

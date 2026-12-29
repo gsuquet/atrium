@@ -1,0 +1,11 @@
+{
+  "cliCompressedKilobytes": 15000,
+  "lighthouse": {
+    "accessibility": 100,
+    "best-practices": 100,
+    "performance": 95
+  },
+  "websiteFirstVisitCompressedKilobytes": 120,
+  "websiteMainContentMilliseconds": 2000,
+  "workerCompressedKilobytes": 150
+}

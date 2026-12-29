@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f4f7fc, #0e1a33);
+  --line: light-dark(#a9b8d3, #45608f);
+  --heading: light-dark(#0e1a33, #ffffff);
+  --text: light-dark(#1b2a49, #e9eef8);
+  --bad: light-dark(#b3261e, #ffb4a2);
+}
+
+body {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+  background: var(--ground);
+  color: var(--text);
+  font:
+    400 16px / 1.6 "IBM Plex Sans",
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+}
+
+header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 44px;
+  color: var(--heading);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+picture,
+img {
+  display: block;
+}
+
+h1 {
+  margin: 0;
+  color: var(--heading);
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.ports {
+  max-width: 640px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ports li {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.failed {
+  color: var(--bad);
+}

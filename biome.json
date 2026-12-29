@@ -1,0 +1,125 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "files": {
+    "includes": [
+      "**/*.ts",
+      "**/*.tsx",
+      "**/*.css",
+      "!**/dist"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "json": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "linter": {
+    "domains": {
+      "solid": "recommended"
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "core/src/**",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Date": "The core has no clock: the caller gives the time",
+                  "Temporal": "The core has no clock: the caller gives the time",
+                  "globalThis": "The core imports nothing and reaches nothing"
+                }
+              }
+            },
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!./**"
+                    ],
+                    "message": "The core imports nothing outside core/src"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "plugins": [
+        "./checks/no-random.grit"
+      ]
+    },
+    {
+      "includes": [
+        "adapters/src/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@atrium/**",
+                      "!@atrium/core",
+                      "../../**"
+                    ],
+                    "message": "An adapter knows the core and its own tool only"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "website/src/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@atrium/**",
+                      "!@atrium/core",
+                      "../../**"
+                    ],
+                    "message": "The website reaches the tools through the API only"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
