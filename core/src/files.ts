@@ -56,8 +56,9 @@ export function specOf(document: Json | undefined, { kind, name }: Described): F
   if (fields.section("metadata").text("name") !== name) {
     throw new Unreadable(`metadata.name must be ${name}, as in its path`);
   }
+  if (!fields.has("spec")) throw new Unreadable("spec is missing");
   const around = document as Document;
-  return fieldsOf(fields.has("spec") ? around.spec : {}, "spec.", around);
+  return fieldsOf(around.spec, "spec.", around);
 }
 
 export function specIn(document: Json | undefined): Document {
@@ -69,11 +70,16 @@ function textsIn(value: Json): string[] {
   return typeof value === "object" && value !== null ? Object.values(value).flatMap(textsIn) : [];
 }
 
-export function textsAnywhere(value: Json | undefined, field: string): string[] {
+export function textsAnywhere(
+  value: Json | undefined,
+  field: string,
+  except: readonly string[] = [],
+): string[] {
   if (typeof value !== "object" || value === null) return [];
-  return Object.entries(value).flatMap(([key, held]) =>
-    isAlmost(key, field) ? textsIn(held) : textsAnywhere(held, field),
-  );
+  return Object.entries(value).flatMap(([key, held]) => {
+    if (except.includes(key)) return [];
+    return isAlmost(key, field) ? textsIn(held) : textsAnywhere(held, field, except);
+  });
 }
 
 function fileOf(path: string, spec: Document, held: Json | undefined): Document {

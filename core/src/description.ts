@@ -1,4 +1,4 @@
-import { type Documents, type Fields, type Json, Unreadable } from "./documents.ts";
+import { type Documents, type Fields, isDocument, type Json, Unreadable } from "./documents.ts";
 import {
   type Described,
   describedAt,
@@ -204,7 +204,8 @@ function sourceOf(fields: Fields): Component["source"] {
 function ownerIn(document: Json | undefined): string | undefined {
   const { owner } = specIn(document);
   if (typeof owner === "string" && owner !== "") return owner;
-  const [one, ...others] = new Set(textsAnywhere(document, "owner"));
+  const named = textsAnywhere(document, "owner", ["metadata", "members"]).filter(Boolean);
+  const [one, ...others] = new Set(named);
   return others.length === 0 ? one : undefined;
 }
 
@@ -305,8 +306,8 @@ export function readDocuments(documents: Documents): Description {
       }));
       const document = documents.get(path);
       const made = twice ? undefined : components.get(name);
-      const runs = (specIn(document).retired ?? null) === null;
-      for (const repository of claimedBy(made, document)) {
+      const runs = !isDocument(specIn(document).retired);
+      for (const repository of new Set(claimedBy(made, document))) {
         claims.push({ project: owner, component: name, repository, runs });
       }
     } else if (kind === "Resource") {

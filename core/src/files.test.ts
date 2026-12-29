@@ -36,7 +36,7 @@ it.each([
   [{ ...orders, kind: undefined as never }, "kind must be a text"],
   [{ ...orders, metadata: {} }, "metadata.name is missing"],
   [{ ...orders, metadata: { name: "order" } }, "metadata.name must be orders, as in its path"],
-  [{ apiVersion, kind: "Component", metadata: { name: "orders" } }, "spec.type is missing"],
+  [{ apiVersion, kind: "Component", metadata: { name: "orders" } }, "spec is missing"],
   [{ ...orders, spec: "none" }, "spec does not hold fields"],
   [
     { apiVersion, kind: "Component", metadata: { name: "orders" }, Spec: spec },
@@ -47,7 +47,7 @@ it.each([
 });
 
 it("reads a person without a field of their own", () => {
-  const lea = { apiVersion, kind: "Person", metadata: { name: "lea" } };
+  const lea = { apiVersion, kind: "Person", metadata: { name: "lea" }, spec: {} };
   expect(read(withFile(lea, "people/lea.yaml")).people.get("lea")?.runsPlatform).toBe(false);
 });
 
@@ -107,7 +107,7 @@ it.each([
   ["limits", "limits"],
   ["limit", "limits"],
 ])("does not pass over %s when it is written outside spec", (written, field) => {
-  const kim = { apiVersion, kind: "Person", metadata: { name: "kim" } };
+  const kim = { apiVersion, kind: "Person", metadata: { name: "kim" }, spec: {} };
   const file = { ...kim, [written]: { projects: 1, cost: 0 } };
   expect(read(withFile(file, "people/kim.yaml")).faults).toEqual([
     {
@@ -137,9 +137,13 @@ it.each<Json[]>([
   );
 });
 
-it("does not guess the owner between two", () => {
+it.each<[string, Json]>([
+  ["two are named", { spc: { owner: "lea" }, owner: "sam" }],
+  ["it is a label", { metadata: { labels: { owner: "team" } }, spec: { runs: "cloud" } }],
+  ["it is a member", { spec: { members: { owner: "look" } } }],
+  ["it is empty", { spec: { owner: "" } }],
+])("does not guess the owner of a project when %s", (_, held) => {
   const file = `${shop}/project.yaml`;
-  const held = { spc: { owner: "lea" }, owner: "sam" };
   const fault = read(withFile(held, file)).faults.find((one) => one.path === file);
   expect(fault).not.toHaveProperty("owner");
 });
@@ -151,6 +155,16 @@ it("does not choose between a field in spec and the same one beside it", () => {
   expect(read(withFile(file, "people/lea.yaml")).faults.map(({ text }) => text)).toEqual([
     "limits is not a field here, it must be spec.limits",
   ]);
+});
+
+it("claims a repository once, however often a file with a mistake names it", () => {
+  const { claims } = read(withFile({ ...orders, kind: "Service", repository }));
+  expect(claims.filter(({ component }) => component === "orders")).toHaveLength(1);
+});
+
+it("does not take a component for retired when its mark holds nothing", () => {
+  const { claims } = read(withFile({ ...orders, spec: { ...spec, retired: false } }));
+  expect(claims.find(({ component }) => component === "orders")?.runs).toBe(true);
 });
 
 it("keeps what it does not know, around the fields too", () => {
