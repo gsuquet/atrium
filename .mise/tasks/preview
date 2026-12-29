@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="Put what is here in the Worker of the previews, and print its address (CI only)"
+#MISE dir="{{config_root}}"
+#USAGE arg "<name>" help="The name of the preview, such as pr-12"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+[ "${GITHUB_ACTIONS:-}" = true ] || fail "Only the CI makes a preview, for a pull request"
+require jq npx
+[ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || fail "Set CLOUDFLARE_ACCOUNT_ID to the Cloudflare account"
+[ -n "${CLOUDFLARE_API_TOKEN:-}" ] || fail "Set CLOUDFLARE_API_TOKEN to the token of the previews"
+
+report="$(mktemp)"
+trap 'rm -f "$report"' EXIT
+
+npx vite build website >&2
+WRANGLER_SEND_METRICS=false WRANGLER_OUTPUT_FILE_PATH="$report" \
+  npx wrangler preview --config api/wrangler.jsonc --worker-name atrium-previews --name "$1" >&2
+
+url="$(jq -r 'select(.type == "preview") | .preview_urls[0] // empty' "$report")"
+[ -n "$url" ] || fail "Cloudflare gave no address for the preview"
+printf 'url=%s\n' "$url"

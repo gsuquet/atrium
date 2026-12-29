@@ -78,6 +78,9 @@ In the dashboard, open **Storage & databases**, then **D1**. Create a database c
 The index is a copy of what is in Git, so you never need a backup of it. It is a database of its own because you can
 delete everything in it, and must never do that with the passkeys.
 
+If pull requests have [previews](how-to-put-atrium-online.md#see-a-branch-before-it-is-merged), whoever can push a branch
+could reach this database.
+
 ## Give Atrium its settings
 
 Only `main` may build this Worker: the build of another branch could replace the live Atrium and read its secrets. First,
