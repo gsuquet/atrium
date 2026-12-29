@@ -1,15 +1,16 @@
-import type {
-  Adapter,
-  Adapters,
-  Change,
-  Document,
-  Edit,
-  MergedChange,
-  Port,
-  Pressed,
-  Progress,
-  Saved,
-  Version,
+import {
+  type Adapter,
+  type Adapters,
+  type Change,
+  type Document,
+  type Edit,
+  filesOf,
+  type MergedChange,
+  type Port,
+  type Pressed,
+  type Progress,
+  type Saved,
+  type Version,
 } from "@atrium/core";
 import { describe, expect, it } from "vitest";
 
@@ -41,19 +42,23 @@ const pressed: Pressed = {
 
 const garden = "projects/garden/project.yaml";
 const more = { note: "by hand" };
-const gardenOf = (owner: string) => ({ owner, members: {}, privacy: "private", runs: "home" });
+const gardenOf = (owner: string, extra: Document = {}) =>
+  filesOf({ [garden]: { owner, members: {}, privacy: "private", runs: "home", ...extra } });
+const kim = filesOf({ "people/kim.yaml": {} });
 const write = (owner: string, extra: Document = {}) =>
   ({
     kind: "write",
     documents: {
-      [garden]: { ...gardenOf(owner), ...extra },
-      "projects/garden/resources/garden-db.yaml": {
-        type: "database",
-        gigabytes: 5,
-        runs: "home",
-        hot: true,
-        used: ["plants", "123"],
-      },
+      ...gardenOf(owner, extra),
+      ...filesOf({
+        "projects/garden/resources/garden-db.yaml": {
+          type: "database",
+          gigabytes: 5,
+          runs: "home",
+          hot: true,
+          used: ["plants", "123"],
+        },
+      }),
     },
   }) satisfies Edit;
 
@@ -152,14 +157,14 @@ export function keepsTheContractOfCode(tool: string, begin: Begin<Start>) {
 
     it("writes a document whole: a field that is left out is gone", async () => {
       const start = await begin();
-      await merge(start, write("sam", { retired: { on: "2026-12-29" } }));
-      expect((await start.adapters.code.read()).documents.get(garden)).toEqual({
-        ...gardenOf("sam"),
-        retired: { on: "2026-12-29" },
-      });
+      const retired = { since: "2026-12-29" };
+      await merge(start, write("sam", { retired }));
+      expect((await start.adapters.code.read()).documents.get(garden)).toEqual(
+        gardenOf("sam", { retired })[garden],
+      );
       await merge(start, write("sam"));
       const { documents } = await start.adapters.code.read();
-      expect(documents.get(garden)).toEqual(gardenOf("sam"));
+      expect(documents.get(garden)).toEqual(gardenOf("sam")[garden]);
     });
 
     it("lets only the first of two changes made from the same revision in", async () => {
@@ -169,7 +174,7 @@ export function keepsTheContractOfCode(tool: string, begin: Begin<Start>) {
       const first = await proposed(start, write("sam"), revision);
       expect(await settled(start, first)).toMatchObject({ state: "merged" });
       const { documents } = await code.read();
-      const elsewhere = { kind: "write", documents: { "people/kim.yaml": {} } } as const;
+      const elsewhere = { kind: "write", documents: kim } as const;
       for (const late of [write("lea", more), elsewhere]) {
         const second = await proposed(start, late, revision);
         expect(wasLate(await settled(start, second))).toBe(true);
@@ -320,7 +325,7 @@ export function keepsTheContractOfChecks(tool: string, begin: Begin<Start>) {
       const start = await begin();
       const { code } = start.adapters;
       const { revision } = await code.read();
-      const elsewhere: Edit = { kind: "write", documents: { "people/kim.yaml": {} } };
+      const elsewhere: Edit = { kind: "write", documents: kim };
       await onlyTheFirstOf(start, write("sam"), elsewhere, revision);
       expect((await code.read()).documents.has("people/kim.yaml")).toBe(false);
     });

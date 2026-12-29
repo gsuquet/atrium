@@ -9,15 +9,26 @@ export { exampleGitHub };
 export const key = "key-of-sam";
 export const repository = "example/projects";
 export const answers = { name: "garden", audience: "me", need: "nothing", home: "no" };
+export const file = (kind: string, name: string, spec: string) =>
+  `apiVersion: atrium.gsuquet.com/v1alpha1
+kind: ${kind}
+metadata:
+  name: ${name}
+spec:
+  ${spec}
+`;
 export const files: Record<string, string> = {
-  "platform.yaml": `domains: [example.com]
-first: cheapest
-limits: { projects: 100, cost: 25 }
-retired-days: 30
-places:
-  cloudflare: { name: Cloudflare, previews: true, backups: true, offers: { web-app: 0 } }
-`,
-  "people/sam.yaml": "runs-platform: true\n",
+  "platform.yaml": file(
+    "Platform",
+    "platform",
+    `domains: [example.com]
+  first: cheapest
+  limits: { projects: 100, cost: 25 }
+  retiredDays: 30
+  places:
+    cloudflare: { name: Cloudflare, previews: true, backups: true, offers: { web-app: 0 } }`,
+  ),
+  "people/sam.yaml": file("Person", "sam", "runsPlatform: true"),
 };
 
 export const send = (address: string, body?: object, authorization = `Bearer ${key}`) =>

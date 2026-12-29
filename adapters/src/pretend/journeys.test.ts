@@ -59,7 +59,8 @@ it("starts a project, fills it, opens it and retires it, then brings it back", a
   await walk(adapters, "lea", "endpoint", { what: "plants", who: "internet" });
   const before = await documentsOf(adapters);
   expect(before["projects/garden/components/plants.yaml"]).toMatchObject({
-    uses: ["plants-db", "garden-queue"],
+    kind: "Component",
+    spec: { uses: ["plants-db", "garden-queue"] },
   });
 
   const retired = await walk(adapters, "lea", "retire", { what: "project:garden" });

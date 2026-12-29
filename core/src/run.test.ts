@@ -238,7 +238,7 @@ describe("the list of paths", () => {
 
   it("offers to bring back only when something is retired", async () => {
     const blog = { owner: "sam", members: {}, privacy: "private", runs: "cloud" };
-    const retired = { on: "2026-12-01", until: "2026-12-31", by: "sam" };
+    const retired = { since: "2026-12-01", until: "2026-12-31", by: "sam" };
     const { adapters } = tools({
       documents: documents({ "projects/blog/project.yaml": { ...blog, retired } }),
     });

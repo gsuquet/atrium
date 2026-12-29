@@ -11,7 +11,7 @@ import type {
   Type,
 } from "./description.ts";
 import { answered, type Following, look } from "./look.ts";
-import type { Obstacle } from "./path.ts";
+import { type Obstacle, specAt } from "./path.ts";
 import { canComeBack } from "./path-common.ts";
 import { notReady } from "./path-versions.ts";
 import { costAt } from "./places.ts";
@@ -191,9 +191,8 @@ async function versionsSeen(adapters: Adapters, world: World, components: readon
 }
 
 function gigabytesOf(world: World, { path }: Resource): { gigabytes?: number } {
-  const document = world.documents.get(path);
-  if (typeof document !== "object" || document === null || !("gigabytes" in document)) return {};
-  return typeof document.gigabytes === "number" ? { gigabytes: document.gigabytes } : {};
+  const { gigabytes } = specAt(world, path);
+  return typeof gigabytes === "number" ? { gigabytes } : {};
 }
 
 const mayOf = (world: World, project: string): ProjectSeen["may"] => {

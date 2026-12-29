@@ -1,6 +1,7 @@
 export type { Choice, Question, Refused } from "./ask.ts";
 export type { Audience, Privacy, Type } from "./description.ts";
 export type { Document, Documents, Json } from "./documents.ts";
+export { filesOf } from "./files.ts";
 export { follow, type Run, runs, type Step, type Stopped } from "./follow.ts";
 export type { Following, Who } from "./look.ts";
 export { bell, type Notice, notices, phone, type Settings } from "./notices.ts";

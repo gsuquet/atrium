@@ -70,7 +70,7 @@ describe("Put it live", () => {
     const gone = {
       type: "web-app",
       runs: "cloud",
-      retired: { on: "2026-12-01", until: "2026-12-31", by: "sam" },
+      retired: { since: "2026-12-01", until: "2026-12-31", by: "sam" },
     };
     const { state, warnings } = prepareAs("lea", "live", {}, mirror(gone));
     expect([state, warnings]).toEqual(["ready", []]);

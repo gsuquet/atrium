@@ -6,7 +6,9 @@ it("makes one commit in the name of who asks, and times each part of it", async 
   const { github, press, ask } = start();
   const answer = await press();
   expect(await answer.json()).toEqual({ outcome: "saved", run: "1" });
-  expect(github.file("projects/garden/project.yaml")).toContain("owner: sam\n");
+  expect(github.file("projects/garden/project.yaml")).toMatch(
+    /^apiVersion: atrium\.gsuquet\.com\/v1alpha1\nkind: Project\nmetadata:\n {2}name: garden\nspec:\n {2}owner: sam\n/,
+  );
   expect(answer.headers.get("Server-Timing")).toMatch(
     /^sign-in;dur=\d+, read;dur=\d+, propose;dur=\d+, merge;dur=\d+$/,
   );

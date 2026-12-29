@@ -83,7 +83,7 @@ it("names the file to correct when a project cannot be read", () => {
   const changes = { [`${shop}/components/orders.yaml`]: { type: "robot", runs: "cloud" } };
   expect(prepareAs("lea", "component", {}, changes).obstacle).toMatchObject({
     title: "A file of shop has a mistake",
-    detail: expect.stringContaining("orders.yaml: type must be one of"),
+    detail: expect.stringContaining("orders.yaml: spec.type must be one of"),
   });
   const sam = prepareAs("sam", "component", { project: "shop" }, changes);
   expect(sam.fault("project")).toContain("orders.yaml has a mistake");

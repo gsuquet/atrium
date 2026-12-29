@@ -1,6 +1,7 @@
 import type { Choice, Refused } from "./ask.ts";
-import { type Audience, type Component, type Project, partPath } from "./description.ts";
-import { documentAt, ok, type Path, row, write } from "./path.ts";
+import type { Audience, Component, Project } from "./description.ts";
+import { partPath } from "./files.ts";
+import { ok, type Path, row, specAt, write } from "./path.ts";
 import { componentNamed, mistakeIn, namesOf, noProject, way } from "./path-common.ts";
 import { peopleOf, upper } from "./words.ts";
 import { goesLive, type World } from "./world.ts";
@@ -161,7 +162,7 @@ export const endpoint: Path = {
           : []),
       ],
       edit: write({
-        [path]: { ...documentAt(world, path), to: component.name, "open-to": audience },
+        [path]: { ...specAt(world, path), to: component.name, openTo: audience },
       }),
       steps: ["The address is made safe", `${address} answers`],
       done: { title: `${address} is open`, rows: [row("Open to", upper(people))] },
@@ -244,7 +245,7 @@ export const reach: Path = {
         ...narrows(address, openTo, audience, owner),
         ...(audience === "internet" ? [openWarning(address)] : []),
       ],
-      edit: write({ [path]: { ...documentAt(world, path), "open-to": audience } }),
+      edit: write({ [path]: { ...specAt(world, path), openTo: audience } }),
       steps: [
         "The new rule is applied",
         closes ? `${address} stops answering` : `${address} answers`,

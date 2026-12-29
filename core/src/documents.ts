@@ -20,11 +20,13 @@ export interface Fields {
   keys(): string[];
 }
 
-function isDocument(value: Json | undefined): value is Document {
+export function isDocument(value: Json | undefined): value is Document {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function isAlmost(found: string, key: string): boolean {
+export function isAlmost(written: string, field: string): boolean {
+  const found = written.toLowerCase();
+  const key = field.toLowerCase();
   let start = 0;
   while (start < key.length && found[start] === key[start]) start += 1;
   const rest = key.slice(start);
@@ -46,7 +48,7 @@ export function fieldsOf(value: Json | undefined, place = ""): Fields {
   }
   const has = (key: string) => {
     if (Object.hasOwn(value, key)) return value[key] !== null;
-    const typo = Object.keys(value).find((found) => isAlmost(found.toLowerCase(), key));
+    const typo = Object.keys(value).find((found) => isAlmost(found, key));
     if (typo !== undefined) {
       throw new Unreadable(`${place}${typo} is not a field here, it must be ${key}`);
     }

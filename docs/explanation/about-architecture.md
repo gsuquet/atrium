@@ -120,6 +120,23 @@ through Atrium once, to the secret store, and are never written to a commit or a
 | `projects/<project>/resources/<resource>.yaml` | The type and the size |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
 
+Each file has the shape of a Kubernetes resource, for example:
+
+```yaml
+apiVersion: atrium.gsuquet.com/v1alpha1
+kind: Endpoint
+metadata:
+  name: shop.example.com
+spec:
+  to: storefront
+  openTo: internet
+```
+
+The kind is Platform, Person, Project, Component, Resource or Endpoint. It must fit the folder, and `metadata.name` must
+be the name in the path; the platform is called `platform`. The project of a component is only in its path. These files
+are not for a cluster: no cluster knows these kinds, and Argo CD must leave them alone. What runs, and how well, is
+never written in them, so they have no `status`.
+
 [Decision 5](../decisions/0005-one-file-for-each-thing.md) says why. A file that cannot be read stops the paths of its
 own project only, and Atrium names the file and its fault. A field with a typo, such as `limit` for `limits`, is a fault
 too; any other field that Atrium does not know is kept. It also stops what would cost its owner more, because their

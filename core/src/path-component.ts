@@ -1,11 +1,11 @@
 import {
   componentTypes,
   type Project,
-  partPath,
   type ResourceType,
   repositoryAt,
   type Type,
 } from "./description.ts";
+import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
 import { isObstacle, ok, type Path, row, write } from "./path.ts";
 import {

@@ -1,5 +1,5 @@
 import { type Question, questionnaire, Unanswered } from "./ask.ts";
-import { isObstacle, type Obstacle, type Path, type Plan } from "./path.ts";
+import { editOf, isObstacle, type Obstacle, type Path, type Plan } from "./path.ts";
 import { component } from "./path-component.ts";
 import { endpoint, reach } from "./path-endpoint.ts";
 import { project } from "./path-project.ts";
@@ -103,7 +103,8 @@ export function prepareIn(world: World, id: PathId, answers: Answers): Prepared 
 
   const shown = shownOf(plan);
   if (plan.obstacle) return blocked(id, questions, plan.obstacle, shown);
-  const { project: of, things, summary, steps, done, stays, undo, edit, toType } = plan;
+  const { project: of, things, summary, steps, done, stays, undo, toType } = plan;
+  const edit = editOf(world, plan.edit);
   const resolved = Object.fromEntries(questions.map(({ key, value }) => [key, value]));
   return {
     preparation: {
@@ -112,7 +113,7 @@ export function prepareIn(world: World, id: PathId, answers: Answers): Prepared 
       questions,
       state: "ready",
       shown,
-      seen: JSON.stringify(plan),
+      seen: JSON.stringify({ ...plan, edit }),
     },
     press: {
       edit,

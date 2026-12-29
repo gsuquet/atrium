@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
 import { readDocuments } from "./description.ts";
-import type { Document } from "./documents.ts";
 import { documents } from "./example.test-support.ts";
+import { specIn } from "./files.ts";
 import { type Needs, whereItRuns } from "./places.ts";
 
-const base = documents().get("platform.yaml") as Document;
+const base = specIn(documents().get("platform.yaml"));
 const find = (needs: Partial<Needs>, first = "cheapest") => {
   const { platform } = readDocuments(documents({ "platform.yaml": { ...base, first } }));
   if (!platform) throw new Error("no platform");

@@ -1,5 +1,6 @@
 import { readDocuments } from "./description.ts";
-import type { Document, Documents, Json } from "./documents.ts";
+import { type Document, type Documents, isDocument, type Json } from "./documents.ts";
+import { describedAt, filesOf } from "./files.ts";
 import { worldOf } from "./world.ts";
 
 export const shop = "projects/shop";
@@ -9,8 +10,8 @@ const everything: Record<string, Document> = {
     domains: ["example.com"],
     first: "cheapest",
     limits: { projects: 5, cost: 25 },
-    "retired-days": 30,
-    "not-retired": ["atrium"],
+    retiredDays: 30,
+    notRetired: ["atrium"],
     places: {
       home: {
         name: "At home",
@@ -58,7 +59,7 @@ const everything: Record<string, Document> = {
       },
     },
   },
-  "people/sam.yaml": { "runs-platform": true },
+  "people/sam.yaml": { runsPlatform: true },
   "people/lea.yaml": {},
   "people/kim.yaml": { limits: { projects: 1, cost: 10 } },
   "projects/shop/project.yaml": {
@@ -80,7 +81,7 @@ const everything: Record<string, Document> = {
     uses: ["shop-db"],
   },
   "projects/shop/resources/shop-db.yaml": { type: "database", gigabytes: 5, runs: "cloud" },
-  "projects/shop/endpoints/shop.example.com.yaml": { to: "storefront", "open-to": "internet" },
+  "projects/shop/endpoints/shop.example.com.yaml": { to: "storefront", openTo: "internet" },
   "projects/blog/project.yaml": { owner: "sam", members: {}, privacy: "private", runs: "cloud" },
   "projects/atrium/project.yaml": { owner: "sam", members: {}, privacy: "private", runs: "cloud" },
   "projects/atrium/components/atrium.yaml": {
@@ -91,11 +92,16 @@ const everything: Record<string, Document> = {
   },
 };
 
+function shaped(path: string, document: Json): Json {
+  const isSpec = isDocument(document) && !("apiVersion" in document) && describedAt(path);
+  return isSpec ? (filesOf({ [path]: document })[path] ?? document) : document;
+}
+
 export function documents(changes: Record<string, Json | undefined> = {}): Documents {
-  const all = new Map<string, Json>(Object.entries(everything));
+  const all = new Map<string, Json>(Object.entries(filesOf(everything)));
   for (const [path, document] of Object.entries(changes)) {
     if (document === undefined) all.delete(path);
-    else all.set(path, document);
+    else all.set(path, shaped(path, document));
   }
   return all;
 }

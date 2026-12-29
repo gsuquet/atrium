@@ -49,21 +49,34 @@ This starts a project in a repository of yours, and tells how long each part too
     gh repo clone <your login>/atrium-test ../atrium-test
     cd ../atrium-test
     mkdir people
-    echo "runs-platform: true" > "people/$(gh api user --jq .login).yaml"
+    login="$(gh api user --jq .login)"
+    cat > "people/$login.yaml" <<YAML
+    apiVersion: atrium.gsuquet.com/v1alpha1
+    kind: Person
+    metadata:
+      name: $login
+    spec:
+      runsPlatform: true
+    YAML
     cat > platform.yaml <<'YAML'
-    domains: [example.com]
-    first: cheapest
-    limits:
-      projects: 20
-      cost: 25
-    retired-days: 30
-    places:
-      cloudflare:
-        name: Cloudflare
-        previews: true
-        backups: true
-        offers:
-          web-app: 0
+    apiVersion: atrium.gsuquet.com/v1alpha1
+    kind: Platform
+    metadata:
+      name: platform
+    spec:
+      domains: [example.com]
+      first: cheapest
+      limits:
+        projects: 20
+        cost: 25
+      retiredDays: 30
+      places:
+        cloudflare:
+          name: Cloudflare
+          previews: true
+          backups: true
+          offers:
+            web-app: 0
     YAML
     git add . && git commit -m "feat: describe the platform" && git push
     cd -

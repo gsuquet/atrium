@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { atrium, find, isAt, press, pressable, see, texts } from "./atrium.tsx";
@@ -49,7 +50,10 @@ it("shows who may come in, with their limits", async () => {
 
 it("names a file of a person that has a mistake", async () => {
   const root = asSam({
-    documents: { ...documents, "people/ana.yaml": { limit: { projects: 2, cost: 10 } } },
+    documents: {
+      ...documents,
+      ...filesOf({ "people/ana.yaml": { limit: { projects: 2, cost: 10 } } }),
+    },
   }).visit("/platform/access");
   await see(root, "Files with a mistake", "people/ana.yaml");
   expect(find(root, "[role=tab][aria-selected=true]").textContent).toContain("needs a look");

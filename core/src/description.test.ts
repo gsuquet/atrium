@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { readDocuments as read, repositoryAt } from "./description.ts";
-import type { Document } from "./documents.ts";
 import { documents, shop } from "./example.test-support.ts";
+import { specIn } from "./files.ts";
 
 it("reads the projects, what they hold and the people from the documents of Git", () => {
   const { projects, components, resources, endpoints, people, platform } = read(documents());
@@ -24,7 +24,7 @@ it("reads the projects, what they hold and the people from the documents of Git"
 
 it("gives the limits of the platform to a person without their own, and none to who runs it", () => {
   const { people } = read(
-    documents({ "people/kim.yaml": {}, "people/sam.yaml": { "runs-platform": true } }),
+    documents({ "people/kim.yaml": {}, "people/sam.yaml": { runsPlatform: true } }),
   );
   expect(people.get("kim")?.limits).toEqual({ projects: 5, cost: 25 });
   expect(people.get("sam")?.limits).toBeUndefined();
@@ -38,38 +38,42 @@ it("says which file cannot be read and why, and still reads the other projects",
     {
       path: `${shop}/components/orders.yaml`,
       project: "shop",
-      text: "type must be one of web-app, service, background-job, scheduled-task",
+      text: "spec.type must be one of web-app, service, background-job, scheduled-task",
     },
   ]);
   expect(projects.has("blog")).toBe(true);
 });
 
 it.each([
-  ["project.yaml", { members: {}, privacy: "public", runs: "cloud" }, "owner is missing"],
+  ["project.yaml", { members: {}, privacy: "public", runs: "cloud" }, "spec.owner is missing"],
   [
     "project.yaml",
     { owner: "lea", privacy: "public", runs: "moon" },
-    "runs is “moon”, and the platform does not have it",
+    "spec.runs is “moon”, and the platform does not have it",
   ],
   [
     "project.yaml",
     { owner: "lea", privacy: "public", runs: "cloud", members: { kim: "all" } },
-    "members.kim must be one of look, change",
+    "spec.members.kim must be one of look, change",
   ],
   ["project.yaml", "a text", "it does not hold fields"],
-  ["components/orders.yaml", { type: "service", runs: "cloud" }, "repository or image is missing"],
+  [
+    "components/orders.yaml",
+    { type: "service", runs: "cloud" },
+    "spec.repository or spec.image is missing",
+  ],
   [
     "resources/shop-db.yaml",
-    { type: "database", runs: "cloud", retired: { on: "soon", until: "2026-12-31", by: "lea" } },
-    "retired.on must be a day, such as 2026-12-29",
+    { type: "database", runs: "cloud", retired: { since: "soon", until: "2026-12-31", by: "lea" } },
+    "spec.retired.since must be a day, such as 2026-12-29",
   ],
   [
     "endpoints/shop.example.com.yaml",
-    { to: "atrium", "open-to": "internet" },
-    "to is “atrium”, and shop has no such component",
+    { to: "atrium", openTo: "internet" },
+    "spec.to is “atrium”, and shop has no such component",
   ],
   ["components/orders.yaml", null, "it does not hold fields"],
-  ["resources/shop-db.yaml", {}, "type is missing"],
+  ["resources/shop-db.yaml", {}, "spec.type is missing"],
   [
     "components/shop-db.yaml",
     { type: "service", runs: "cloud", image: "x.example/y:1" },
@@ -112,20 +116,23 @@ it("leaves the files of other tools alone", () => {
 });
 
 it.each([
-  [{ "retired-days": 0 }, "retired-days must be a whole number from 1 to 3650"],
-  [{ "retired-days": 3651 }, "retired-days must be a whole number from 1 to 3650"],
-  [{ limits: { projects: 1, cost: Number.NaN } }, "limits.cost must be a number, zero or more"],
-  [{ first: 3 }, "first must be a text"],
-  [{ first: "" }, "first must be a text"],
-  [{ "retired-days": 1.5 }, "retired-days must be a whole number from 1 to 3650"],
-  [{ limits: { projects: -1, cost: 25 } }, "limits.projects must be a number, zero or more"],
-  [{ domains: "example.com" }, "domains must be a list of texts"],
+  [{ retiredDays: 0 }, "spec.retiredDays must be a whole number from 1 to 3650"],
+  [{ retiredDays: 3651 }, "spec.retiredDays must be a whole number from 1 to 3650"],
+  [
+    { limits: { projects: 1, cost: Number.NaN } },
+    "spec.limits.cost must be a number, zero or more",
+  ],
+  [{ first: 3 }, "spec.first must be a text"],
+  [{ first: "" }, "spec.first must be a text"],
+  [{ retiredDays: 1.5 }, "spec.retiredDays must be a whole number from 1 to 3650"],
+  [{ limits: { projects: -1, cost: 25 } }, "spec.limits.projects must be a number, zero or more"],
+  [{ domains: "example.com" }, "spec.domains must be a list of texts"],
   [
     { places: { home: { name: "At home", home: "yes" } } },
-    "places.home.home must be true or false",
+    "spec.places.home.home must be true or false",
   ],
 ])("finds the fault %j in the file of the platform", (wrong, text) => {
-  const platform = { ...(documents().get("platform.yaml") as Document), ...wrong };
+  const platform = { ...specIn(documents().get("platform.yaml")), ...wrong };
   const { faults } = read(documents({ "platform.yaml": platform }));
   expect(faults).toContainEqual({ path: "platform.yaml", text });
 });
@@ -136,7 +143,7 @@ it("knows whose project it is, even when the rest of its file has a mistake", ()
 });
 
 it.each([1, 3650])("keeps what is retired for %i days when the platform says so", (days) => {
-  const platform = { ...(documents().get("platform.yaml") as Document), "retired-days": days };
+  const platform = { ...specIn(documents().get("platform.yaml")), retiredDays: days };
   expect(read(documents({ "platform.yaml": platform })).platform?.retiredDays).toBe(days);
 });
 
@@ -160,7 +167,7 @@ it("believes only the file of a project about its owner", () => {
 });
 
 it("reads a domain in small letters", () => {
-  const platform = { ...(documents().get("platform.yaml") as Document), domains: ["Example.com"] };
+  const platform = { ...specIn(documents().get("platform.yaml")), domains: ["Example.com"] };
   expect(read(documents({ "platform.yaml": platform })).platform?.domains).toEqual(["example.com"]);
 });
 
@@ -180,22 +187,22 @@ it.each([
   [
     "people/kim.yaml",
     { limit: { projects: 1, cost: 5 } },
-    "limit is not a field here, it must be limits",
+    "spec.limit is not a field here, it must be limits",
   ],
   [
     `${shop}/components/orders.yaml`,
     { type: "service", image: "a.example/b:1", runs: "cloud", use: [] },
-    "use is not a field here, it must be uses",
+    "spec.use is not a field here, it must be uses",
   ],
   [
     `${shop}/project.yaml`,
     { owner: "lea", Members: {}, privacy: "public", runs: "cloud" },
-    "Members is not a field here, it must be members",
+    "spec.Members is not a field here, it must be members",
   ],
   [
     `${shop}/project.yaml`,
     { owner: "lea", privacy: "public", runs: "cloud", retierd: {} },
-    "retierd is not a field here, it must be retired",
+    "spec.retierd is not a field here, it must be retired",
   ],
 ])("does not pass over a field with a typo in %s: %j", (path, document, text) => {
   expect(read(documents({ [path]: document })).faults).toContainEqual(

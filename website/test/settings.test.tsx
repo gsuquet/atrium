@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { expect, it } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { atrium, find, isAt, press, pressable, see, texts } from "./atrium.tsx";
@@ -54,7 +55,9 @@ it("names the file when its mistake hides the project", async () => {
   const root = atrium({
     documents: {
       ...documents,
-      "projects/shop/project.yaml": { owner: "lea", members: {}, privacy: "open", runs: "home" },
+      ...filesOf({
+        "projects/shop/project.yaml": { owner: "lea", members: {}, privacy: "open", runs: "home" },
+      }),
     },
   }).visit("/projects/shop/settings");
   await see(root, "projects/shop/project.yaml", "Correct it in Git");

@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { atrium, find, isAt, key, press, pressable, see, texts } from "./atrium.tsx";
@@ -24,19 +25,23 @@ const partOf = (root: HTMLElement, name: string) => {
 const tabs = (root: HTMLElement) => texts(root, "[role=tab]");
 const mistaken = {
   ...documents,
-  "projects/shop/components/orders.yaml": { type: "webapp" },
+  ...filesOf({
+    "projects/shop/components/orders.yaml": { type: "webapp" },
+  }),
 };
-const kept = { on: "2026-12-01", until: "2999-01-31", by: "lea" };
-const gone = { on: "2026-01-01", until: "2026-01-31", by: "lea" };
+const kept = { since: "2026-12-01", until: "2999-01-31", by: "lea" };
+const gone = { since: "2026-01-01", until: "2026-01-31", by: "lea" };
 const shopWith = (more: object) => ({
   ...documents,
-  "projects/shop/project.yaml": {
-    owner: "lea",
-    members: { sam: "change" },
-    privacy: "public",
-    runs: "cloudflare",
-    ...more,
-  },
+  ...filesOf({
+    "projects/shop/project.yaml": {
+      owner: "lea",
+      members: { sam: "change" },
+      privacy: "public",
+      runs: "cloudflare",
+      ...more,
+    },
+  }),
 });
 
 it("gives short answers that lead to the tabs", async () => {
@@ -66,7 +71,9 @@ it("leads from an address to its page, and shows no closed one", async () => {
   const root = atrium({
     documents: {
       ...documents,
-      "projects/shop/endpoints/old.example.com.yaml": { to: "orders", "open-to": "nobody" },
+      ...filesOf({
+        "projects/shop/endpoints/old.example.com.yaml": { to: "orders", openTo: "nobody" },
+      }),
     },
   }).visit("/projects/shop");
   await see(root, "shop.example.com");
@@ -170,7 +177,9 @@ it("draws the project as a map that has its own address", async () => {
   const root = atrium({
     documents: {
       ...documents,
-      "projects/shop/endpoints/old.example.com.yaml": { to: "orders", "open-to": "nobody" },
+      ...filesOf({
+        "projects/shop/endpoints/old.example.com.yaml": { to: "orders", openTo: "nobody" },
+      }),
     },
   }).visit("/projects/shop/components");
   await see(root, "storefront");

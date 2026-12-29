@@ -10,13 +10,13 @@ import {
 } from "./example-paths.test-support.ts";
 
 const file = `${shop}/endpoints/shop.example.com.yaml`;
-const openTo = (audience: string): Document => ({ to: "storefront", "open-to": audience });
+const openTo = (audience: string): Document => ({ to: "storefront", openTo: audience });
 
 describe("Open an endpoint", () => {
   it("proposes an address, open to the platform", () => {
     const { written, warnings, undo, row } = prepareAs("lea", "endpoint", { what: "orders" });
     expect(written).toEqual({
-      [`${shop}/endpoints/orders.example.com.yaml`]: { to: "orders", "open-to": "platform" },
+      [`${shop}/endpoints/orders.example.com.yaml`]: { to: "orders", openTo: "platform" },
     });
     expect(warnings).toEqual([]);
     expect(row("Open to")).toBe("Everyone on the platform");
@@ -32,7 +32,7 @@ describe("Open an endpoint", () => {
       "endpoint",
       { what: "orders" },
       {
-        "projects/atrium/endpoints/orders.example.com.yaml": { to: "atrium", "open-to": "nobody" },
+        "projects/atrium/endpoints/orders.example.com.yaml": { to: "atrium", openTo: "nobody" },
       },
     );
     expect(question("name")?.value).toBe("orders-2.example.com");
@@ -76,7 +76,7 @@ describe("Open an endpoint", () => {
     const changes = { [file]: { ...openTo("nobody"), note: "by hand" } };
     const asked = { what: "orders", name: "shop.example.com" };
     const { written, row } = prepareAs("lea", "endpoint", asked, changes);
-    expect(written).toEqual({ [file]: { to: "orders", "open-to": "platform", note: "by hand" } });
+    expect(written).toEqual({ [file]: { to: "orders", openTo: "platform", note: "by hand" } });
     expect([row("Opens again"), row("Led before to")]).toEqual(["shop.example.com", "storefront"]);
     expect(
       prepareAs("sam", "endpoint", { ...asked, what: "atrium" }, changes).fault("name"),
@@ -228,7 +228,7 @@ describe("Change who can reach it", () => {
           image: "a.example/b:1",
           runs: "cloud",
         },
-        [`${blog}/endpoints/blog.example.com.yaml`]: { to: "site", "open-to": "platform" },
+        [`${blog}/endpoints/blog.example.com.yaml`]: { to: "site", openTo: "platform" },
       },
     );
     expect(choices("what")).toEqual(["shop.example.com"]);

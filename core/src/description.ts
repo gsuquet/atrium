@@ -1,11 +1,13 @@
+import { type Documents, type Fields, isAlmost, type Json, Unreadable } from "./documents.ts";
 import {
-  type Documents,
-  type Fields,
-  fieldsOf,
-  isAlmost,
-  type Json,
-  Unreadable,
-} from "./documents.ts";
+  type Described,
+  describedAt,
+  likelySpecIn,
+  partPath,
+  platformPath,
+  projectPath,
+  specOf,
+} from "./files.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
@@ -115,19 +117,6 @@ export interface Description {
   claims: Claim[];
 }
 
-export const platformPath = "platform.yaml";
-export const personPath = (person: string) => `people/${person}.yaml`;
-export const projectPath = (project: string) => `projects/${project}/project.yaml`;
-export const partPath = (
-  project: string,
-  kind: "components" | "resources" | "endpoints",
-  name: string,
-) => `projects/${project}/${kind}/${name}.yaml`;
-
-const personFile = /^people\/([^/]+)\.yaml$/;
-const projectFile = /^projects\/([^/]+)\/project\.yaml$/;
-const partFile = /^projects\/([^/]+)\/(components|resources|endpoints)\/([^/]+)\.yaml$/;
-
 const limitsOf = (fields: Fields): Limits => ({
   projects: fields.number("projects"),
   cost: fields.number("cost"),
@@ -139,8 +128,8 @@ function platformOf(fields: Fields): Platform {
     domains: fields.texts("domains").map((domain) => domain.toLowerCase()),
     first: fields.oneOf("first", ["cheapest", "home"]),
     limits: limitsOf(fields.section("limits")),
-    retiredDays: fields.whole("retired-days", 3650),
-    notRetired: fields.texts("not-retired"),
+    retiredDays: fields.whole("retiredDays", 3650),
+    notRetired: fields.texts("notRetired"),
     places: new Map(
       places.keys().map((id) => {
         const place = places.section(id);
@@ -164,7 +153,7 @@ function platformOf(fields: Fields): Platform {
 }
 
 function personOf(name: string, fields: Fields, platform: Platform | undefined): Person {
-  const runsPlatform = fields.flag("runs-platform");
+  const runsPlatform = fields.flag("runsPlatform");
   if (fields.has("limits")) {
     return { name, runsPlatform, limits: limitsOf(fields.section("limits")) };
   }
@@ -176,7 +165,7 @@ function personOf(name: string, fields: Fields, platform: Platform | undefined):
 function placeOf(fields: Fields, platform: Platform | undefined): string {
   const runs = fields.text("runs");
   if (platform && !platform.places.has(runs)) {
-    throw new Unreadable(`runs is “${runs}”, and the platform does not have it`);
+    throw new Unreadable(`spec.runs is “${runs}”, and the platform does not have it`);
   }
   return runs;
 }
@@ -185,7 +174,7 @@ function retiredOf(fields: Fields): { retired?: Retired } {
   if (!fields.has("retired")) return {};
   const retired = fields.section("retired");
   return {
-    retired: { on: retired.day("on"), until: retired.day("until"), by: retired.text("by") },
+    retired: { on: retired.day("since"), until: retired.day("until"), by: retired.text("by") },
   };
 }
 
@@ -208,23 +197,26 @@ export function repositoryAt(address: string): string {
 function sourceOf(fields: Fields): Component["source"] {
   if (fields.has("repository")) return { repository: repositoryAt(fields.text("repository")) };
   if (fields.has("image")) return { image: fields.text("image") };
-  throw new Unreadable("repository or image is missing");
+  throw new Unreadable("spec.repository or spec.image is missing");
 }
 
 function ownerIn(document: Json | undefined): string | undefined {
-  if (typeof document !== "object" || document === null || !("owner" in document)) return undefined;
-  return typeof document.owner === "string" ? document.owner : undefined;
+  const { owner } = likelySpecIn(document);
+  return typeof owner === "string" ? owner : undefined;
 }
 
 function claimsIn(document: Json | undefined) {
-  if (typeof document !== "object" || document === null) return [];
-  const runs = !("retired" in document) || document.retired === null;
-  return Object.entries(document).flatMap(([key, value]) =>
-    typeof value === "string" && isAlmost(key.toLowerCase(), "repository")
+  const spec = likelySpecIn(document);
+  const runs = !("retired" in spec) || spec.retired === null;
+  return Object.entries(spec).flatMap(([key, value]) =>
+    typeof value === "string" && isAlmost(key, "repository")
       ? [{ repository: repositoryAt(value), runs }]
       : [],
   );
 }
+
+const projectOf = (described: Described) =>
+  "project" in described ? described.project : undefined;
 
 const strayFile = /^projects\/([^/]+)\/.*\.ya?ml$/;
 
@@ -239,13 +231,15 @@ const byProject = (one: string, other: string) => {
 
 export function readDocuments(documents: Documents): Description {
   const faults: Fault[] = [];
-  const read = <T>(path: string, project: string | undefined, make: (fields: Fields) => T) => {
+  const read = <T>(path: string, described: Described, make: (fields: Fields) => T) => {
+    const { kind, name } = described;
     try {
       if (!documents.has(path)) throw new Unreadable("it is missing");
-      return make(fieldsOf(documents.get(path)));
+      return make(specOf(documents.get(path), described));
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
-      const owner = projectFile.test(path) ? ownerIn(documents.get(path)) : undefined;
+      const owner = kind === "Project" ? ownerIn(documents.get(path)) : undefined;
+      const project = kind === "Project" ? name : projectOf(described);
       faults.push({
         path,
         ...(project === undefined ? {} : { project }),
@@ -258,10 +252,10 @@ export function readDocuments(documents: Documents): Description {
 
   const componentIn = (project: string, name: string) => {
     if (documents.has(partPath(project, "components", name))) return name;
-    throw new Unreadable(`to is “${name}”, and ${project} has no such component`);
+    throw new Unreadable(`spec.to is “${name}”, and ${project} has no such component`);
   };
 
-  const platform = read(platformPath, undefined, platformOf);
+  const platform = read(platformPath, { kind: "Platform", name: "platform" }, platformOf);
   const people = new Map<string, Person>();
   const projects = new Map<string, Project>();
   const components = new Map<string, Component>();
@@ -272,35 +266,37 @@ export function readDocuments(documents: Documents): Description {
   const mentioned = new Set<string>();
 
   for (const path of [...documents.keys()].sort(byProject)) {
-    const person = personFile.exec(path)?.[1];
-    if (person) {
-      const found = read(path, undefined, (fields) => personOf(person, fields, platform));
-      if (found) people.set(person, found);
-      continue;
-    }
-    const [, owner = projectFile.exec(path)?.[1], kind, name = ""] = partFile.exec(path) ?? [];
-    if (!owner) {
+    const described = describedAt(path);
+    if (!described) {
       const project = strayFile.exec(path)?.[1];
       if (!project) continue;
       mentioned.add(project);
       faults.push({ path, project, text: "Atrium does not know this kind of file here" });
       continue;
     }
+    if (described.kind === "Platform") continue;
+    const { kind, name } = described;
+    if (kind === "Person") {
+      const found = read(path, described, (fields) => personOf(name, fields, platform));
+      if (found) people.set(name, found);
+      continue;
+    }
+    const owner = "project" in described ? described.project : name;
     mentioned.add(owner);
     taken.add(`project ${owner}`);
-    if (!kind) continue;
+    if (kind === "Project") continue;
     const part = { name, path, project: owner };
-    const used = (kind === "endpoints" ? `endpoint ${name}` : name).toLowerCase();
+    const used = (kind === "Endpoint" ? `endpoint ${name}` : name).toLowerCase();
     const twice = taken.has(used);
     taken.add(used);
     const add = <T>(to: Map<string, T>, make: (fields: Fields) => T) => {
-      const found = read(path, owner, (fields) => {
+      const found = read(path, described, (fields) => {
         if (twice) throw new Unreadable(`the name ${name} is used twice`);
         return make(fields);
       });
       if (found) to.set(name, found);
     };
-    if (kind === "components") {
+    if (kind === "Component") {
       const found = claimsIn(documents.get(path));
       claims.push(...found.map((claim) => ({ project: owner, component: name, ...claim })));
       add(components, (fields) => ({
@@ -311,7 +307,7 @@ export function readDocuments(documents: Documents): Description {
         runs: placeOf(fields, platform),
         ...retiredOf(fields),
       }));
-    } else if (kind === "resources") {
+    } else if (kind === "Resource") {
       add(resources, (fields) => ({
         ...part,
         type: fields.oneOf("type", resourceTypes),
@@ -322,14 +318,14 @@ export function readDocuments(documents: Documents): Description {
       add(endpoints, (fields) => ({
         ...part,
         to: componentIn(owner, fields.text("to")),
-        openTo: fields.oneOf("open-to", audiences),
+        openTo: fields.oneOf("openTo", audiences),
       }));
     }
   }
 
   for (const name of mentioned) {
     const path = projectPath(name);
-    const found = read(path, name, (fields): Project => {
+    const found = read(path, { kind: "Project", name }, (fields): Project => {
       const members = fields.section("members");
       return {
         name,

@@ -74,7 +74,7 @@ describe("What GitHub reads", () => {
       files: {
         "README.md": "# Projects",
         "platform.yaml": "domains: [example.com]\n",
-        "people/sam.yaml": "runs-platform: true\n",
+        "people/sam.yaml": "runsPlatform: true\n",
         "people/notes.md": "notes",
         "projects/shop/project.yaml": "owner: lea\n",
         "projects/shop/components/web.yaml": "type: web-app\n",
@@ -86,7 +86,7 @@ describe("What GitHub reads", () => {
     expect(revision).toBe(github.head()?.oid);
     expect(Object.fromEntries(documents)).toEqual({
       "platform.yaml": { domains: ["example.com"] },
-      "people/sam.yaml": { "runs-platform": true },
+      "people/sam.yaml": { runsPlatform: true },
       "projects/shop/project.yaml": { owner: "lea" },
       "projects/shop/components/web.yaml": { type: "web-app" },
     });

@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { pressable } from "../src/testing.ts";
@@ -218,9 +219,9 @@ it("brings the whole project back when that is what is retired", async () => {
 
 it("shows the mistake in its file", async () => {
   const path = "projects/shop/components/storefront.yaml";
-  const root = atrium({ documents: { ...documents, [path]: { type: "website" } } }).visit(
-    storefront,
-  );
+  const root = atrium({
+    documents: { ...documents, ...filesOf({ [path]: { type: "website" } }) },
+  }).visit(storefront);
   await see(root, "Its file has a mistake", path, "Correct it in Git");
   expect(hrefOf(root, "Back to shop")).toBe("/projects/shop");
 });

@@ -1,7 +1,7 @@
 import { addDays, dayInWords } from "./days.ts";
 import type { Component, Endpoint, Project, Resource } from "./description.ts";
 import { costsOf, projectsObstacle, wayBackFault } from "./limits.ts";
-import { documentAt, type Obstacle, ok, type Path, row, write } from "./path.ts";
+import { type Obstacle, ok, type Path, row, specAt, write } from "./path.ts";
 import {
   canComeBack,
   connection,
@@ -222,8 +222,8 @@ export const retire: Path = {
       toType: name,
       edit: write({
         [path]: {
-          ...documentAt(world, path),
-          retired: { on: world.today, until, by: world.who },
+          ...specAt(world, path),
+          retired: { since: world.today, until, by: world.who },
         },
       }),
       steps: [kept ? "Its data is put aside" : "The change is applied", `${name} stops`],
@@ -367,7 +367,7 @@ export const bring: Path = {
     const opens = openTo(world, parts);
     const cost = costOf(world, parts);
     const { check, obstacle } = costsOf(world, owner, cost);
-    const { retired: _, ...document } = documentAt(world, path);
+    const { retired: _, ...spec } = specAt(world, path);
     return {
       project: projectOf(thing),
       things: thingsOf(world, thing, parts),
@@ -387,7 +387,7 @@ export const bring: Path = {
         (isPart(thing) ? undefined : projectsObstacle(world, owner)) ??
         obstacle ??
         tooOpen(project, opens),
-      edit: write({ [path]: document }),
+      edit: write({ [path]: spec }),
       steps: [
         kept.length > 0 ? "Its data is connected again" : "The change is applied",
         `${name} starts`,
