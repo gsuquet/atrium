@@ -32,6 +32,9 @@ press.
 after Atrium had said that it stopped. The timer closes it and removes its branch. Only the timer does so, with a key
 to write that it makes when there is something to close.
 
+**What cannot be read.** One repository that GitHub does not answer about does not hide the others. A page asks once for
+versions that the index never had, and then only the timer tries again.
+
 **The price.** What somebody changes in Git by hand, also a right that they take away, shows after 5 minutes at most.
 A press sees it at once. A row in D1 holds 2 MB, so all files together may not be larger. If the tables get another
 shape, their names get the next number, and Atrium fills them again. The timer reads the files each time, also when Git

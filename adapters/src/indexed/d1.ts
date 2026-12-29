@@ -1,4 +1,11 @@
-import type { Change, Json, Listed, Snapshot, Versions } from "@atrium/core";
+import {
+  type Change,
+  type Json,
+  type Listed,
+  type Snapshot,
+  unreadVersions,
+  type Versions,
+} from "@atrium/core";
 import type { Database, Statement } from "../database.ts";
 
 export interface State {
@@ -56,6 +63,7 @@ export interface Kept {
   keepSaved(saved: { change: Change; repository?: string }, now: number): Promise<void>;
   keepMoving(now: number): Promise<void>;
   keepVersions(versions: ReadonlyMap<string, Versions | undefined>, askedAt: number): Promise<void>;
+  keepUnread(repositories: readonly string[]): Promise<void>;
   keep(refreshed: Refreshed): Promise<void>;
 }
 
@@ -411,6 +419,11 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
           askedOf([...versions.keys()], askedAt),
         ),
       ]);
+    },
+    async keepUnread(repositories) {
+      const all = new Map(repositories.map((repository) => [repository, unreadVersions]));
+      const add = `${addVersions} WHERE true ON CONFLICT (place, repository) DO NOTHING`;
+      await run(rowsOfVersions(all).map((part) => ask(add, part)));
     },
     async keep({ askedAt, isWhole, works, isMoving, files, changes, gone, versions }) {
       await run([

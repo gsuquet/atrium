@@ -227,10 +227,11 @@ export function createIndexed({
       const found = await kept.versions(repositories);
       const missing = repositories.filter((repository) => !found.has(repository));
       if (missing.length > 0) {
-        for (const [repository, versions] of await freshVersions(missing))
-          found.set(repository, versions);
-        for (const repository of missing)
-          if (!found.has(repository)) found.set(repository, unreadVersions);
+        const fresh = await freshVersions(missing).catch(() => new Map<string, Versions>());
+        const unread = missing.filter((repository) => !fresh.has(repository));
+        for (const [repository, versions] of fresh) found.set(repository, versions);
+        for (const repository of unread) found.set(repository, unreadVersions);
+        if (unread.length > 0) await kept.keepUnread(unread);
       }
       return known(found);
     },

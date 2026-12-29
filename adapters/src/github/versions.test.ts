@@ -447,9 +447,20 @@ describe("Put it live, when it is hard", () => {
   it("does not say that nothing happened when nobody could look", async () => {
     const { place, projects, versions, move } = start();
     const [photos] = (await versions())?.previews ?? [];
-    projects.loseNextAnswer("mergePullRequest");
-    projects.beforeNext("mergePullRequest", () => place.stumble());
+    projects.beforeNext("mergePullRequest", () => {
+      place.push({ x: "1" });
+      place.stumble();
+      throw new Error("lost");
+    });
     await expect(move("live", photos?.id)).rejects.toThrow("lost");
+  });
+
+  it("finds in the main branch what went live, however late GitHub says so", async () => {
+    const { place, projects, versions, move } = start();
+    const [photos] = (await versions())?.previews ?? [];
+    projects.loseNextAnswer("mergePullRequest");
+    place.mergeWithoutMarking();
+    expect(await move("live", photos?.id)).toEqual({ id: "sam.site.3" });
     expect(place.file("photos.html")).toBe("sea");
   });
 
@@ -642,6 +653,20 @@ describe("A repository that is hard to read", () => {
     expect([...found.keys()]).toEqual([other]);
     expect(unread).toContain(site);
     expect(unread.length).toBeLessThanOrEqual(1);
+  });
+
+  it("leaves out no other for good when several answers are too long", async () => {
+    const { place, readVersions } = start();
+    const strangers = Array.from({ length: 16 }, (_, index) => `github.com/sam/site-${index}`);
+    const capitals = ["github.com/Sam/site", "github.com/sam/Site", "github.com/SAM/site"];
+    place.push({ x: "1" }, "A long story. ".repeat(150_000));
+    let times = 0;
+    for (let round = 0; round < 10; round += 1) {
+      const { found } = await readVersions([...capitals, other, ...strangers]);
+      times += found.has(other) ? 1 : 0;
+      place.wait(300_000);
+    }
+    expect(times).toBeGreaterThanOrEqual(5);
   });
 
   it("asks a few times more at most while GitHub is away", async () => {

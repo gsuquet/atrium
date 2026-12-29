@@ -21,7 +21,7 @@ import {
   pullsNumbered,
   withItsCommit,
 } from "./pulls.ts";
-import { harmless, pressedIn, recordOf, titleOf, versionLine } from "./record.ts";
+import { harmless, lineIn, pressedIn, recordOf, titleOf, versionLine } from "./record.ts";
 import { inParts, type Last, type Settled, unsettledIn } from "./tidy.ts";
 import {
   history,
@@ -123,6 +123,7 @@ const numbered = (numbers: readonly number[]) => pullsNumbered(numbers, `${pull}
 
 const most = 20;
 const mostMore = 10;
+const turn = 300_000;
 const isAddress = /^[\w-]+\/[\w.-]+$/;
 const isId = /^([\w-]+)\.([\w.-]+)\.(\d{1,9})$/;
 
@@ -194,6 +195,10 @@ export function createComponents({
       return address && !isSame(address, except) ? [address] : [];
     });
     let more = mostMore;
+    const turned = (some: readonly string[]) => {
+      const first = Math.floor(now() / turn) % some.length;
+      return [...some.slice(first), ...some.slice(0, first)];
+    };
     async function inHalves(some: readonly string[]): ReturnType<typeof ofSome<Found>> {
       try {
         return await ofSome<Found>(doing, fieldsOf, some);
@@ -201,7 +206,7 @@ export function createComponents({
         if (isForbidden(error)) throw error;
         if (some.length === 1 || more < 2) return { read: [], unread: [...some] };
         more -= 2;
-        return together(inParts(some, Math.ceil(some.length / 2)));
+        return together(inParts(turned(some), Math.ceil(some.length / 2)));
       }
     }
     async function together(parts: readonly string[][]) {
@@ -328,6 +333,8 @@ export function createComponents({
       const after = await readOne<Seen>("look", seen, `github.com/${address}`);
       const mayStill = after?.main.oneByOne && names(after, pressed.project);
       if (mayStill && readyIn(after.found.open.nodes, headRefOid, after.main)) continue;
+      const landed = after?.found.history.target.history.nodes ?? [];
+      if (landed.some(({ message }) => lineIn(message) === recordOf(pressed))) return saved;
       if (isUnsure) throw fault;
       return "moved";
     }

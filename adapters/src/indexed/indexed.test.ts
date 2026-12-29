@@ -1004,9 +1004,18 @@ spec: { type: web-app, repository: code.example.com/lea/${name}, runs: cloud }
   it("does not make a page say that nobody has access when nobody answered", async () => {
     const all = follow();
     await all.refresh();
-    const readVersions = async () => ({ found: new Map(), unread: ["code.example.com/new"] });
+    const readVersions = vi.fn(async () => ({
+      found: new Map(),
+      unread: ["code.example.com/new"],
+    }));
     const { code } = createIndexed({ ...all.setting, readVersions });
     const found = await code.versions([one, "code.example.com/new"]);
     expect(found).toEqual(new Map([["code.example.com/new", unreadVersions]]));
+    expect(await code.versions([one, "code.example.com/new"])).toEqual(found);
+    expect(readVersions).toHaveBeenCalledOnce();
+    const read = { belongsTo: { projects: [], file: "" }, previews: [], older: [] };
+    const again = new Map([["code.example.com/new", read]]);
+    await all.setting.kept.keepVersions(again, all.github.time());
+    expect(await code.versions(["code.example.com/new"])).toEqual(again);
   });
 });
