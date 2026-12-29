@@ -1,12 +1,11 @@
-import type { Audience, Privacy } from "@atrium/core";
+import { type Audience, euros, peopleOf, upper } from "@atrium/core";
 
-export const euros = (amount: number) => `€${Math.round(amount * 100) / 100}`;
+export { euros, list, lower, onPlace, privacyNames, upper } from "@atrium/core";
+
+export const aMonth = (cost: number) => `${cost > 0 ? "About " : ""}${euros(cost)} a month`;
 
 export const count = (amount: number, one: string, many = `${one}s`) =>
   `${amount} ${amount === 1 ? one : many}`;
-
-export const list = (items: readonly string[]) =>
-  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
 export const by = (person: string, me: string) => (person === me ? "you" : person);
 
@@ -38,17 +37,19 @@ export function when(at: string, now = new Date()) {
 
 export const day = (date: string) => longDay.format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
 
-export const privacyWords: Record<Privacy, string> = {
-  home: "Only at home",
-  private: "Private",
-  public: "Public",
+const dayOf = (at: string) => {
+  const days = daysAgo(at);
+  if (days <= 0) return "Today";
+  return days === 1 ? "Yesterday" : when(at);
 };
 
+export const byDay = <T extends { at: string }>(runs: readonly T[]) =>
+  [...Map.groupBy(runs, ({ at }) => dayOf(at))].map(([title, all]) => ({ title, runs: all }));
+
+export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 export const audienceWords = (audience: Audience, owner: string) =>
-  ({
-    projects: `The other projects of ${owner}`,
-    platform: "Everyone on the platform",
-    "sign-in": "Everyone who signs in",
-    internet: "Everyone on the internet",
-    nobody: "Nobody",
-  })[audience];
+  upper(peopleOf(audience, owner));
+
+export const tabTitle = (tab: string, page: string, first = "Overview") =>
+  tab === first ? page : `${tab}, ${page}`;

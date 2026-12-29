@@ -1,23 +1,23 @@
 import type { Run } from "@atrium/core";
 import { For } from "solid-js";
 import { useAtrium } from "../atrium.ts";
-import { Row, Rows } from "../components/Row.tsx";
 import { hrefs } from "../router.ts";
 import { iconOfPath, statusOfRun } from "../states.ts";
-import { by, when } from "../words.ts";
+import { by, hour, when } from "../words.ts";
+import { Row, Rows } from "./Row.tsx";
 
-export function ChangeRows(props: { changes: readonly Run[]; at?: (at: string) => string }) {
+export function ChangeRows(props: { changes: readonly Run[]; underItsDay?: boolean }) {
   const { me } = useAtrium();
-  const detail = (run: Run) => `By ${by(run.by, me().name)}, ${(props.at ?? when)(run.at)}`;
+  const time = (at: string) => (props.underItsDay ? `at ${hour(at)}` : when(at));
   return (
     <Rows>
       <For each={props.changes} keyed={({ id }) => id}>
         {(run) => (
           <Row
             title={run().summary}
-            detail={detail(run())}
+            detail={`By ${by(run().by, me().name)}, ${time(run().at)}`}
             icon={iconOfPath(run().path)}
-            status={statusOfRun(run())}
+            status={run().state === "done" ? undefined : statusOfRun(run())}
             href={hrefs.change(run().id)}
           />
         )}

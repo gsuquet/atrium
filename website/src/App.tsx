@@ -1,5 +1,6 @@
 import { Dynamic } from "@solidjs/web";
 import { createMemo, Errored, Loading, Show } from "solid-js";
+import { Blocked } from "./api.ts";
 import { AtriumContext, createAtrium } from "./atrium.ts";
 import { Skeleton } from "./components/Message.tsx";
 import { address, listenToLinks } from "./router.ts";
@@ -15,6 +16,14 @@ export function App() {
     const found = route();
     return found ? JSON.stringify([found.pattern.replace(`/${found.tab}`, ""), found.params]) : "?";
   });
+  const isOnlyForOthers = () => {
+    if (route()?.section !== "Platform") return false;
+    try {
+      return !atrium.me().runsPlatform;
+    } catch {
+      return false;
+    }
+  };
   return (
     <AtriumContext value={atrium}>
       <Shell section={route()?.section} onAPath={route()?.onAPath}>
@@ -24,6 +33,7 @@ export function App() {
               fallback={(error, reset) => (
                 <Problem
                   error={error()}
+                  notForYou={error() instanceof Blocked && isOnlyForOthers()}
                   onRetry={() => {
                     atrium.again();
                     reset();

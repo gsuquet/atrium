@@ -21,6 +21,13 @@ const partOf = (root: HTMLElement, name: string) => {
   return part.textContent;
 };
 
+const failed = {
+  state: "failed",
+  while: "starting",
+  error: "No answer",
+  stillRuns: true,
+} as const;
+
 const tabs = (root: HTMLElement) => texts(root, "[role=tab]");
 const mistaken = {
   ...documents,
@@ -42,7 +49,7 @@ const shopWith = (more: object) => ({
 it("gives short answers that lead to the tabs", async () => {
   const root = atrium().visit("/projects/shop");
   await see(root, "3 components and 2 resources", "About €12 a month", "3 changes wait");
-  expect(root.textContent).toContain("1 stopped, 1 ready and 1 checking");
+  expect(root.textContent).toContain("1 stopped, 1 ready, 1 checking");
   expect(find(root, "h1").textContent).toBe("shop");
   find(root, "main a[href='/projects/shop/cost']").click();
   await isAt("/projects/shop/cost");
@@ -52,7 +59,7 @@ it("gives short answers that lead to the tabs", async () => {
 it("opens each tab at its own address, and keeps the focus on it", async () => {
   const root = atrium().visit("/projects/shop");
   await see(root, "shop.example.com");
-  expect(tabs(root)).toEqual(["Overview", "Components", "Cost", "Changes"]);
+  expect(tabs(root)).toEqual(["Overview", "Components", "Cost", "Changes, needs a look"]);
   pressable(root, "Overview").focus();
   key("ArrowRight");
   await isAt("/projects/shop/components");
@@ -96,7 +103,7 @@ it("shows a change of mine that stopped, and lets me try again", async () => {
   dispatchEvent(new Event("online"));
   await see(root, "Change stopped", "Not done: Add shop-cache to shop", "The check “test” failed.");
   expect(tabs(root)).toContain("Changes, needs a look");
-  press(root, "Look at it");
+  press(root, "Find out why");
   await isAt(`/changes/${id}`);
 });
 
@@ -148,7 +155,7 @@ it("lists what is in the project, with what is known of it", async () => {
   expect(partOf(root, "mailer")).toContain("mailer:1.3.0");
   expect(partOf(root, "shop-db")).toContain("1 GB");
   expect(partOf(root, "shop-db")).toContain("orders and storefront");
-  expect(sectionOf(root, "Addresses").textContent).toContain("Everyone on the internet");
+  expect(sectionOf(root, "Endpoints").textContent).toContain("Everyone on the internet");
   expect(root.textContent).not.toContain("Works");
   press(root, "shop-db");
   await isAt("/projects/shop/resources/shop-db");
@@ -162,7 +169,7 @@ it("says so when the versions cannot be read", async () => {
   const root = started.visit("/projects/shop/components");
   await see(root, "Cannot be read now");
   press(root, "Overview");
-  await see(root, "Atrium cannot read the versions now");
+  await see(root, "Atrium cannot read every version now");
   expect(root.textContent).not.toContain("No change waits");
 });
 
@@ -290,4 +297,116 @@ it("shows apart what is retired in a project", async () => {
 it("says so when there is no such project, or I may not look at it", async () => {
   await see(atrium().visit("/projects/nowhere"), "Nothing here");
   await see(atrium().visit("/projects/smart-home"), "Nothing here");
+});
+
+it("shows a stop that a muted project hides from the bell", async () => {
+  const started = atrium({ checks: "wait" });
+  started.finishChecks(await started.walk("resource", newCache), "test");
+  localStorage.setItem("atrium-muted", '["shop"]');
+  const root = started.visit("/projects/shop");
+  await see(root, "Change stopped", "Not done: Add shop-cache to shop");
+  expect(pressable(root, "Try again").getAttribute("href")).toContain("/paths/resource?");
+});
+
+it("says the same of a component as its own page, also when somebody else changes it", async () => {
+  const started = atrium({ person: "sam", checks: "wait" });
+  const use = { project: "shop", what: "queue", how: "shop-queue", use: ["orders"] };
+  const id = await started.walk("resource", use);
+  const running = started.visit("/projects/shop/components");
+  await see(running, "storefront");
+  expect(partOf(running, "orders")).toContain("Changing");
+  expect(partOf(running, "shop-queue")).toContain("Changing");
+  started.finishChecks(id, "test");
+  const change = await started.adapters.code.change(id);
+  if (!change) throw new Error("No change");
+  started.adapters.code.changes = async () => [
+    { ...change, pressed: { ...change.pressed, by: "lea" } },
+  ];
+  const list = started.visit("/projects/shop/components");
+  await see(list, "storefront");
+  expect(partOf(list, "orders")).toContain("Change stopped");
+  const page = started.visit("/projects/shop/components/orders");
+  await see(page, "Change stopped", "Not done: Connect orders to shop-queue");
+});
+
+it("names the version that runs, not the one that did not start", async () => {
+  const started = atrium();
+  started.deliver(await started.walk("live", goLive), {
+    state: "failed",
+    while: "starting",
+    error: "No answer",
+    stillRuns: true,
+  });
+  const root = started.visit("/projects/shop/components");
+  await see(root, "storefront");
+  expect(partOf(root, "storefront")).toContain("Livedelivery-dates");
+});
+
+it("tells everybody who sees it that it is partly read, and does not call its costs complete", async () => {
+  const broken = { ...documents, "projects/blog/components/feed.yaml": { type: "robot" } };
+  const root = atrium({ documents: broken }).visit("/projects/blog");
+  await see(root, "Not everything of this project could be read", "At least €0 a month");
+  expect(root.textContent).not.toContain("Nothing of it costs anything");
+  expect(root.textContent).not.toContain("feed.yaml");
+  find(root, "main a[href='/projects/blog/cost']").click();
+  await see(root, "it can cost more");
+  await see(atrium({ documents: broken }).visit("/projects"), "Mistake", "a month or more");
+});
+
+it("does not call a project empty when its only file has a mistake", async () => {
+  const root = atrium({
+    person: "ana",
+    documents: {
+      ...documents,
+      "projects/garden/project.yaml": { owner: "ana", privacy: "public", runs: "cloudflare" },
+      "projects/garden/components/plants.yaml": { type: "robot" },
+    },
+  }).visit("/projects/garden");
+  await see(root, "Not everything of this project could be read");
+  expect(root.textContent).not.toContain("Nothing is in it yet");
+});
+
+it("marks an endpoint of a retired component as retired", async () => {
+  const started = atrium();
+  await started.walk("retire", { what: "storefront" });
+  const root = started.visit("/projects/shop/components");
+  await see(root, "Kept until");
+  expect(partOf(root, "shop.example.com")).toContain("Retired");
+});
+
+it("gives each tab its own title", async () => {
+  const root = atrium().visit("/projects/shop/cost");
+  await see(root, "What it goes to");
+  expect(document.title).toBe("Cost, shop, Atrium");
+});
+
+it("keeps showing a project whose retirement did not work", async () => {
+  const started = atrium();
+  const id = await started.walk("retire", { what: "project:shop" });
+  started.deliver(id, { ...failed, error: "Refused" });
+  const root = started.visit("/projects/shop");
+  await see(root, "Change stopped", "shop went on running", "About €12 a month");
+  expect(root.textContent).not.toContain("Nothing of it runs");
+  expect(texts(root, "a").filter((text) => text === "Bring it back")).toHaveLength(1);
+  press(root, "Cost");
+  await see(root, "mailer", "€3", "does not count in your limit");
+  expect(root.textContent).not.toContain("Nothing runs in it");
+});
+
+it("keeps what is not retired yet among the components", async () => {
+  const started = atrium();
+  started.deliver(await started.walk("retire", { what: "mailer" }), { state: "building" });
+  const root = started.visit("/projects/shop/components");
+  await see(root, "storefront");
+  expect(partOf(sectionOf(root, "Components"), "mailer")).toContain("Changing");
+  expect(root.textContent).not.toContain("Kept until");
+});
+
+it("marks the Changes when a waiting change is stopped", async () => {
+  const root = atrium().visit("/projects/shop");
+  await see(root, "3 changes wait");
+  expect(tabs(root)).toContain("Changes, needs a look");
+  const other = atrium().visit("/projects/blog");
+  await see(other, "No change waits");
+  expect(tabs(other)).toContain("Changes");
 });

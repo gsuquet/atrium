@@ -1,7 +1,15 @@
 export type { Choice, Question, Refused } from "./ask.ts";
 export type { Audience, Privacy, Type } from "./description.ts";
 export type { Document, Documents, Json } from "./documents.ts";
-export { follow, type Run, runs, type Step, type Stopped } from "./follow.ts";
+export {
+  concerns,
+  follow,
+  lastChanges,
+  type Run,
+  runs,
+  type Step,
+  type Stopped,
+} from "./follow.ts";
 export type { Following, Who } from "./look.ts";
 export { bell, type Notice, notices, phone, type Settings } from "./notices.ts";
 export { isObstacle, type Obstacle } from "./path.ts";
@@ -13,7 +21,6 @@ export {
   type FaultSeen,
   type Me,
   me,
-  type PersonSeen,
   type PlaceSeen,
   type PlatformSeen,
   type PreviewSeen,
@@ -34,4 +41,6 @@ export {
   press,
 } from "./run.ts";
 export * from "./status.ts";
+export type { Unsettled } from "./what-runs.ts";
+export { euros, list, lower, onPlace, peopleOf, privacyNames, upper } from "./words.ts";
 export type { Check } from "./world.ts";

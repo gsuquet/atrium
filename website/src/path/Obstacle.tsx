@@ -5,7 +5,7 @@ import { Card } from "../components/Card.tsx";
 import { hrefs } from "../router.ts";
 import "./Obstacle.css";
 
-export function TechnicalDetails(props: { children: Element }) {
+function TechnicalDetails(props: { children: Element }) {
   return (
     <details class="technical">
       <summary>Technical details</summary>

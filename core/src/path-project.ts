@@ -140,7 +140,7 @@ export const project: Path = {
           row("Who can open it", "Nobody yet. Open an endpoint to choose who"),
         ],
       },
-      stays: `Nothing of ${name} runs yet`,
+      stays: `Nothing of ${name} started`,
       undo: retireWay(world, name, `project:${name}`),
     };
   },

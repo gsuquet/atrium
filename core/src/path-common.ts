@@ -117,7 +117,8 @@ export function askPlace(
     choices: possible.map(({ place, why, cost }) => ({
       value: place.id,
       text: place.name,
-      hint: `${why}. ${priceOf(cost)}.`,
+      why,
+      cost: priceOf(cost),
     })),
     refused: impossible.map(({ place, why }) => ({
       value: place.id,

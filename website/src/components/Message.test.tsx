@@ -24,10 +24,10 @@ it("warns before something risky", () => {
   expect(root.textContent).toBe("Be careful. shop.example.com stops for everyone.");
 });
 
-it("says how old the page is without a connection", () => {
+it("says how old the page is when nothing answers", () => {
   const root = open(() => <Offline since="09:12" />);
-  expect(root.textContent).toContain("You are offline");
-  expect(root.textContent).toContain("This is how it was at 09:12.");
+  expect(root.textContent).toContain("Atrium does not answer");
+  expect(find(root, "p").textContent).toBe("This is how it was at 09:12.");
 });
 
 it("says that it loads", () => {

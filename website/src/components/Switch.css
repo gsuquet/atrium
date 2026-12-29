@@ -43,5 +43,9 @@
     button[aria-pressed="true"] {
       border-color: Highlight;
     }
+
+    button[aria-pressed="false"] {
+      border-color: Canvas;
+    }
   }
 }

@@ -6,12 +6,12 @@ import { Changes } from "../part/Changes.tsx";
 import { Connections } from "../part/Connections.tsx";
 import { NotFound } from "../part/NotFound.tsx";
 import { Overview } from "../part/Overview.tsx";
-import { changesOf, onPlace, statusOf } from "../part/things.ts";
 import { Versions } from "../part/Versions.tsx";
 import { go, hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Page } from "../shell/Page.tsx";
-import { iconOfType } from "../states.ts";
+import { changesOf, iconOfType, statusOfThing } from "../states.ts";
+import { onPlace, tabTitle } from "../words.ts";
 
 const tabs = {
   Overview: undefined,
@@ -29,17 +29,17 @@ const isStopped = ({ versions }: ComponentSeen) =>
 
 function Found(props: { project: ProjectSeen; thing: ComponentSeen; tab?: string }) {
   const { changes: runs } = useAtrium();
-  const changes = createMemo(() => changesOf(runs(), props.project.name, props.thing.name));
-  const gone = () => (props.project.retired ?? props.thing.retired) !== undefined;
+  const changes = createMemo(() => changesOf(runs(), props.thing.name));
   const chosen = () => names.find((name) => tabs[name] === props.tab) ?? "Overview";
   const choose = (name: Tab) =>
     go(hrefs.component(props.project.name, props.thing.name, tabs[name]), { stay: true });
   return (
     <Page
       title={props.thing.name}
+      tabTitle={tabTitle(chosen(), props.thing.name)}
       back={{ label: props.project.name, href: hrefs.project(props.project.name) }}
       icon={iconOfType(props.thing.type)}
-      status={statusOf(changes(), gone())}
+      status={statusOfThing(runs(), props.project, props.thing)}
       lead={`${props.thing.typeName} in ${props.project.name}, ${onPlace(props.thing.runs)}`}
     >
       <Tabs
@@ -55,7 +55,7 @@ function Found(props: { project: ProjectSeen; thing: ComponentSeen; tab?: string
           fallback={<Overview project={props.project} thing={props.thing} changes={changes()} />}
         >
           <Match when={chosen() === "Versions"}>
-            <Versions project={props.project} thing={props.thing} changes={changes()} />
+            <Versions project={props.project} thing={props.thing} />
           </Match>
           <Match when={chosen() === "Connections"}>
             <Connections project={props.project} thing={props.thing} />

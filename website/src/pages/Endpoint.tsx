@@ -1,44 +1,39 @@
-import type { EndpointSeen, ProjectSeen, Run } from "@atrium/core";
+import type { EndpointSeen, ProjectSeen } from "@atrium/core";
 import { createMemo, Match, Show, Switch } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button } from "../components/Button.tsx";
 import { Card } from "../components/Card.tsx";
+import { ChangeRows } from "../components/ChangeRows.tsx";
 import { Facts } from "../components/Facts.tsx";
 import { Row, Rows } from "../components/Row.tsx";
-import type { Status } from "../components/StatusMark.tsx";
-import { ChangeRows } from "../part/ChangeRows.tsx";
 import { Details } from "../part/Details.tsx";
 import { NotFound } from "../part/NotFound.tsx";
 import { Now } from "../part/Now.tsx";
 import { OpenIt } from "../part/OpenIt.tsx";
-import { changesOf, onPlace, otherThanCurrent, statusOf } from "../part/things.ts";
+import { otherThanCurrent } from "../part/things.ts";
+import { RetiredCard } from "../project/Retired.tsx";
 import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
-import { iconOfType, retired } from "../states.ts";
-import { audienceWords } from "../words.ts";
-
-const closed: Status = { state: "not-yet", word: "Closed" };
-
-const statusNow = (changes: readonly Run[], isClosed: boolean) => {
-  const status = statusOf(changes, false);
-  return isClosed && status?.state !== "running" ? closed : status;
-};
+import { changesOf, closed, iconOfType, statusOfEndpoint } from "../states.ts";
+import { isClosed, isGone, mayAdd, openedBy, whoOpens } from "../things.ts";
+import { onPlace } from "../words.ts";
 
 function Found(props: { project: ProjectSeen; endpoint: EndpointSeen }) {
   const { changes: runs } = useAtrium();
-  const changes = createMemo(() => changesOf(runs(), props.project.name, props.endpoint.address));
+  const changes = createMemo(() => changesOf(runs(), props.endpoint.address));
   const component = () => props.project.components.find(({ name }) => name === props.endpoint.to);
-  const gone = () => [props.project, component()].find((one) => one?.retired !== undefined)?.name;
-  const isClosed = () => props.endpoint.openTo === "nobody";
-  const may = () => props.project.may !== "look";
-  const people = () => audienceWords(props.endpoint.openTo, props.project.owner);
+  const gone = () => [props.project, component()].some((one) => one && isGone(one));
+  const closes = () => isClosed(props.endpoint);
+  const mayReach = () =>
+    may() && !gone() && props.endpoint.openTo !== "nobody" && component()?.retired === undefined;
+  const may = () => mayAdd(props.project);
   return (
     <Page
       title={props.endpoint.address}
       back={{ label: props.project.name, href: hrefs.project(props.project.name) }}
       icon="globe"
-      status={statusNow(changes(), isClosed())}
+      status={statusOfEndpoint(runs(), props.project, props.endpoint)}
       lead={`Endpoint of ${props.endpoint.to}, in ${props.project.name}`}
     >
       <Columns>
@@ -47,21 +42,30 @@ function Found(props: { project: ProjectSeen; endpoint: EndpointSeen }) {
           <Switch
             fallback={
               <>
-                <OpenIt address={props.endpoint.address} />
+                <Show when={!props.endpoint.unsettled}>
+                  <OpenIt address={props.endpoint.address} />
+                </Show>
                 <Show when={!may()}>
-                  <Facts facts={[{ name: "Who can open it", value: people() }]} />
+                  <Facts
+                    facts={[
+                      {
+                        name: "Who can open it",
+                        value: openedBy(props.endpoint, props.project.owner),
+                      },
+                    ]}
+                  />
                 </Show>
               </>
             }
           >
             <Match when={gone()}>
-              {(name) => (
-                <Card title={`${name()} is retired`} status={retired}>
-                  Nothing answers at this address now.
-                </Card>
-              )}
+              <RetiredCard
+                project={props.project}
+                part={component()}
+                now="Nothing answers at this address now."
+              />
             </Match>
-            <Match when={isClosed()}>
+            <Match when={closes()}>
               <Card
                 title="Nobody can open it"
                 status={closed}
@@ -84,10 +88,10 @@ function Found(props: { project: ProjectSeen; endpoint: EndpointSeen }) {
             </Match>
           </Switch>
           <Rows>
-            <Show when={may() && !isClosed() && !gone()}>
+            <Show when={mayReach()}>
               <Row
                 icon="shield"
-                title={`${people()} can open it`}
+                title={whoOpens(props.endpoint, props.project.owner)}
                 detail="Change who can reach it"
                 href={hrefs.path({ path: "reach", answers: { what: props.endpoint.address } })}
               />

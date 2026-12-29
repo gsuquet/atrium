@@ -13,6 +13,7 @@ import {
   type Resource,
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
+import type { Run } from "./follow.ts";
 import { costAt } from "./places.ts";
 import type { Versions } from "./ports.ts";
 
@@ -27,6 +28,7 @@ export interface World {
   documents: Documents;
   description: Description & { platform: Platform };
   versions: ReadonlyMap<string, Versions>;
+  runs: readonly Run[];
   projects: Project[];
   components: Component[];
   resources: Resource[];
@@ -108,6 +110,7 @@ export function worldOf({
     documents,
     description,
     versions: new Map(),
+    runs: [],
     projects: [...projects.values()].filter(({ name }) => usable(name)),
     components: myComponents,
     resources: running(resources).filter((thing) => usable(thing.project)),
@@ -115,7 +118,10 @@ export function worldOf({
       (one) => one.openTo !== "nobody" && myComponents.some(({ name }) => name === one.to),
     ),
     faults: faults.filter(
-      (fault) => fault.owner === who || (fault.project !== undefined && mayChange(fault.project)),
+      (fault) =>
+        fault.owner === who ||
+        fault.changers?.includes(who) ||
+        (fault.project !== undefined && mayChange(fault.project)),
     ),
     mayLook: (name) => right(name) !== undefined,
     mayChange,
@@ -139,6 +145,11 @@ export const claimsOn = (world: World, repository: string | undefined): Claim[] 
   world.description.claims.filter(
     (claim) => claim.repository.toLowerCase() === repository?.toLowerCase(),
   );
+
+export const sharing = (world: World, component: Component): string[] => [
+  component.name,
+  ...claimsOn(world, repositoryOf(component)).map((claim) => claim.component),
+];
 
 export const runsNow = ({ description }: World, { project, runs }: Claim) =>
   runs && !description.projects.get(project)?.retired;

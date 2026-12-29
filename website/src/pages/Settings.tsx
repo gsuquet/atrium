@@ -6,15 +6,13 @@ import { Facts } from "../components/Facts.tsx";
 import { Fold } from "../components/Fold.tsx";
 import { OneProject } from "../project/OneProject.tsx";
 import { RetiredCard } from "../project/Retired.tsx";
-import { aMonth, isKept, runsAt } from "../project/words.ts";
+import { rights } from "../project/state.ts";
 import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Page } from "../shell/Page.tsx";
-import { by, list, privacyWords } from "../words.ts";
+import { costs, isKept } from "../things.ts";
+import { by, list, lower, onPlace, privacyNames, upper } from "../words.ts";
 import "./Settings.css";
-
-const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 function InGit(props: { what: string; path: string }) {
   return (
@@ -24,15 +22,16 @@ function InGit(props: { what: string; path: string }) {
   );
 }
 
-const rights = { change: "May change it", look: "May look" };
-
 function People(props: { project: ProjectSeen }) {
   const { me } = useAtrium();
   const mark = (name: string) => (name === me().name ? `${name}, you` : name);
   const names = () => [props.project.owner, ...props.project.members.map(({ name }) => name)];
   const facts = () => [
     { name: mark(props.project.owner), value: "Owns it" },
-    ...props.project.members.map(({ name, may }) => ({ name: mark(name), value: rights[may] })),
+    ...props.project.members.map(({ name, may }) => ({
+      name: mark(name),
+      value: upper(rights[may]),
+    })),
   ];
   const detail = () => {
     const words = list(names().map((name) => by(name, me().name)));
@@ -71,17 +70,17 @@ function Versions(props: { project: ProjectSeen }) {
 }
 
 function Where(props: { project: ProjectSeen }) {
-  const privacy = () => privacyWords[props.project.privacy];
-  const cost = () => aMonth(props.project.cost);
+  const privacy = () => privacyNames[props.project.privacy];
+  const cost = () => costs(props.project);
   return (
     <Fold
       title="Where and how much"
-      detail={`${privacy()}, ${runsAt(props.project.runs)}, ${lower(cost())}`}
+      detail={`${privacy()}, ${onPlace(props.project.runs)}, ${lower(cost())}`}
     >
       <Facts
         facts={[
           { name: "Privacy", value: privacy() },
-          { name: "Where it runs", value: upper(runsAt(props.project.runs)) },
+          { name: "Where it runs", value: upper(onPlace(props.project.runs)) },
           { name: "Cost", value: cost() },
         ]}
       />

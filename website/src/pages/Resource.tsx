@@ -2,28 +2,21 @@ import type { ProjectSeen, ResourceSeen } from "@atrium/core";
 import { createMemo, For, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { TextButton } from "../components/Button.tsx";
+import { ChangeRows } from "../components/ChangeRows.tsx";
 import { Facts } from "../components/Facts.tsx";
 import { Rows } from "../components/Row.tsx";
-import { ChangeRows } from "../part/ChangeRows.tsx";
 import { Details } from "../part/Details.tsx";
-import { Gone } from "../part/Gone.tsx";
 import { NotFound } from "../part/NotFound.tsx";
 import { Now } from "../part/Now.tsx";
 import { PartRow } from "../part/PartRow.tsx";
-import {
-  changesOf,
-  mayChange,
-  monthly,
-  onPlace,
-  otherThanCurrent,
-  statusOf,
-  usersOf,
-} from "../part/things.ts";
+import { mayChange, otherThanCurrent, usersOf } from "../part/things.ts";
+import { RetiredCard } from "../project/Retired.tsx";
 import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Column, Columns, Page, Section } from "../shell/Page.tsx";
-import { iconOfType } from "../states.ts";
-import { euros } from "../words.ts";
+import { changesOf, iconOfType, statusOfThing } from "../states.ts";
+import { isGone } from "../things.ts";
+import { aMonth, onPlace } from "../words.ts";
 
 function backupOf({ type, backups }: ResourceSeen): string {
   if (type === "queue") return "None. What waits in it can be lost";
@@ -36,7 +29,7 @@ const factsOf = (resource: ResourceSeen) => [
     ? []
     : [{ name: "Size", value: `${resource.gigabytes} GB` }]),
   { name: "Backup", value: backupOf(resource) },
-  { name: "Cost", value: monthly(euros(resource.cost), resource.cost) },
+  { name: "Cost", value: aMonth(resource.cost) },
 ];
 
 const canConnect = (project: ProjectSeen, { name }: ResourceSeen) =>
@@ -44,9 +37,9 @@ const canConnect = (project: ProjectSeen, { name }: ResourceSeen) =>
 
 function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
   const { projects, changes: runs } = useAtrium();
-  const changes = createMemo(() => changesOf(runs(), props.project.name, props.thing.name));
+  const changes = createMemo(() => changesOf(runs(), props.thing.name));
   const users = () => usersOf(projects().projects, props.thing.name);
-  const gone = () => (props.project.retired ?? props.thing.retired) !== undefined;
+  const gone = () => isGone(props.project) || isGone(props.thing);
   const connect = () =>
     hrefs.path({
       path: "resource",
@@ -57,12 +50,12 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
       title={props.thing.name}
       back={{ label: props.project.name, href: hrefs.project(props.project.name) }}
       icon={iconOfType(props.thing.type)}
-      status={statusOf(changes(), gone())}
+      status={statusOfThing(runs(), props.project, props.thing)}
       lead={`${props.thing.typeName} in ${props.project.name}, ${onPlace(props.thing.runs)}`}
     >
       <Columns>
         <Column>
-          <Gone project={props.project} thing={props.thing} />
+          <RetiredCard project={props.project} part={props.thing} />
           <Now changes={changes()} />
           <Show when={!gone()}>
             <Section
@@ -103,7 +96,7 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
           </Show>
           <Details
             path={props.thing.path}
-            retire={props.project.may === "own" && mayChange(props) ? props.thing.name : undefined}
+            retire={mayChange(props) ? props.thing.name : undefined}
           />
         </Column>
       </Columns>

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Walk the main journeys of 'mise run build' in Chrome, on the Worker and the container, with axe and the keyboard"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+require node
+
+node checks/journeys.ts

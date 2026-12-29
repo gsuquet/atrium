@@ -1,19 +1,24 @@
 import type { Preparation, Question } from "@atrium/core";
 import { createSignal, For, flush, Show } from "solid-js";
+import { Blocked } from "../api.ts";
 import { useAtrium } from "../atrium.ts";
 import { Button, TextButton } from "../components/Button.tsx";
 import { Warning } from "../components/Message.tsx";
 import { PathSteps } from "../components/PathSteps.tsx";
+import { hrefs } from "../router.ts";
 import { Page, Section } from "../shell/Page.tsx";
 import { Asked, AskedPlace, answerInWords } from "./Asked.tsx";
 import { Obstacle } from "./Obstacle.tsx";
+import { PathBar } from "./PathBar.tsx";
 import { Told } from "./Told.tsx";
 import { shownIn, type Walk } from "./walk.ts";
 
 const isPlace = ({ key }: Question) => key === "place";
-const isGood = ({ given, fault }: Question) => !given && fault === undefined;
 const canChange = ({ choices, refused }: Question) =>
   !choices || choices.length + (refused?.length ?? 0) > 1;
+
+const silence = (problem: unknown) =>
+  problem instanceof Blocked ? problem.message : "Atrium does not answer";
 
 const wrong = '[aria-invalid="true"], .where-it-runs button';
 
@@ -45,6 +50,7 @@ export function AskStep(props: { walk: Walk; preparation: Preparation }) {
   const { paths } = useAtrium();
   const [opened, setOpened] = createSignal<readonly string[]>([]);
   let form!: HTMLFormElement;
+  let unanswered!: HTMLDivElement;
 
   const gives = () => {
     const path = paths().find(({ id }) => id === props.preparation.path);
@@ -52,9 +58,9 @@ export function AskStep(props: { walk: Walk; preparation: Preparation }) {
   };
   const questions = () => props.preparation.questions.filter((one) => !isPlace(one));
   const isOpen = (question: Question) =>
-    !isGood(question) ||
+    question.fault !== undefined ||
     opened().includes(question.key) ||
-    props.walk.answers()[question.key] !== undefined;
+    props.walk.hasChanged(question.key);
   const chosen = () => questions().filter((question) => !isOpen(question));
   const obstacle = () =>
     props.preparation.state === "blocked" && !shownIn(props.preparation)
@@ -71,14 +77,21 @@ export function AskStep(props: { walk: Walk; preparation: Preparation }) {
     setOpened([...opened(), key]);
     flush();
     const box = form.querySelector(`[data-question="${key}"]`);
-    box?.querySelector<HTMLElement>("input:checked, input, a")?.focus();
+    const chosen = box?.querySelector<HTMLElement>("input:checked");
+    (chosen ?? box?.querySelector<HTMLElement>("input, a"))?.focus();
   };
   const check = async () => {
-    if (!(await props.walk.check())) form.querySelector<HTMLElement>(wrong)?.focus();
+    const outcome = await props.walk.check();
+    if (outcome === "wrong") form.querySelector<HTMLElement>(wrong)?.focus();
+    if (outcome === "no-answer") unanswered.focus();
   };
 
   return (
-    <Page title={props.preparation.name} back={{ label: "Paths", href: "/paths" }} lead={gives()}>
+    <Page
+      title={props.preparation.name}
+      back={{ label: "Paths", href: hrefs.paths() }}
+      lead={gives()}
+    >
       <form
         class="path-step"
         ref={form}
@@ -103,6 +116,15 @@ export function AskStep(props: { walk: Walk; preparation: Preparation }) {
             <Chosen questions={chosen()} onChange={open} />
           </Show>
           <Show when={obstacle()}>{(found) => <Obstacle obstacle={found()} />}</Show>
+          <Show when={props.walk.useful()}>
+            {(answers) => (
+              <div>
+                <Button kind="quiet" onPress={() => props.walk.answerAll(answers())}>
+                  Leave it out
+                </Button>
+              </div>
+            )}
+          </Show>
         </div>
         <Show when={props.preparation.questions.find(isPlace)}>
           {(question) => (
@@ -113,15 +135,17 @@ export function AskStep(props: { walk: Walk; preparation: Preparation }) {
             </div>
           )}
         </Show>
-        <div class="unanswered" role="status">
+        <div class="unanswered" role="status" tabindex="-1" ref={unanswered}>
           <Show when={props.walk.problem()}>
-            <Warning>Atrium does not answer. Your answers are kept. Try again in a moment.</Warning>
+            {(problem) => (
+              <Warning>{silence(problem())}. Your answers are kept. Try again in a moment.</Warning>
+            )}
           </Show>
         </div>
         <Show when={!obstacle()}>
-          <div class="path-bar">
+          <PathBar walk={props.walk}>
             <Button onPress={check}>Check it</Button>
-          </div>
+          </PathBar>
         </Show>
       </form>
     </Page>

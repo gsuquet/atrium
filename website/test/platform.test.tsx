@@ -50,7 +50,7 @@ it("shows who may come in, with their limits", async () => {
 it("names a file of a person that has a mistake", async () => {
   const root = asSam({
     documents: { ...documents, "people/ana.yaml": { limit: { projects: 2, cost: 10 } } },
-  }).visit("/platform/access");
+  }).visit("/platform");
   await see(root, "Files with a mistake", "people/ana.yaml");
   expect(find(root, "[role=tab][aria-selected=true]").textContent).toContain("needs a look");
 });
@@ -89,4 +89,21 @@ it("says so when a person has no limit or no project", async () => {
 it("says so when a place or a person does not exist", async () => {
   await see(asSam().visit("/platform/places/moon"), "This place does not exist");
   await see(asSam().visit("/platform/people/kim"), "This person does not exist");
+});
+
+it("shows the mistakes of projects first, apart from who may come in", async () => {
+  const root = asSam({
+    documents: {
+      ...documents,
+      "projects/lost/project.yaml": { owner: "ana", privacy: "open", runs: "home" },
+      "projects/shop/components/orders.yaml": { type: "robot" },
+    },
+  }).visit("/platform");
+  await see(root, "Files with a mistake", "projects/lost/project.yaml", "Of the project lost");
+  expect(find(root, "[role=tab][aria-selected=true]").textContent).toContain("needs a look");
+  expect(pressable(root, "Open shop").getAttribute("href")).toBe("/projects/shop");
+  expect(() => pressable(root, "Open lost")).toThrow();
+  find(root, "[role=tab]:last-child").click();
+  await see(root, "Who may come in");
+  expect(root.textContent).not.toContain("Files with a mistake");
 });

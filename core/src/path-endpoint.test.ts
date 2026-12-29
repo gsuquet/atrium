@@ -208,7 +208,7 @@ describe("Change who can reach it", () => {
   it("wants something else than today", () => {
     expect(prepareAs("lea", "reach").fault("who")).toBe("Choose who can reach it.");
     expect(prepareAs("lea", "reach", { who: "internet" }).fault("who")).toBe(
-      "Choose something else than today.",
+      "That is how it is today.",
     );
   });
 

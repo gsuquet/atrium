@@ -79,7 +79,7 @@ function connect(
     edit: write(connected(world, users, resource)),
     steps: [`${names} ${agree(users, "starts", "start")} again`, `${resource} answers`],
     done: { title: `${names} can use ${resource}`, rows: [row("Connected to", names)] },
-    stays: `${names} ${agree(users, "runs", "run")} as before, without ${resource}`,
+    stays: `${names} ran as before, without ${resource}`,
     undo: { never: "Atrium cannot disconnect it yet. You can do it in Git." },
   };
 }
@@ -182,7 +182,7 @@ export const resource: Path = {
         title: `${name} is ready`,
         rows: [row("Connected to", names)],
       },
-      stays: `The rest of ${project.name} goes on running`,
+      stays: `The rest of ${project.name} went on running`,
       undo: retireWay(world, project.name, name),
     };
   },

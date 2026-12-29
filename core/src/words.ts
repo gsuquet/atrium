@@ -46,7 +46,8 @@ export const list = (items: readonly string[]) =>
 export const agree = (items: readonly unknown[], one: string, many: string) =>
   items.length === 1 ? one : many;
 
-export const onPlace = (place: Place) => (place.home ? lower(place.name) : `on ${place.name}`);
+export const onPlace = (place: Pick<Place, "home" | "name">) =>
+  place.home ? lower(place.name) : `on ${place.name}`;
 
 export const cents = (amount: number) => Math.round(amount * 100) / 100;
 export const euros = (amount: number) => `€${cents(amount)}`;

@@ -1,9 +1,18 @@
 import type { Component } from "./description.ts";
 import { type Obstacle, ok, type Path, row } from "./path.ts";
 import { componentNamed, mistakeIn, namesOf, noProject, versionOf, way } from "./path-common.ts";
-import type { Preview } from "./ports.ts";
+import type { Preview, Undo, Version } from "./ports.ts";
+import { onLive } from "./what-runs.ts";
 import { agree, list } from "./words.ts";
-import { claimsOn, goesLive, repositoryOf, runsNow, versionsOf, type World } from "./world.ts";
+import {
+  claimsOn,
+  goesLive,
+  repositoryOf,
+  runsNow,
+  sharing,
+  versionsOf,
+  type World,
+} from "./world.ts";
 
 const sharesWithOthers = (world: World, component: Component) =>
   claimsOn(world, repositoryOf(component)).some(
@@ -104,6 +113,28 @@ function needsVersions(world: World): Obstacle | undefined {
   };
 }
 
+function liveNow(world: World, component: Component) {
+  const versions = versionsOf(world, component);
+  const { runs, next } = onLive(world.runs, component.name, sharing(world, component), versions);
+  const { live: held } = versions;
+  return { held, runs, didNotWork: next?.state === "failed" };
+}
+
+function undoOf(
+  component: Component,
+  { held, runs, didNotWork }: ReturnType<typeof liveNow>,
+  to: Version,
+): Undo {
+  const before = runs && runs.id !== to.id ? runs : held;
+  if (!before) return { never: "Nothing was live before." };
+  return before === held && didNotWork
+    ? { never: `${before.name} did not work, so you cannot go back to it.` }
+    : way(`Go back to ${before.name}`, "back", { what: component.name, version: before.id });
+}
+
+const staysOf = (runs?: Version) =>
+  runs ? `Live went on running ${runs.name}` : "Nothing ran on Live";
+
 export const live: Path = {
   name: "Put it live",
   gives: "Makes a preview the version on Live",
@@ -119,7 +150,9 @@ export const live: Path = {
     );
     return {
       title: "Nothing is ready",
-      text: [...waiting, ...leftToGit(world)].join(" ") || "No preview is waiting to go live.",
+      text:
+        [...waiting, ...leftToGit(world)].join(" ") ||
+        "No preview is waiting to go live. Push a branch, and it gets its own preview.",
     };
   },
   plan(world, ask) {
@@ -151,7 +184,8 @@ export const live: Path = {
     });
     const preview = ready.find(({ id }) => id === chosen);
     if (!preview) throw new Error(`No preview is called ${chosen}`);
-    const { live: now } = versionsOf(world, component);
+    const now = liveNow(world, component);
+    const { held, runs } = now;
     return {
       project: component.project,
       things: served(world, component)
@@ -160,7 +194,7 @@ export const live: Path = {
       summary: `Put ${preview.name} live on ${component.name}`,
       changes: [
         row("Goes live", preview.name),
-        row("On Live now", now?.name ?? "Nothing yet"),
+        row("On Live now", runs?.name ?? (held ? "Nothing" : "Nothing yet")),
         row("What is new", preview.note),
       ],
       checks: [
@@ -170,7 +204,7 @@ export const live: Path = {
       ],
       warnings: [
         ...together(world, component),
-        ...(now && component.uses.length > 0
+        ...(held && component.uses.length > 0
           ? ["Going back later does not undo changes to data."]
           : []),
       ],
@@ -178,20 +212,25 @@ export const live: Path = {
         kind: "live",
         repository: repositoryNamed(component),
         version: preview.id,
-        ...(now ? { live: now.id } : {}),
+        ...(held ? { live: held.id } : {}),
       },
       steps: ["The main branch is built", `${component.name} runs ${preview.name}`],
       done: {
         title: `${preview.name} is live on ${component.name}`,
-        rows: now ? [row("Before", now.name)] : [],
+        rows: runs ? [row("Before", runs.name)] : [],
       },
-      stays: now ? `Live still runs ${now.name}` : "Nothing is live yet",
-      undo: now
-        ? way(`Go back to ${now.name}`, "back", { what: component.name, version: now.id })
-        : { never: "Nothing was live before." },
+      stays: staysOf(runs),
+      undo: undoOf(component, now, preview),
     };
   },
 };
+
+function movesTo(version: Version, runs?: Version) {
+  if (!runs) return version.name;
+  return runs.id === version.id
+    ? `${version.name}, which still runs`
+    : `From ${runs.name} to ${version.name}`;
+}
 
 export const back: Path = {
   name: "Go back a version",
@@ -221,21 +260,23 @@ export const back: Path = {
         ),
       }),
     );
-    const { live: now, older } = versionsOf(world, component);
+    const { older } = versionsOf(world, component);
+    const now = liveNow(world, component);
+    const { held, runs } = now;
     const chosen = ask.choice({
       key: "version",
       label: "To which version?",
       choices: older.map(({ id, name, note }) => ({ value: id, text: name, hint: note })),
     });
     const version = older.find(({ id }) => id === chosen);
-    if (!now || !version) throw new Error(`${component.name} has no version ${chosen}`);
+    if (!held || !version) throw new Error(`${component.name} has no version ${chosen}`);
     return {
       project: component.project,
       things: served(world, component)
         .filter(({ project }) => project === component.project)
         .map((claim) => versionOf(claim.component)),
       summary: `Take ${component.name} back to ${version.name}`,
-      changes: [row("On Live", `From ${now.name} to ${version.name}`)],
+      changes: [row("On Live", movesTo(version, runs))],
       checks: [ok(`${version.name} still exists`)],
       warnings: [
         ...together(world, component),
@@ -247,15 +288,15 @@ export const back: Path = {
         kind: "back",
         repository: repositoryNamed(component),
         version: version.id,
-        live: now.id,
+        live: held.id,
       },
       steps: ["The main branch is built", `${component.name} runs ${version.name}`],
       done: {
         title: `${component.name} is back on ${version.name}`,
-        rows: [row("Before", now.name)],
+        rows: runs && runs.id !== version.id ? [row("Before", runs.name)] : [],
       },
-      stays: `Live still runs ${now.name}`,
-      undo: way(`Go back to ${now.name}`, "back", { what: component.name, version: now.id }),
+      stays: staysOf(runs),
+      undo: undoOf(component, now, version),
     };
   },
 };

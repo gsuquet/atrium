@@ -1,83 +1,39 @@
-import type { ProjectSeen, Run } from "@atrium/core";
+import type { ProjectSeen } from "@atrium/core";
 import { createMemo, For, Show } from "solid-js";
-import { isAbout, useAtrium } from "../atrium.ts";
-import { Row, Rows } from "../components/Row.tsx";
-import { hrefs } from "../router.ts";
+import { useAtrium } from "../atrium.ts";
+import { ChangeRows } from "../components/ChangeRows.tsx";
+import { RowList } from "../components/Row.tsx";
 import { Column, Columns, Section } from "../shell/Page.tsx";
-import { iconOfPath, isMoving, statusOfRun } from "../states.ts";
-import { by, daysAgo, hour, when } from "../words.ts";
-import { cannotRead, isUnread, waitingRows } from "./waiting.ts";
+import { cannotRead, isMoving, isUnread, rowOfWaiting, waitingIn } from "../states.ts";
+import { byDay } from "../words.ts";
 import "./Changes.css";
-
-function Runs(props: { runs: readonly Run[] }) {
-  const { me } = useAtrium();
-  return (
-    <Rows>
-      <For each={props.runs} keyed={({ id }) => id}>
-        {(run) => (
-          <Row
-            icon={iconOfPath(run().path)}
-            title={run().summary}
-            detail={`By ${by(run().by, me().name)}, at ${hour(run().at)}`}
-            status={run().state === "done" ? undefined : statusOfRun(run())}
-            href={hrefs.change(run().id)}
-          />
-        )}
-      </For>
-    </Rows>
-  );
-}
-
-function dayOf(at: string) {
-  const days = daysAgo(at);
-  if (days <= 0) return "Today";
-  return days === 1 ? "Yesterday" : when(at);
-}
-
-function byDay(runs: readonly Run[]) {
-  const days = new Map<string, Run[]>();
-  for (const run of runs) {
-    const day = dayOf(run.at);
-    days.set(day, [...(days.get(day) ?? []), run]);
-  }
-  return [...days].map(([day, found]) => ({ day, runs: found }));
-}
-
-function Waiting(props: { project: ProjectSeen }) {
-  const rows = createMemo(() => waitingRows(props.project));
-  return (
-    <Show when={rows().length > 0 || isUnread(props.project)}>
-      <Section title="Waiting">
-        <Show when={isUnread(props.project)}>
-          <p>{cannotRead}</p>
-        </Show>
-        <Show when={rows().length > 0}>
-          <Rows>
-            <For each={rows()} keyed={({ title, href }) => `${href} ${title}`}>
-              {(row) => <Row {...row()} />}
-            </For>
-          </Rows>
-        </Show>
-      </Section>
-    </Show>
-  );
-}
 
 export function Changes(props: { project: ProjectSeen }) {
   const { changes } = useAtrium();
-  const about = createMemo(() => changes().filter((run) => isAbout(run, props.project.name)));
+  const about = createMemo(() => changes().filter(({ project }) => project === props.project.name));
   const moving = () => about().filter(isMoving);
+  const waiting = createMemo(() =>
+    waitingIn([props.project]).map((one) => rowOfWaiting(one, props.project.name)),
+  );
+  const unread = () => isUnread([props.project]);
   const before = () => byDay(about().filter((run) => !isMoving(run)));
   return (
     <Columns>
-      <Show
-        when={waitingRows(props.project).length + moving().length > 0 || isUnread(props.project)}
-      >
+      <Show when={waiting().length + moving().length > 0 || unread()}>
         <Column>
-          <Waiting project={props.project} />
+          <Show when={waiting().length > 0 || unread()}>
+            <Section title="Waiting">
+              <Show when={unread()}>
+                <p>{cannotRead}</p>
+              </Show>
+              <Show when={waiting().length > 0}>
+                <RowList rows={waiting()} />
+              </Show>
+            </Section>
+          </Show>
           <Show when={moving().length > 0}>
             <Section title="Now">
-              <Runs runs={moving()} />
+              <ChangeRows changes={moving()} />
             </Section>
           </Show>
         </Column>
@@ -90,11 +46,11 @@ export function Changes(props: { project: ProjectSeen }) {
               <p>{moving().length > 0 ? "Nothing else changed yet." : "Nothing changed yet."}</p>
             }
           >
-            <For each={before()} keyed={({ day }) => day}>
+            <For each={before()} keyed={({ title }) => title}>
               {(one) => (
                 <div class="day">
-                  <h3>{one().day}</h3>
-                  <Runs runs={one().runs} />
+                  <h3>{one().title}</h3>
+                  <ChangeRows changes={one().runs} underItsDay />
                 </div>
               )}
             </For>

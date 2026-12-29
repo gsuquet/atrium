@@ -3,10 +3,10 @@ import { Show } from "solid-js";
 import { Button } from "../components/Button.tsx";
 import { hrefs } from "../router.ts";
 import { Section } from "../shell/Page.tsx";
-import { mayAdd, partsOf } from "./words.ts";
+import { mayAdd, partsOf } from "../things.ts";
 
 export const isEmpty = (project: ProjectSeen) =>
-  partsOf(project).length + project.endpoints.length === 0;
+  !project.partlyRead && partsOf(project).length + project.endpoints.length === 0;
 
 export function Empty(props: { project: ProjectSeen }) {
   return (

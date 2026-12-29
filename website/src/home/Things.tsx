@@ -1,65 +1,41 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
+import { StoppedChange } from "../change/StoppedChange.tsx";
 import { Button } from "../components/Button.tsx";
 import { Card } from "../components/Card.tsx";
-import { Icon } from "../components/Icon.tsx";
-import { Row, Rows } from "../components/Row.tsx";
+import { type RowContent, RowList } from "../components/Row.tsx";
 import { Section } from "../shell/Page.tsx";
 import type { Thing } from "./things.ts";
-import "./Things.css";
 
 export function FirstThing(props: { thing: Thing }) {
   return (
-    <Card
-      title={props.thing.title}
-      status={props.thing.status}
-      actions={
-        props.thing.links.length > 0 && (
-          <For each={props.thing.links} keyed={false}>
-            {(link, index) => (
-              <Button kind={index === 0 ? "main" : "quiet"} href={link().href}>
-                {link().label}
-              </Button>
-            )}
-          </For>
-        )
+    <Show
+      when={props.thing.run}
+      fallback={
+        <Card
+          title={props.thing.title}
+          status={props.thing.status}
+          actions={props.thing.href && <Button href={props.thing.href}>Find out why</Button>}
+        >
+          {props.thing.text}
+        </Card>
       }
     >
-      {props.thing.text}
-    </Card>
+      {(run) => <StoppedChange run={run()} />}
+    </Show>
   );
 }
 
-function ThingWithoutALink(props: { thing: Thing }) {
-  return (
-    <div class="thing">
-      <Icon name="triangle-alert" size={22} />
-      <span>
-        <strong>{props.thing.title}</strong>
-        <small>{props.thing.text}</small>
-      </span>
-    </div>
-  );
-}
+const rowOf = ({ title, text, href }: Thing): RowContent => ({
+  icon: "triangle-alert",
+  title,
+  detail: text,
+  ...(href === undefined ? {} : { href, onPress: undefined }),
+});
 
 export function OtherThings(props: { things: readonly Thing[] }) {
   return (
     <Section title="After that">
-      <Rows>
-        <For each={props.things} keyed={(thing) => `${thing.title} ${thing.text}`}>
-          {(thing) => (
-            <Show when={thing().links[0]} fallback={<ThingWithoutALink thing={thing()} />}>
-              {(link) => (
-                <Row
-                  icon="triangle-alert"
-                  title={thing().title}
-                  detail={thing().text}
-                  href={link().href}
-                />
-              )}
-            </Show>
-          )}
-        </For>
-      </Rows>
+      <RowList rows={props.things.map(rowOf)} />
     </Section>
   );
 }

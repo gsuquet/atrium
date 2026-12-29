@@ -5,15 +5,15 @@ import { TextButton } from "../components/Button.tsx";
 import { Row, Rows } from "../components/Row.tsx";
 import { hrefs } from "../router.ts";
 import { Column, Columns, Section } from "../shell/Page.tsx";
-import { audienceWords } from "../words.ts";
+import { statusOfEndpoint } from "../states.ts";
+import { whoOpens } from "../things.ts";
 import { PartRow } from "./PartRow.tsx";
 import { mayChange, placedPart, usersOf } from "./things.ts";
 
 export function Connections(props: { project: ProjectSeen; thing: ComponentSeen }) {
-  const { projects } = useAtrium();
+  const { projects, changes } = useAtrium();
   const endpoints = () => props.project.endpoints.filter(({ to }) => to === props.thing.name);
   const users = () => usersOf(projects().projects, props.thing.name);
-  const answers = () => props.thing.type === "web-app" || props.thing.type === "service";
   const adds = { path: "resource", icon: "database", text: "Add a resource" } as const;
   return (
     <Columns>
@@ -58,7 +58,7 @@ export function Connections(props: { project: ProjectSeen; thing: ComponentSeen 
         <Section
           title="What leads to it"
           end={
-            <Show when={mayChange(props) && answers()}>
+            <Show when={mayChange(props) && props.thing.canHaveEndpoint}>
               <TextButton
                 icon="globe"
                 href={hrefs.path({ path: "endpoint", answers: { what: props.thing.name } })}
@@ -70,7 +70,7 @@ export function Connections(props: { project: ProjectSeen; thing: ComponentSeen 
         >
           <Show
             when={endpoints().length + users().length > 0}
-            fallback={<p>No address leads to it, and no component you can see uses it.</p>}
+            fallback={<p>No endpoint leads to it, and no component you can see uses it.</p>}
           >
             <Rows>
               <For each={endpoints()} keyed={({ address }) => address}>
@@ -78,12 +78,8 @@ export function Connections(props: { project: ProjectSeen; thing: ComponentSeen 
                   <Row
                     icon="globe"
                     title={endpoint().address}
-                    detail={`${audienceWords(endpoint().openTo, props.project.owner)} can open it`}
-                    status={
-                      endpoint().openTo === "nobody"
-                        ? { state: "not-yet", word: "Closed" }
-                        : undefined
-                    }
+                    detail={whoOpens(endpoint(), props.project.owner)}
+                    status={statusOfEndpoint(changes(), props.project, endpoint())}
                     href={hrefs.endpoint(props.project.name, endpoint().address)}
                   />
                 )}

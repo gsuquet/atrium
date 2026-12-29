@@ -1,3 +1,4 @@
+import { lastChanges, latestRuns } from "./follow.ts";
 import {
   answered,
   type Following,
@@ -7,7 +8,7 @@ import {
   type Who,
   withVersions,
 } from "./look.ts";
-import type { Obstacle, Path } from "./path.ts";
+import { isObstacle, type Obstacle, type Path } from "./path.ts";
 import type { Adapters, Answers, Pressed } from "./ports.ts";
 import {
   blocked,
@@ -29,7 +30,7 @@ export interface Asked {
 export type PressAnswer =
   | { outcome: "saved"; run: string }
   | { outcome: "look-again"; preparation: Preparation }
-  | { outcome: "refused"; obstacle: Obstacle };
+  | { outcome: "refused" | "unsure"; obstacle: Obstacle };
 
 const attempts = 3;
 
@@ -47,13 +48,18 @@ export async function pathsFor(
 ): Promise<PathAnswer[] | Obstacle> {
   const looked = await look(adapters, { who, now });
   if ("obstacle" in looked) return looked.obstacle;
-  const world = await withVersions(adapters, looked.world);
+  const [versioned, runs] = await Promise.all([
+    withVersions(adapters, looked.world),
+    latestRuns(adapters, looked.world, lastChanges),
+  ]);
+  const world = {
+    ...(versioned ?? looked.world),
+    runs: isObstacle(runs) ? [] : runs,
+  };
   return Object.entries<Path>(paths).flatMap(([id, path]) => {
     if (!isPath(id)) return [];
-    const obstacle =
-      world || !path.readsVersions
-        ? path.missing(world ?? looked.world)
-        : silent(adapters, unchanged);
+    const isUnread = (path.readsVersions && !versioned) || (path.readsRuns && isObstacle(runs));
+    const obstacle = isUnread ? silent(adapters, unchanged) : path.missing(world);
     if (obstacle && path.listedWhenPossible) return [];
     const { name, gives, group } = path;
     return [{ id, name, gives, group, ...(obstacle ? { obstacle } : {}) }];
@@ -67,10 +73,16 @@ async function prepared(
   const looked = await look(adapters, { who, now });
   if ("obstacle" in looked) return { ...blocked(path, [], looked.obstacle), base: "" };
   const { revision: base } = looked;
-  const world =
-    "readsVersions" in paths[path] ? await withVersions(adapters, looked.world) : looked.world;
-  if (!world) return { ...blocked(path, [], silent(adapters, unchanged)), base };
-  return { ...prepareIn(world, path, answers), base };
+  const { readsVersions, readsRuns }: Path = paths[path];
+  if (!readsVersions && !readsRuns) {
+    return { ...prepareIn(looked.world, path, answers), base };
+  }
+  const world = readsVersions ? await withVersions(adapters, looked.world) : looked.world;
+  const runs = world ? await latestRuns(adapters, world, lastChanges) : silent(adapters, unchanged);
+  if (!world || isObstacle(runs)) {
+    return { ...blocked(path, [], isObstacle(runs) ? runs : silent(adapters, unchanged)), base };
+  }
+  return { ...prepareIn({ ...world, runs }, path, answers), base };
 }
 
 export async function prepare(adapters: Adapters, asked: Asked): Promise<Preparation> {
@@ -92,6 +104,9 @@ export async function press(
   }
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const { preparation, press: ready, base } = await prepared(adapters, asked);
+    if (preparation.state === "blocked" && preparation.obstacle.silent) {
+      return { outcome: "refused", obstacle: preparation.obstacle };
+    }
     if (!ready || preparation.state !== "ready" || preparation.seen !== asked.seen) {
       return { outcome: "look-again", preparation };
     }
@@ -111,7 +126,7 @@ export async function press(
     const saved = await answered(adapters.code.save({ edit: ready.edit, base, pressed }));
     if (!saved) {
       const text = "It may be saved already. Look in Activity before you try again.";
-      return { outcome: "refused", obstacle: silent(adapters, text) };
+      return { outcome: "unsure", obstacle: silent(adapters, text) };
     }
     if (saved.value === "refused") {
       return {

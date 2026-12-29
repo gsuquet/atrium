@@ -1,14 +1,14 @@
 import type { PathAnswer } from "@atrium/core";
-import { createSignal, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { TextButton } from "../components/Button.tsx";
 import { PathStack } from "../components/Stack.tsx";
-import { useful } from "../home/useful.ts";
 import { pathsFor } from "../paths/find.ts";
 import { PathGroup } from "../paths/PathGroup.tsx";
 import { PathRows } from "../paths/PathRows.tsx";
 import { Search } from "../paths/Search.tsx";
-import { address, hrefs, searchFor } from "../router.ts";
+import { useful } from "../paths/useful.ts";
+import { address, go, hrefs, searchFor } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Columns, Page, Section } from "../shell/Page.tsx";
 import { iconOfPath } from "../states.ts";
@@ -70,13 +70,12 @@ function Found(props: { find: string; paths: readonly PathAnswer[]; onShowAll: (
 export function Paths(_props: PageProps) {
   const { paths } = useAtrium();
   let field!: HTMLInputElement;
-  const [find, setFind] = createSignal(
-    () => new URLSearchParams(address().search).get("find") ?? "",
-  );
-  const search = (words: string) => {
-    setFind(words);
-    history.replaceState(null, "", `/paths${searchFor(words.trim() ? { find: words } : {})}`);
-  };
+  const find = () => new URLSearchParams(address().search).get("find") ?? "";
+  const search = (words: string) =>
+    go(`${hrefs.paths()}${searchFor(words.trim() ? { find: words } : {})}`, {
+      replace: true,
+      stay: true,
+    });
   return (
     <Page title={question}>
       <Search

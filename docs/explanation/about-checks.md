@@ -9,15 +9,18 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | Question | Check | Command |
 |---|---|---|
 | Does it do the right thing? | Tests of the core, the adapters, the API and the CLI. The API runs on the Worker's own engine and on Node.js | `mise run test` |
+| | Main journeys in a browser, on the Worker and the container, with the keyboard | `mise run check:journeys` |
 | | Allowed imports, types and style | `mise run lint:code` |
-| Is the website good? | Lighthouse as a phone, the middle of 5 runs | `mise run check:lighthouse` |
-| Is it light? | Compressed size of the first visit, the Worker and the CLI | `mise run check:sizes` |
+| Is the website good? | Lighthouse as a phone, on three pages, the middle of 5 runs | `mise run check:lighthouse` |
+| | Every page with axe, light and dark, on a phone and a laptop | `mise run check:journeys` |
+| Is it light? | Compressed size of the first visit, of every page together, the Worker and the CLI | `mise run check:sizes` |
 | | Processor time and calls to GitHub of every route, with 10 projects of 4 components and 400 pull requests, the middle of 31 runs | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
-A route may ask GitHub five times: the sign-in, the files, and three pages of pull requests. A change that GitHub does
-not take at once asks more, and is not in this check. The free plan of Cloudflare stops a request after 50 calls.
+A route may ask GitHub seven times: the sign-in, the files, three pages of pull requests, the proposal and its merge.
+A change that GitHub does not take at once asks more, and is not in this check. The free plan of
+Cloudflare stops a request after 50 calls.
 
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has
 to start the code, and only the real Cloudflare can tell how long that takes.
@@ -36,7 +39,6 @@ Each one is agreed, and arrives with the first code it can check:
 | Check | Arrives with |
 |---|---|
 | API v1 compared with the last release | The first release |
-| Main journeys in a browser, on the Worker and the container, with axe, the keyboard, light and dark | The first path on the website |
 | Processor time of the timer, and rows for each page | The first database |
 | Sizes compared with `main` | The first release |
 | Scan of the container image and of our own code | The container image |

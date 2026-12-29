@@ -31,3 +31,8 @@ it("leads to a path with its answers", () => {
   );
   expect(hrefs.path({ path: "project" })).toBe("/paths/project");
 });
+
+it("leads to the lists of paths and projects", () => {
+  expect(hrefs.paths()).toBe("/paths");
+  expect(hrefs.projects()).toBe("/projects");
+});

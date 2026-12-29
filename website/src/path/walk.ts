@@ -1,11 +1,10 @@
-import type { Answers, Obstacle, Preparation } from "@atrium/core";
+import type { Answers, Preparation } from "@atrium/core";
 import { createEffect, createMemo, createSignal, flush, onCleanup } from "solid-js";
 import { api } from "../api.ts";
 import { useAtrium } from "../atrium.ts";
 import { address, answersIn, go, hrefs } from "../router.ts";
 import { checkMark } from "./check.ts";
-
-export type News = { kind: "changed" | "lost" } | { kind: "refused"; obstacle: Obstacle };
+import { createPress, messageOf, type News } from "./press.ts";
 
 export const shownIn = (preparation?: Preparation) =>
   preparation && "shown" in preparation ? preparation.shown : undefined;
@@ -20,17 +19,21 @@ function withoutUseless(preparation: Preparation, answers: Answers): Answers | u
 }
 
 export function createWalk(pathAt: () => string) {
-  const { again } = useAtrium();
+  const atrium = useAtrium();
+  const send = createPress(atrium);
   const [preparation, setPreparation] = createSignal<Preparation>();
   const [problem, setProblem] = createSignal<unknown>();
   const [asked, setAsked] = createSignal(false);
   const [news, setNews] = createSignal<News>();
   const [pressing, setPressing] = createSignal(false);
+  const [checking, setChecking] = createSignal(false);
+  const [changed, setChanged] = createSignal<ReadonlySet<string>>(new Set());
   const path = createMemo(pathAt);
   const search = createMemo(() => address().search);
   const answers = createMemo(() => answersIn(search()));
   const mark = createMemo(() => (address() ? location.hash : ""));
-  const isChecking = () => mark() === checkMark && shownIn(preparation()) !== undefined;
+  const isChecking = () =>
+    mark() === checkMark && !problem() && shownIn(preparation()) !== undefined;
 
   let isGone = false;
   let reading = 0;
@@ -57,7 +60,7 @@ export function createWalk(pathAt: () => string) {
       const found = await api.prepare(of, given);
       if (isGone) return undefined;
       if (number !== reading) return latest;
-      const useful = withoutUseless(found, given);
+      const useful = changed().size > 0 ? withoutUseless(found, given) : undefined;
       if (useful) {
         goTo(useful, { mark: location.hash, replace: true, stay: true });
         return latest;
@@ -88,50 +91,68 @@ export function createWalk(pathAt: () => string) {
     isGone = true;
   });
 
+  const useful = () => {
+    const found = preparation();
+    return found && withoutUseless(found, answers());
+  };
+
   return {
     preparation,
     problem,
+    readNow,
     asked,
     news,
     pressing,
+    checking,
     answers,
     isChecking,
+    useful,
+    hasChanged: (key: string) => changed().has(key),
+    answerAll: (to: Answers) => goTo(to, { replace: true, stay: true }),
     answer(key: string, value: string | string[]) {
+      setChanged(new Set([...changed(), key]));
       goTo({ ...answers(), [key]: value }, { replace: true, stay: true });
     },
-    async check(): Promise<boolean> {
+    async check(): Promise<"goes" | "wrong" | "no-answer"> {
+      if (checking()) return "goes";
+      setChecking(true);
       const found = await (problem() ? readNow() : latest);
-      if (isGone) return true;
+      if (isGone) return "goes";
+      setChecking(false);
       if (shownIn(found)) {
         goTo(answers(), { mark: checkMark, replace: false });
-        return true;
+        return "goes";
       }
-      setAsked(true);
+      if (found) setAsked(true);
       flush();
-      return false;
+      return found ? "wrong" : "no-answer";
     },
     backToAnswers: () => goTo(answers(), { replace: true }),
-    async press(seen: string, typed?: string) {
-      if (pressing()) return;
+    async press(typed: string): Promise<News | undefined> {
+      const pressed = preparation();
+      if (pressing() || pressed?.state !== "ready") return undefined;
       setPressing(true);
       setNews(undefined);
       flush();
-      const sent = { answers: answers(), seen, ...(typed === undefined ? {} : { typed }) };
-      try {
-        const answer = await api.press(path(), sent);
-        if (answer.outcome === "saved") {
-          if (isGone) again();
-          else go(hrefs.change(answer.run), { replace: true });
-        } else if (!isGone && answer.outcome === "refused") {
-          setNews({ kind: "refused", obstacle: answer.obstacle });
-        } else if (!isGone && answer.outcome === "look-again") {
-          setNews({ kind: "changed" });
-          show(answer.preparation);
-        }
-      } catch {
-        if (!isGone) setNews({ kind: "lost" });
+      const from = search();
+      const { path: of, seen, shown } = pressed;
+      const { summary, toType } = shown;
+      const sent = { path: of, answers: answers(), seen, summary, typed };
+      const outcome = await send(toType === undefined ? sent : { ...sent, toType });
+      if (outcome.kind === "saved") {
+        if (isGone) atrium.again();
+        else go(hrefs.change(outcome.run), { replace: true });
+        return undefined;
       }
-      if (!isGone) setPressing(false);
+      if (isGone) {
+        atrium.tell(messageOf(outcome, sent));
+        return undefined;
+      }
+      setPressing(false);
+      setNews(outcome);
+      if ("preparation" in outcome && search() === from) show(outcome.preparation);
+      flush();
+      return outcome;
     },
   };
 }

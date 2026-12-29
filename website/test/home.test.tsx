@@ -34,7 +34,7 @@ it("greets you by the hour", async () => {
 
 it("shows your projects, what they hold and what they cost", async () => {
   const root = atrium().visit("/");
-  await see(root, "Nothing needs you", "3 components and 2 resources, €12 a month");
+  await see(root, "3 components and 2 resources, about €12 a month");
   await see(root, "You use €12 of your €25 a month");
   await see(root, "1 component, €0 a month. You may only look");
   expect(hrefOf(root, "3 components")).toBe("/projects/shop");
@@ -68,7 +68,7 @@ it("puts the first thing that needs you before the others", async () => {
   deliver(live, failed);
   const root = visit("/");
   await see(root, "2 things to look at, this one first", "After that", "It did not start.");
-  expect(pressable(root, "Look at it").getAttribute("href")).toBe(`/changes/${live}`);
+  expect(pressable(root, "Find out why").getAttribute("href")).toBe(`/changes/${live}`);
   expect(hrefOf(root, "garden")).toBe(`/changes/${garden}`);
 });
 
@@ -119,12 +119,64 @@ it("is no first visit once something of yours needs you", async () => {
   expect(root.textContent).not.toContain("Your first visit");
 });
 
+it("tells of your own change while it runs and when it stopped", async () => {
+  const { walk, finishChecks, visit } = atrium({ person: "ana", checks: "wait" });
+  const id = await walk("project", { name: "garden" });
+  const root = visit("/");
+  await see(root, "1 change of yours is on the way", "Start a project called garden");
+  expect(hrefOf(root, "Start a project called garden")).toBe(`/changes/${id}`);
+  finishChecks(id, "names");
+  dispatchEvent(new Event("online"));
+  await see(root, "1 change of yours stopped");
+  expect(root.textContent).not.toContain("Nothing needs you");
+});
+
+it("says of a project what the page of the projects says", async () => {
+  const { walk, visit } = atrium({ checks: "wait" });
+  await walk("live", { what: "storefront", version: "c4" });
+  const root = visit("/");
+  await see(root, "Changing");
+  expect(find(root, 'a[href="/projects/shop"]').textContent).toContain("Changing");
+});
+
 it("does not say that nothing waits when the versions cannot be read", async () => {
   const { adapters, visit } = atrium();
   adapters.code.versions = async () => {
     throw new Error("Git is silent");
   };
   const root = visit("/");
-  await see(root, "Atrium cannot read the versions of site, orders and storefront now.");
+  await see(root, "Atrium cannot read every version now. Look again in a moment.");
   expect(root.textContent).not.toContain("Nothing is waiting");
+});
+
+it("does not say that nothing needs you above a change that stopped", async () => {
+  const root = atrium().visit("/");
+  await see(root, "dark-menu");
+  expect(root.textContent).not.toContain("Nothing needs you");
+  await see(root, "1 waiting change is stopped");
+});
+
+it("says that nothing needs you when nothing waits stopped", async () => {
+  await see(atrium({ person: "sam", versions: {} }).visit("/"), "Nothing needs you");
+});
+
+it("leaves what waits in a retired project out", async () => {
+  const { walk, visit } = atrium();
+  await walk("retire", { what: "project:shop" });
+  const root = visit("/");
+  await see(root, "Retired", "Nothing is waiting");
+  expect(root.textContent).not.toContain("dark-menu");
+});
+
+it("does not call a project retired before it is", async () => {
+  const { walk, visit, deliver } = atrium();
+  const id = await walk("retire", { what: "project:shop" });
+  deliver(id, { ...failed, stillRuns: true });
+  const stopped = visit("/");
+  await see(stopped, "Change stopped", "3 components and 2 resources");
+  expect(stopped.textContent).not.toContain("Retired");
+  deliver(id, { state: "building" });
+  const moving = visit("/");
+  await see(moving, "Changing");
+  expect(moving.textContent).not.toContain("Retired");
 });

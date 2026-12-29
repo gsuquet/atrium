@@ -4,7 +4,7 @@ import { TextButton } from "../components/Button.tsx";
 import { OneAnswer, SeveralAnswers, TextQuestion } from "../components/Question.tsx";
 import { WhereItRuns } from "../components/WhereItRuns.tsx";
 
-export interface Answering {
+interface Answering {
   question: Question;
   value: string | readonly string[];
   showsFault: boolean;
@@ -20,8 +20,11 @@ const nameOf = (choices: readonly Choice[], choice: Choice) =>
 const without = (sentence: string) => sentence.replace(/\.$/, "");
 
 export function answerInWords({ choices = [], value }: Question): string {
-  const chosen = choices.find((choice) => choice.value === value);
-  return chosen ? nameOf(choices, chosen) : [value].flat().join(", ");
+  const inWords = (one: string) => {
+    const chosen = choices.find((choice) => choice.value === one);
+    return chosen ? nameOf(choices, chosen) : one;
+  };
+  return [value].flat().map(inWords).join(", ");
 }
 
 function Refused(props: { question: Question }) {
@@ -104,11 +107,7 @@ export function Asked(props: Answering) {
   );
 }
 
-function placeIn({ text, hint = "" }: Choice) {
-  const whole = without(hint);
-  const [why = "", ...cost] = whole.split(". ");
-  return { name: text, why, cost: cost.join(". "), whole };
-}
+const placeIn = ({ text, why = "", cost = "" }: Choice) => ({ name: text, why, cost });
 
 export function AskedPlace(props: Answering) {
   const places = () => (props.question.choices ?? []).map(placeIn);
@@ -127,7 +126,7 @@ export function AskedPlace(props: Answering) {
           suggested={suggested()}
           others={places()
             .slice(1)
-            .map(({ name, whole }) => ({ name, cost: whole }))}
+            .map(({ name, why, cost }) => ({ name, cost: `${why}. ${cost}` }))}
           impossible={impossible()}
           chosen={chosen()}
           onChoose={(name) => {

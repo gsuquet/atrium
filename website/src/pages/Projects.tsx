@@ -2,25 +2,18 @@ import type { ProjectSeen } from "@atrium/core";
 import { createMemo, For, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button, TextButton } from "../components/Button.tsx";
+import { FirstProject } from "../components/FirstProject.tsx";
 import { Fold } from "../components/Fold.tsx";
-import type { IconName } from "../components/icons.ts";
 import { ProjectCard } from "../components/ProjectCard.tsx";
 import { Parts } from "../project/Parts.tsx";
-import { howLong, mayComeBack, wayBack } from "../project/Retired.tsx";
-import { mistake, stateOf } from "../project/state.ts";
-import { isKept } from "../project/words.ts";
+import { goneOf, howLong, mayComeBack, wayBack } from "../project/Retired.tsx";
+import { stateOf } from "../project/state.ts";
 import { hrefs } from "../router.ts";
 import { Page, Section } from "../shell/Page.tsx";
-import { count, euros, privacyWords } from "../words.ts";
+import { iconOfPlace, mistake } from "../states.ts";
+import { isGone, isThere } from "../things.ts";
+import { count, euros, privacyNames } from "../words.ts";
 import "./Projects.css";
-
-const placeIcons: Record<string, IconName> = {
-  cloudflare: "cloudflare",
-  "google-cloud": "google-cloud",
-};
-
-const iconOfPlace = ({ id, home }: ProjectSeen["runs"]) =>
-  placeIcons[id] ?? (home ? "house" : "cloud");
 
 const contents = (components: number, resources: number) =>
   [
@@ -28,14 +21,18 @@ const contents = (components: number, resources: number) =>
     ...(resources > 0 ? [`and ${count(resources, "resource")}`] : []),
   ].join(" ");
 
-const numbersOf = ({ components, resources, cost, runs, privacy }: ProjectSeen) => [
+const numbersOf = ({ components, resources, cost, runs, privacy, partlyRead }: ProjectSeen) => [
   {
     icon: "package" as const,
-    value: `${components.filter(isKept).length}`,
-    detail: contents(components.filter(isKept).length, resources.filter(isKept).length),
+    value: `${components.filter(isThere).length}`,
+    detail: contents(components.filter(isThere).length, resources.filter(isThere).length),
   },
-  { icon: "wallet" as const, value: euros(cost), detail: "a month" },
-  { icon: iconOfPlace(runs), value: runs.name, detail: privacyWords[privacy] },
+  {
+    icon: "wallet" as const,
+    value: euros(cost),
+    detail: partlyRead ? "a month or more" : "a month",
+  },
+  { icon: iconOfPlace(runs), value: runs.name, detail: privacyNames[privacy] },
 ];
 
 function Cards(props: { projects: readonly ProjectSeen[] }) {
@@ -65,20 +62,6 @@ function Cards(props: { projects: readonly ProjectSeen[] }) {
 
 const startIt = hrefs.path({ path: "project" });
 
-function None(props: { before: boolean }) {
-  return (
-    <Section title={props.before ? "You have no project now" : "You have no project yet"}>
-      <p>
-        A project holds everything about one subject, such as a shop, your home or a blog. You
-        answer a few questions, and Atrium finds where it runs.
-      </p>
-      <div>
-        <Button href={startIt}>Start a project</Button>
-      </div>
-    </Section>
-  );
-}
-
 function RetiredProjects(props: { projects: readonly ProjectSeen[] }) {
   return (
     <Fold title={`Retired (${props.projects.length})`}>
@@ -88,12 +71,14 @@ function RetiredProjects(props: { projects: readonly ProjectSeen[] }) {
             <li>
               <div>
                 <a href={hrefs.project(project().name)}>{project().name}</a>
-                <small>{howLong(project())}</small>
+                <Show when={goneOf(project())}>{(gone) => <small>{howLong(gone())}</small>}</Show>
               </div>
-              <Show when={mayComeBack(project())}>
-                <TextButton icon="refresh-cw" href={wayBack(project().name)}>
-                  Bring {project().name} back
-                </TextButton>
+              <Show when={[goneOf(project())].find((gone) => gone && mayComeBack(gone))}>
+                {(gone) => (
+                  <TextButton icon="refresh-cw" href={wayBack(gone())}>
+                    Bring {project().name} back
+                  </TextButton>
+                )}
               </Show>
             </li>
           )}
@@ -104,9 +89,9 @@ function RetiredProjects(props: { projects: readonly ProjectSeen[] }) {
 }
 
 export function Projects() {
-  const { projects } = useAtrium();
-  const kept = () => projects().projects.filter(isKept);
-  const retired = () => projects().projects.filter((project) => !isKept(project));
+  const { me, projects } = useAtrium();
+  const kept = () => projects().projects.filter(isThere);
+  const retired = () => projects().projects.filter(isGone);
   const unread = createMemo(() => {
     const { projects: all, faults } = projects();
     const hidden = faults.flatMap(({ project, path, text }) =>
@@ -127,7 +112,12 @@ export function Projects() {
     <Page title="Projects">
       <Show
         when={kept().length + unread().length > 0}
-        fallback={<None before={retired().length > 0} />}
+        fallback={
+          <FirstProject
+            title={retired().length > 0 ? "You have no project now" : "You have no project yet"}
+            limits={me().limits}
+          />
+        }
       >
         <Show when={kept().length > 0}>
           <Cards projects={kept()} />
