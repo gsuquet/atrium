@@ -1,7 +1,16 @@
 import type { Change, Code, Pressed, Proposal, Saved } from "@atrium/core";
-import { type Ask, GitHubFault } from "./client.ts";
+import { type Ask, GitHubFault, isForbidden, type Told } from "./client.ts";
 import { documentsIn, type Entry, fileOf } from "./files.ts";
-import { branchPrefix, cameLate, changeIn, type Main, type Pull, pull } from "./pulls.ts";
+import {
+  branchPrefix,
+  cameLate,
+  changeIn,
+  type Landed,
+  type Main,
+  type Pull,
+  pull,
+  withItsCommit,
+} from "./pulls.ts";
 import { recordOf, titleOf } from "./record.ts";
 
 interface Repository {
@@ -51,25 +60,31 @@ const inRepository = (fields: string, more = "") =>
     repository(owner: $owner, name: $name) { ${place} ${fields} }
   }`;
 
-const tree = (inside: string) => `path object {
+const tree = (inside: string) => `name object {
   ... on Blob { text isTruncated }
   ... on Tree { entries { ${inside} } }
 }`;
-const entries = tree(tree(tree("path object { ... on Blob { text isTruncated } }")));
+const entries = tree(tree(tree("name object { ... on Blob { text isTruncated } }")));
 
 const readFiles = inRepository(`files: defaultBranchRef { target { ... on Commit {
   tree { entries { ${entries} } }
 } } }`);
 const readPlace = inRepository("");
-const readPull = inRepository(`pullRequest(number: $number) { ${pull} }`, ", $number: Int!");
+const readPull = inRepository(
+  `pullRequest(number: $number) { ${pull} }
+  newest: defaultBranchRef { target { ... on Commit {
+    history(first: 5) { nodes { oid message committedDate } }
+  } } }`,
+  ", $number: Int!",
+);
 const listPulls = inRepository(
-  `pullRequests(first: 50, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
+  `pullRequests(first: 100, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
     pageInfo { hasNextPage endCursor }
     nodes { ${pull} }
   }`,
   ", $after: String",
 );
-const mostPages = 10;
+const mostPages = 3;
 
 const propose = `mutation(
   $ref: CreateRefInput!, $commit: CreateCommitOnBranchInput!, $pull: CreatePullRequestInput!
@@ -96,15 +111,19 @@ const removeBranch = `mutation($refs: UpdateRefsInput!) {
 }`;
 const nothing = "0".repeat(40);
 
-const pauses = [300, 900];
+const pauses = [300, 900, 0];
+const notMerged = (fault: unknown) =>
+  `GitHub did not merge this: ${fault instanceof Error ? fault.message : fault}`;
 
 export interface Setting {
   ask: Ask;
   repository: string;
   pause: (milliseconds: number) => Promise<void>;
+  now: () => number;
+  tell?: ((told: Told) => void) | undefined;
 }
 
-export function createCode({ ask, repository, pause }: Setting): Code {
+export function createCode({ ask, repository, pause, now, tell }: Setting): Code {
   const [owner, name] = repository.split("/");
   const here = { owner, name };
   let known: Place | undefined;
@@ -168,14 +187,14 @@ export function createCode({ ask, repository, pause }: Setting): Code {
     try {
       return (await asked).createPullRequest.pullRequest;
     } catch (error) {
-      if (error instanceof GitHubFault && error.about !== "createRef") {
+      if (!(error instanceof GitHubFault && error.about === "createRef")) {
         await ask("take back", removeBranch, without(place, head)).catch(() => undefined);
       }
       throw error;
     }
   }
 
-  async function merge(place: Place, { id, number, headRefOid }: Proposed, pressed: Pressed) {
+  async function merge(how: string, { id, number, headRefOid }: Proposed, pressed: Pressed) {
     const input = {
       pullRequestId: id,
       expectedHeadOid: headRefOid,
@@ -183,7 +202,7 @@ export function createCode({ ask, repository, pause }: Setting): Code {
       commitHeadline: `${titleOf(pressed)} (#${number})`,
       commitBody: recordOf(pressed),
     };
-    await ask("merge", place.mustPass.length > 0 ? mergeOnceChecked : mergeNow, { merge: input });
+    await ask("merge", how, { merge: input });
   }
 
   const takeBack = (place: Place, { id, headRefName }: Proposed, body: string) =>
@@ -192,35 +211,44 @@ export function createCode({ ask, repository, pause }: Setting): Code {
       ...without(place, headRefName),
     });
 
-  const lookAt = (number: number) => inPlace<{ pullRequest: Pull }>("follow", readPull, { number });
+  async function lookAt(number: number) {
+    const { found, main } = await inPlace<{
+      pullRequest: Pull;
+      newest: { target: { history: { nodes: Landed[] } } };
+    }>("follow", readPull, { number });
+    return { pull: withItsCommit(found.pullRequest, found.newest.target.history.nodes), main };
+  }
 
   async function bringIn(
     place: Place,
     made: Proposed,
     { base, pressed }: Proposal,
   ): Promise<Saved> {
+    const saved = { id: String(made.number) };
     let head = made.baseRef.target.oid;
-    for (let attempt = 0; head === base; attempt += 1) {
+    let how = place.mustPass.length > 0 ? mergeOnceChecked : mergeNow;
+    let fault: unknown;
+    for (const wait of pauses) {
+      if (head !== base) break;
       try {
-        await merge(place, made, pressed);
-        return { id: String(made.number) };
+        await merge(how, made, pressed);
+        return saved;
       } catch (error) {
-        if (!(error instanceof GitHubFault)) throw error;
-        const giveUp = () => takeBack(place, made, `GitHub did not merge this: ${error.message}`);
-        if (error.type === "FORBIDDEN") {
-          await giveUp();
-          return "refused";
-        }
-        const wait = pauses[attempt];
-        if (wait !== undefined) await pause(wait);
-        const { found, main } = await lookAt(made.number);
-        if (found.pullRequest.state === "MERGED") return { id: String(made.number) };
-        if (main.head === base && wait === undefined) {
-          await giveUp();
-          throw error;
-        }
-        head = main.head;
+        fault = error;
       }
+      if (isForbidden(fault)) {
+        await takeBack(place, made, notMerged(fault));
+        return "refused";
+      }
+      if (String(fault).includes("clean status")) how = mergeNow;
+      await pause(wait);
+      const seen = await lookAt(made.number).catch(() => undefined);
+      if (seen?.pull.state === "MERGED" || seen?.pull.autoMergeRequest) return saved;
+      head = seen?.main.head ?? head;
+    }
+    if (head === base) {
+      await takeBack(place, made, notMerged(fault));
+      throw fault;
     }
     await takeBack(place, made, cameLate);
     return "moved";
@@ -231,18 +259,22 @@ export function createCode({ ask, repository, pause }: Setting): Code {
     if (edit.kind !== "write") return "moved";
     const place = known ?? (await look());
     if (!place.oneByOne) {
-      throw new GitHubFault(`${repository} must merge by itself, and only what is up to date`);
+      const fault = `${repository} must merge by itself, and only what is up to date`;
+      tell?.({ doing: "propose", milliseconds: 0, fault });
+      throw new GitHubFault(fault);
     }
     const files = Object.entries(edit.documents).map(([path, document]) => ({
       path,
       contents: fileOf(document),
     }));
+    let made: Proposed;
     try {
-      return await bringIn(place, await proposed(place, proposal, files), proposal);
+      made = await proposed(place, proposal, files);
     } catch (error) {
-      if (error instanceof GitHubFault && error.type === "FORBIDDEN") return "refused";
+      if (isForbidden(error)) return "refused";
       throw error;
     }
+    return bringIn(place, made, proposal);
   }
 
   const pageAfter = (after: string | null) =>
@@ -253,7 +285,7 @@ export function createCode({ ask, repository, pause }: Setting): Code {
     for (let read = 1; ; read += 1) {
       const { nodes, pageInfo } = page.found.pullRequests;
       for (const one of nodes) {
-        const change = changeIn(one, page.main);
+        const change = changeIn(one, page.main, now());
         if (change) yield change;
       }
       if (!pageInfo.hasNextPage || read === mostPages) return;
@@ -276,8 +308,8 @@ export function createCode({ ask, repository, pause }: Setting): Code {
     async change(id) {
       if (!/^\d{1,9}$/.test(id)) return undefined;
       try {
-        const { found, main } = await lookAt(Number(id));
-        return changeIn(found.pullRequest, main);
+        const { pull, main } = await lookAt(Number(id));
+        return changeIn(pull, main, now());
       } catch (error) {
         if (error instanceof GitHubFault && error.about === "pullRequest") return undefined;
         throw error;

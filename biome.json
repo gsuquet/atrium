@@ -85,7 +85,7 @@
                       "@atrium/**",
                       "!@atrium/core",
                       "../../**",
-                      "!../../../node_modules/**"
+                      "!../../../node_modules/@octokit/graphql-schema/**"
                     ],
                     "message": "An adapter knows the core and its own tool only"
                   }

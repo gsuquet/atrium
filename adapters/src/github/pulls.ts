@@ -16,10 +16,18 @@ export interface Pull {
   body: string;
   headRefName: string;
   isCrossRepository: boolean;
+  createdAt: string;
+  autoMergeRequest: { enabledAt: string | null } | null;
   mergedAt: string | null;
   mergeCommit: { oid: string } | null;
   commits: { nodes: { commit: { message: string; parents: { nodes: { oid: string }[] } } }[] };
-  statusCheckRollup: { contexts: { nodes: Check[] } } | null;
+  statusCheckRollup: { contexts: { nodes: (Check | null)[] } } | null;
+}
+
+export interface Landed {
+  oid: string;
+  message: string;
+  committedDate: string;
 }
 
 export interface Main {
@@ -28,7 +36,8 @@ export interface Main {
 }
 
 export const pull = `
-  number state body headRefName isCrossRepository mergedAt mergeCommit { oid }
+  number state body headRefName isCrossRepository createdAt
+  autoMergeRequest { enabledAt } mergedAt mergeCommit { oid }
   commits(first: 1) { nodes { commit { message parents(first: 1) { nodes { oid } } } } }
   statusCheckRollup { contexts(first: 100) { nodes {
     ... on CheckRun { name conclusion startedAt }
@@ -40,11 +49,13 @@ export const cameLate = "Another change came first, so Atrium closed this one.";
 
 const fine = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 const waiting = ["PENDING", "EXPECTED"];
+const longestWithoutMerge = 60_000;
 
-function failedCheck(checks: Check[], mustPass: readonly string[]): string | undefined {
+function failedCheck(checks: (Check | null)[], mustPass: readonly string[]): string | undefined {
   const startOf = ({ startedAt, createdAt }: Check) => startedAt ?? createdAt ?? "";
   const last = new Map<string, Check>();
   for (const check of checks) {
+    if (!check) continue;
     const name = check.name ?? check.context ?? "";
     const other = last.get(name);
     if (!other || startOf(check) >= startOf(other)) last.set(name, check);
@@ -56,7 +67,17 @@ function failedCheck(checks: Check[], mustPass: readonly string[]): string | und
   });
 }
 
-function stateOf(found: Pull, base: string | undefined, { head, mustPass }: Main): ChangeState {
+export function withItsCommit(found: Pull, last: Landed[]): Pull {
+  if (found.state !== "OPEN") return found;
+  const commit = last.find(({ message }) =>
+    message.split("\n", 1)[0]?.endsWith(` (#${found.number})`),
+  );
+  return commit
+    ? { ...found, state: "MERGED", mergedAt: commit.committedDate, mergeCommit: commit }
+    : found;
+}
+
+function stateOf(found: Pull, base: string | undefined, main: Main, now: number): ChangeState {
   const { state, body, mergedAt, mergeCommit, statusCheckRollup } = found;
   if (state === "MERGED") {
     return { state: "merged", at: mergedAt ?? "", revision: mergeCommit?.oid ?? "" };
@@ -64,16 +85,18 @@ function stateOf(found: Pull, base: string | undefined, { head, mustPass }: Main
   if (state === "CLOSED") {
     return { state: "stopped", because: body.includes(cameLate) ? "moved" : "closed" };
   }
-  if (base !== head) return { state: "stopped", because: "moved" };
-  const check = failedCheck(statusCheckRollup?.contexts.nodes ?? [], mustPass);
-  return check ? { state: "stopped", because: "check", check } : { state: "checking" };
+  if (base !== main.head) return { state: "stopped", because: "moved" };
+  const check = failedCheck(statusCheckRollup?.contexts.nodes ?? [], main.mustPass);
+  if (check) return { state: "stopped", because: "check", check };
+  const isLeft = !found.autoMergeRequest && now - Date.parse(found.createdAt) > longestWithoutMerge;
+  return isLeft ? { state: "stopped", because: "stuck" } : { state: "checking" };
 }
 
-export function changeIn(found: Pull, main: Main): Change | undefined {
+export function changeIn(found: Pull, main: Main, now: number): Change | undefined {
   if (found.isCrossRepository || !found.headRefName.startsWith(branchPrefix)) return undefined;
   const [first] = found.commits.nodes;
   const pressed = pressedIn(first?.commit.message ?? "");
   if (!pressed) return undefined;
   const base = first?.commit.parents.nodes[0]?.oid;
-  return { id: String(found.number), pressed, ...stateOf(found, base, main) };
+  return { id: String(found.number), pressed, ...stateOf(found, base, main, now) };
 }

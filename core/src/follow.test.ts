@@ -77,6 +77,7 @@ describe("the life of a run", () => {
       "Nothing of this change was applied",
     ],
     [{ state: "stopped", because: "closed" }, "Somebody closed it in Git", still],
+    [{ state: "stopped", because: "stuck" }, "It got stuck in Git", still],
   ] as const)(
     "stops before anything changed because %o, says why, and can be tried again",
     async (state, why, stays) => {

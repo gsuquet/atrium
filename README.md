@@ -141,7 +141,7 @@ api/           the API in Hono, with one entry for the Worker and one for the co
 website/       the website in Solid, served as static files
 cli/           the CLI in Go
 assets/        the logo, the logos of the tools, and the licences of what others made, served by the website
-checks/        the checks that compare a build with limits.json
+checks/        the checks of a build against limits.json, of a new deployment, and the time of a real commit
 docs/          how-to guides, explanations, and one page for each big decision
 ```
 

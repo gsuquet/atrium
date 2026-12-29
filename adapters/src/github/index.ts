@@ -9,11 +9,12 @@ const wait = (milliseconds: number) =>
 export function createGitHub({
   repository,
   pause = wait,
+  now = Date.now,
   ...connection
-}: Connection & { repository: string } & Partial<Pick<Setting, "pause">>) {
+}: Connection & { repository: string } & Partial<Pick<Setting, "pause" | "now">>) {
   const ask = connectTo(connection);
   return {
-    code: createCode({ ask, repository, pause }),
+    code: createCode({ ask, repository, pause, now, tell: connection.tell }),
     async person(): Promise<string | undefined> {
       try {
         const { viewer } = await ask<{ viewer: { login: string } }>(

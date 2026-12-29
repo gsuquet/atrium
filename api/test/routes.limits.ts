@@ -1,22 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { exampleGitHub } from "../../adapters/src/github/example-github.test-support.ts";
 import limits from "../../limits.json" with { type: "json" };
 import { createAtrium } from "../src/atrium.ts";
+import { answers, exampleGitHub, files, repository, send } from "./example-atrium.test-support.ts";
 
 const projects = 10;
 const componentsOfEach = 4;
 const runs = 31;
 
-const files: Record<string, string> = {
-  "platform.yaml": `domains: [example.com]
-first: cheapest
-limits: { projects: 100, cost: 25 }
-retired-days: 30
-places:
-  cloudflare: { name: Cloudflare, previews: true, backups: true, offers: { web-app: 0 } }
-`,
-  "people/sam.yaml": "runs-platform: true\n",
-};
 for (let project = 0; project < projects; project += 1) {
   const folder = `projects/project-${project}`;
   files[`${folder}/project.yaml`] =
@@ -27,20 +17,34 @@ for (let project = 0; project < projects; project += 1) {
   }
 }
 
-const answers = { name: "garden", audience: "me", need: "nothing", home: "no" };
-const send = (address: string, body?: object) =>
-  new Request(`https://atrium.example/api/v1/${address}`, {
-    method: body ? "POST" : "GET",
-    headers: { Authorization: "Bearer key-of-sam", "Content-Type": "application/json" },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
+const another = { ...answers, name: "meadow" };
+const pullRequestsOfOthers = 300;
+const changes = 100;
+
+async function busyGitHub() {
+  const github = exampleGitHub({ files });
+  const atrium = createAtrium({ repository, fetch: github.fetch }, () => {});
+  const prepared = await atrium(send("paths/project/prepare", { answers }));
+  const { seen } = (await prepared.json()) as { seen: string };
+  await atrium(send("paths/project/press", { answers, seen }));
+  const [first] = github.pulls;
+  const record = github.head()?.message ?? "";
+  for (let made = 1; made < changes; made += 1) {
+    github.branch(`atrium/${made}`);
+    github.push({}, record, `atrium/${made}`);
+    github.propose({ branch: `atrium/${made}` }).state = first?.state ?? "OPEN";
+  }
+  github.branch("by-hand");
+  for (let made = 0; made < pullRequestsOfOthers; made += 1) github.propose({ branch: "by-hand" });
+  return github;
+}
 
 async function measured(address: string, body?: (seen: string) => object) {
-  const github = exampleGitHub({ files });
+  const github = await busyGitHub();
   const answersOfGitHub: string[] = [];
   const recorded = createAtrium(
     {
-      repository: "example/projects",
+      repository,
       fetch: async (url, init) => {
         const answer = await github.fetch(url, init);
         answersOfGitHub.push(await answer.clone().text());
@@ -49,7 +53,7 @@ async function measured(address: string, body?: (seen: string) => object) {
     },
     () => {},
   );
-  const prepared = await recorded(send("paths/project/prepare", { answers }));
+  const prepared = await recorded(send("paths/project/prepare", { answers: another }));
   const { seen } = (await prepared.json()) as { seen: string };
   answersOfGitHub.length = 0;
   const first = await recorded(send(address, body?.(seen)));
@@ -59,7 +63,7 @@ async function measured(address: string, body?: (seen: string) => object) {
   let next = 0;
   const replayed = createAtrium(
     {
-      repository: "example/projects",
+      repository,
       fetch: async () => {
         next += 1;
         return new Response(answersOfGitHub[(next - 1) % calls]);
@@ -88,9 +92,10 @@ describe(`With ${projects} projects of ${componentsOfEach} components each`, () 
     ["platform"],
     ["paths"],
     ["changes"],
+    ["changes/1"],
     ["notices"],
-    ["paths/project/prepare", () => ({ answers })],
-    ["paths/project/press", (seen: string) => ({ answers, seen })],
+    ["paths/project/prepare", () => ({ answers: another })],
+    ["paths/project/press", (seen: string) => ({ answers: another, seen })],
   ] as [string, ((seen: string) => object)?][])("%s stays under the limits", async (...route) => {
     const { calls, milliseconds } = await measured(...route);
     console.log(`${route[0]}: ${calls} calls to GitHub, ${milliseconds.toFixed(1)} ms`);

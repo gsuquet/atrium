@@ -1,51 +1,6 @@
 import { expect, it } from "vitest";
-import {
-  exampleGitHub,
-  type GitHubStart,
-} from "../../adapters/src/github/example-github.test-support.ts";
 import { timeCommit } from "../../checks/timed-commit.ts";
-import { createAtrium } from "../src/atrium.ts";
-
-const key = "key-of-sam";
-const files = {
-  "platform.yaml": `domains: [example.com]
-first: cheapest
-limits: { projects: 5, cost: 25 }
-retired-days: 30
-places:
-  cloudflare: { name: Cloudflare, previews: true, backups: true, offers: { web-app: 0 } }
-`,
-  "people/sam.yaml": "runs-platform: true\n",
-};
-const answers = { name: "garden", audience: "me", need: "nothing", home: "no" };
-
-function start(setting: GitHubStart = {}) {
-  const github = exampleGitHub({ files, ...setting });
-  const lines: string[] = [];
-  const atrium = createAtrium(
-    { repository: "example/projects", fetch: github.fetch },
-    (line) => void lines.push(line),
-  );
-  const ask = (address: string, body?: object, authorization = `Bearer ${key}`) =>
-    atrium(
-      new Request(`https://atrium.example/api/v1/${address}`, {
-        method: body ? "POST" : "GET",
-        headers: {
-          "Content-Type": "application/json",
-          ...(authorization ? { Authorization: authorization } : {}),
-        },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      }),
-    );
-  const press = async () => {
-    const prepared = await ask("paths/project/prepare", { answers });
-    const { seen } = (await prepared.json()) as { seen: string };
-    return ask("paths/project/press", { answers, seen });
-  };
-  const askAt = (path: string, init: RequestInit) =>
-    atrium(new Request(`https://atrium.example${path}`, init));
-  return { github, lines, ask, askAt, press };
-}
+import { key, start } from "./example-atrium.test-support.ts";
 
 it("makes one commit in the name of who asks, and times each part of it", async () => {
   const { github, press, ask } = start();
@@ -92,6 +47,20 @@ it.each(["Bearer another-key", "Bearer", "Basic c2FtOmtleQ=="])(
     expect((await start().ask("me", undefined, authorization)).status).toBe(401);
   },
 );
+
+it("says which version answers, with a key and without", async () => {
+  const { ask } = start();
+  for (const authorization of [undefined, ""]) {
+    const answer = await ask("status", undefined, authorization);
+    expect(answer.headers.get("Atrium-Version")).toBe("version-1");
+  }
+});
+
+it("writes down why it proposed nothing", async () => {
+  const { lines, press } = start({ checks: ["types"], mergesItself: false });
+  await press();
+  expect(lines.at(-1)).toContain("example/projects must merge by itself");
+});
 
 it("says which tools are real", async () => {
   const { ports } = (await (await start().ask("status")).json()) as { ports: object[] };

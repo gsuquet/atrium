@@ -11,12 +11,14 @@ interface Commit {
   parent?: string;
   files: Files;
   message: string;
+  committedDate: string;
 }
 
 interface Check {
   name: string;
   conclusion: string | null;
   startedAt: string;
+  isStatus?: boolean;
 }
 
 interface Pull {
@@ -29,6 +31,7 @@ interface Pull {
   state: "OPEN" | "CLOSED" | "MERGED";
   fromAFork: boolean;
   mergesItself: boolean;
+  createdAt: string;
   mergedAt?: string;
   mergeCommit?: string;
   checks: Check[];
@@ -39,6 +42,7 @@ export interface GitHubStart {
   checks?: readonly string[];
   upToDate?: boolean;
   mergesItself?: boolean;
+  hidesChecks?: boolean;
   people?: Readonly<Record<string, { login: string; rights: Rights }>>;
 }
 
@@ -52,11 +56,20 @@ class Fault extends Error {
 
 const bytesOf = (base64: string) => new TextDecoder().decode(Uint8Array.fromBase64(base64));
 
+const notAllowed = () => new Fault("FORBIDDEN", "Resource not accessible by personal access token");
+
+interface Listing {
+  first: number;
+  after?: string;
+  orderBy?: { direction: "ASC" | "DESC" };
+}
+
 export function exampleGitHub({
   files = {},
   checks = [],
   upToDate = checks.length > 0,
   mergesItself = true,
+  hidesChecks = false,
   people = { "key-of-sam": { login: "sam", rights: "merge" } },
 }: GitHubStart = {}) {
   const commits = new Map<string, Commit>();
@@ -64,12 +77,14 @@ export function exampleGitHub({
   const pulls: Pull[] = [];
   const before = new Map<string, () => void>();
   const asked: string[] = [];
-  let losesAnswer = false;
+  const losesAnswerTo = new Set<string>();
+  let isAway = false;
+  let marksMerged = true;
   let clock = Date.parse("2026-12-29T12:00:00Z");
 
   const now = () => {
-    clock += 1000;
-    return new Date(clock).toISOString().replace(".000", "");
+    clock += 1;
+    return new Date(clock).toISOString();
   };
 
   function commit(branch: string, added: Files, message: string): Commit {
@@ -80,6 +95,7 @@ export function exampleGitHub({
       ...(parent ? { parent } : {}),
       files: { ...(parent ? commits.get(parent)?.files : {}), ...added },
       message,
+      committedDate: now(),
     };
     commits.set(oid, made);
     branches.set(branch, oid);
@@ -107,7 +123,9 @@ export function exampleGitHub({
     const added = Object.fromEntries(
       Object.entries(changed).filter(([path, text]) => parent[path] !== text),
     );
-    pull.mergeCommit = commit("main", added, `${headline}\n\n${body}`).oid;
+    const { oid } = commit("main", added, `${headline}\n\n${body}`);
+    if (!marksMerged) return;
+    pull.mergeCommit = oid;
     pull.mergedAt = now();
     pull.state = "MERGED";
   }
@@ -142,6 +160,12 @@ export function exampleGitHub({
     };
   };
 
+  function* historyOf(oid = ""): Generator<object | null> {
+    yield commitOf(oid);
+    const parent = commits.get(oid)?.parent;
+    if (parent) yield* historyOf(parent);
+  }
+
   const commitOf = (oid = ""): object | null => {
     const found = commits.get(oid);
     return found
@@ -149,6 +173,10 @@ export function exampleGitHub({
           __typename: "Commit",
           oid,
           message: found.message,
+          committedDate: found.committedDate,
+          history: ({ first }: { first: number }) => ({
+            nodes: [...historyOf(oid)].slice(0, first),
+          }),
           parents: () => ({ nodes: found.parent ? [commitOf(found.parent)] : [] }),
           tree: () => treeOf(found.files, ""),
         }
@@ -177,6 +205,21 @@ export function exampleGitHub({
     },
   });
 
+  const checkOf = ({ isStatus, ...check }: Check) =>
+    isStatus
+      ? {
+          __typename: "StatusContext",
+          context: check.name,
+          state: check.conclusion ?? "PENDING",
+          createdAt: check.startedAt,
+        }
+      : { __typename: "CheckRun", ...check };
+
+  function rollupOf(pull: Pull) {
+    if (hidesChecks) throw notAllowed();
+    return pull.checks.length > 0 ? { contexts: { nodes: pull.checks.map(checkOf) } } : null;
+  }
+
   const pullOf = (pull: Pull) => ({
     ...pull,
     id: `pull-${pull.number}`,
@@ -187,14 +230,8 @@ export function exampleGitHub({
     isCrossRepository: pull.fromAFork,
     mergeCommit: commitOf(pull.mergeCommit),
     commits: { nodes: [{ commit: commitOf(pull.first) }] },
-    statusCheckRollup:
-      pull.checks.length > 0
-        ? {
-            contexts: {
-              nodes: pull.checks.map((check) => ({ __typename: "CheckRun", ...check })),
-            },
-          }
-        : null,
+    autoMergeRequest: pull.mergesItself ? { enabledAt: pull.createdAt } : null,
+    statusCheckRollup: () => rollupOf(pull),
   });
 
   const repository = () => ({
@@ -206,8 +243,8 @@ export function exampleGitHub({
       if (found) return pullOf(found);
       throw new Fault("NOT_FOUND", `Could not resolve to a PullRequest with the number ${number}.`);
     },
-    pullRequests: ({ first, after }: { first: number; after?: string }) => {
-      const sorted = pulls.toReversed();
+    pullRequests: ({ first, after, orderBy }: Listing) => {
+      const sorted = orderBy?.direction === "DESC" ? pulls.toReversed() : pulls;
       const from = after ? Number(after) : 0;
       return {
         nodes: sorted.slice(from, from + first).map(pullOf),
@@ -317,6 +354,7 @@ export function exampleGitHub({
       state: "OPEN",
       fromAFork,
       mergesItself: false,
+      createdAt: now(),
       checks: checks.map((name) => ({ name, conclusion: null, startedAt: now() })),
     };
     pulls.push(pull);
@@ -333,9 +371,7 @@ export function exampleGitHub({
         const interrupt = before.get(name);
         before.delete(name);
         interrupt?.();
-        if (!allowed(name)) {
-          throw new Fault("FORBIDDEN", "Resource not accessible by personal access token");
-        }
+        if (!allowed(name)) throw notAllowed();
         return mutate(input);
       },
     ]);
@@ -346,6 +382,7 @@ export function exampleGitHub({
     originalError instanceof Fault ? { type: originalError.type } : {};
 
   const fetch = async (url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
+    if (isAway) throw new TypeError("The network connection was lost");
     const headers = new Headers(init.headers);
     if (String(url) !== "https://api.github.com/graphql" || init.method !== "POST") {
       return Response.json({ message: "Not Found" }, { status: 404 });
@@ -360,9 +397,10 @@ export function exampleGitHub({
       variableValues: variables,
       rootValue: resolversFor(person.login, person.rights),
     });
-    if (losesAnswer && query.includes("mergePullRequest")) {
-      losesAnswer = false;
-      return new Response("Bad gateway", { status: 502 });
+    for (const mutation of losesAnswerTo) {
+      if (query.includes(`${mutation}(`) && losesAnswerTo.delete(mutation)) {
+        throw new TypeError("The network connection was lost");
+      }
     }
     return Response.json({
       data,
@@ -394,8 +432,19 @@ export function exampleGitHub({
     head: () => commits.get(mainHead()),
     file: (path: string) => commits.get(mainHead())?.files[path],
     beforeNext: (mutation: keyof Inputs, interrupt: () => void) => before.set(mutation, interrupt),
-    loseNextAnswer: () => {
-      losesAnswer = true;
+    loseNextAnswer: (mutation: keyof Inputs) => losesAnswerTo.add(mutation),
+    goAway: () => {
+      isAway = true;
+    },
+    comeBack: () => {
+      isAway = false;
+    },
+    mergeWithoutMarking: () => {
+      marksMerged = false;
+    },
+    time: () => clock,
+    wait: (milliseconds: number) => {
+      clock += milliseconds;
     },
     refuseNext(mutation: keyof Inputs, type: string, message: string) {
       before.set(mutation, () => {

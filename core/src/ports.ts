@@ -85,7 +85,7 @@ export type ChangeState =
   | { state: "checking" }
   | { state: "merged"; at: string; revision: string; repository?: string }
   | { state: "stopped"; because: "check"; check: string }
-  | { state: "stopped"; because: "moved" | "closed" };
+  | { state: "stopped"; because: "moved" | "closed" | "stuck" };
 
 export type Change = { id: string; pressed: Pressed } & ChangeState;
 

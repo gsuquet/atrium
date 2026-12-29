@@ -29,6 +29,11 @@ export class GitHubFault extends Error {
   }
 }
 
+export const isForbidden = (error: unknown) =>
+  error instanceof GitHubFault && error.type === "FORBIDDEN";
+
+const mayBeHidden = "statusCheckRollup";
+
 async function answerOf(response: Response): Promise<Answer> {
   if (response.ok) return response.json() as Promise<Answer>;
   await response.body?.cancel();
@@ -54,7 +59,7 @@ export function connectTo({
       signal: AbortSignal.timeout(patience),
     });
     const { data, errors } = await answerOf(response);
-    const [first] = errors ?? [];
+    const first = errors?.find(({ path }) => !path?.includes(mayBeHidden));
     if (first) throw new GitHubFault(first.message, first.type, first.path?.at(-1));
     return data as Data;
   }

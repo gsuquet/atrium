@@ -47,14 +47,16 @@ function whyStopped(change: Pressed & Extract<ChangeState, { state: "stopped" }>
   if (change.because === "check") {
     return { ...still, by: "check", why: `The check “${change.check}” failed` };
   }
-  return change.because === "moved"
-    ? {
-        ...still,
-        by: "git",
-        why: "Another change came first",
-        stays: "Nothing of this change was applied",
-      }
-    : { ...still, by: "git", why: "Somebody closed it in Git" };
+  if (change.because === "moved") {
+    return {
+      ...still,
+      by: "git",
+      why: "Another change came first",
+      stays: "Nothing of this change was applied",
+    };
+  }
+  const why = change.because === "stuck" ? "It got stuck in Git" : "Somebody closed it in Git";
+  return { ...still, by: "git", why };
 }
 
 const finished = 3;

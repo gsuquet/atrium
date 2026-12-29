@@ -12,11 +12,15 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | | Allowed imports, types and style | `mise run lint:code` |
 | Is the website good? | Lighthouse as a phone, the middle of 5 runs | `mise run check:lighthouse` |
 | Is it light? | Compressed size of the first visit, the Worker and the CLI | `mise run check:sizes` |
-| | Processor time and calls to GitHub of every route, with 10 projects of 4 components, the middle of 31 runs | `mise run check:routes` |
+| | Processor time and calls to GitHub of every route, with 10 projects of 4 components and 400 pull requests, the middle of 31 runs | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
-After a merge, Cloudflare opens the new version once, and goes back to the one before if it does not answer.
+The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has
+to start the code, and only the real Cloudflare can tell how long that takes.
+
+After a merge, Cloudflare puts the new version live, waits up to three minutes until that version answers, and goes
+back to the one before if it does not.
 [How to put Atrium online](../how-to/how-to-put-atrium-online.md) says how it is set up.
 
 A hole without a repair does not block. There is no goal for "percent covered": it is easy to reach with tests that

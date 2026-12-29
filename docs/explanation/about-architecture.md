@@ -24,8 +24,8 @@ Atrium in the tests and on a laptop, without an account.
 What this asks of the code:
 
 * **The core imports nothing.** No tool, no network, no clock, no random number. `mise run lint:code` blocks it.
-* **A new tool is a new folder** in `adapters/src/`. It passes [the contract tests](../../adapters/src/contract.ts), or
-  it does not come in. The core does not change.
+* **A new tool is a new folder** in `adapters/src/`. It passes [the contract tests](../../adapters/src/contract.ts)
+  of what it does, or it does not come in. The core does not change.
 * **The words of a tool stay in its adapter.** The core says "a change", only the GitHub adapter says "pull request".
 
 Every port asks its adapter the name of its tool, and whether it works. Two ports ask more today, because the first

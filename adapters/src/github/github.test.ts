@@ -22,6 +22,7 @@ function connect(start?: GitHubStart, token = key) {
     fetch: github.fetch,
     tell: (one) => void told.push(one),
     pause: async (milliseconds) => void pauses.push(milliseconds),
+    now: github.time,
   });
   return { github, code, person, told, pauses };
 }
@@ -205,7 +206,7 @@ describe("When something is in the way on GitHub", () => {
   it.each([0, 1, 2])("does not save twice when the answer to merge %i is lost", async (tries) => {
     const { github, code } = connect();
     const lose = (left: number) => {
-      if (left === 0) return github.loseNextAnswer();
+      if (left === 0) return github.loseNextAnswer("mergePullRequest");
       github.beforeNext("mergePullRequest", () => {
         lose(left - 1);
         throw new Error("Base branch was modified");
@@ -214,6 +215,80 @@ describe("When something is in the way on GitHub", () => {
     lose(tries);
     expect(await press({ code })).toEqual({ id: "1" });
     expect(github.pulls).toMatchObject([{ state: "MERGED" }]);
+  });
+
+  it("knows that its change is in, even before GitHub marks the pull request", async () => {
+    const { github, code } = connect();
+    github.mergeWithoutMarking();
+    github.loseNextAnswer("mergePullRequest");
+    expect(await press({ code })).toEqual({ id: "1" });
+    const { oid: revision } = github.head() ?? {};
+    github.push({ "people/kim.yaml": "{}\n" });
+    expect(github.pulls).toMatchObject([{ state: "OPEN" }]);
+    expect(await code.change("1")).toMatchObject({ state: "merged", revision });
+  });
+
+  it("does not ask again when only the answer about waiting for checks is lost", async () => {
+    const { github, code } = connect(waits);
+    github.loseNextAnswer("enablePullRequestAutoMerge");
+    expect(await press({ code })).toEqual({ id: "1" });
+    expect(github.asked.filter((one) => one === "enablePullRequestAutoMerge")).toHaveLength(1);
+    expect(await code.change("1")).toMatchObject({ state: "checking" });
+  });
+
+  it("merges the change itself when the checks are quicker than Atrium", async () => {
+    const { github, code } = connect(waits);
+    github.beforeNext("enablePullRequestAutoMerge", () => github.finishChecks("1"));
+    expect(await press({ code })).toEqual({ id: "1" });
+    expect(await code.change("1")).toMatchObject({ state: "merged" });
+  });
+
+  it("does not merge past the checks when GitHub does not take the wait", async () => {
+    const { github, code } = connect(waits);
+    github.refuseNext("enablePullRequestAutoMerge", "UNPROCESSABLE", "Something went wrong");
+    expect(await press({ code })).toEqual({ id: "1" });
+    expect(github.asked).not.toContain("mergePullRequest");
+  });
+
+  it("leaves nothing open when the answer to the proposal is lost", async () => {
+    const { github, code } = connect();
+    github.loseNextAnswer("createPullRequest");
+    await expect(press({ code })).rejects.toThrow("lost");
+    expect(github.branches()).toEqual(["main"]);
+  });
+
+  it("says that a change is stuck when the connection is lost before it could be merged", async () => {
+    const { github, code } = connect();
+    github.beforeNext("mergePullRequest", () => {
+      github.goAway();
+      throw new Error("Something went wrong");
+    });
+    await expect(press({ code })).rejects.toThrow("lost");
+    github.comeBack();
+    expect(await code.change("1")).toMatchObject({ state: "checking" });
+    github.wait(120_000);
+    expect(await code.change("1")).toMatchObject({ state: "stopped", because: "stuck" });
+  });
+
+  it("waits for the checks as long as they take", async () => {
+    const { github, code } = connect(waits);
+    await press({ code });
+    github.wait(3_600_000);
+    expect(await code.change("1")).toMatchObject({ state: "checking" });
+  });
+
+  it("goes on when the key may not see the checks", async () => {
+    const { github, code } = connect({ ...waits, hidesChecks: true });
+    expect(await press({ code })).toEqual({ id: "1" });
+    expect(await code.change("1")).toMatchObject({ state: "checking" });
+    github.finishChecks("1");
+    expect(await code.changes(listed)).toMatchObject([{ state: "merged" }]);
+  });
+
+  it("says that it is refused only when nothing of the change is left", async () => {
+    const { github, code } = connect({ people: { [key]: { login: "sam", rights: "propose" } } });
+    github.refuseNext("updatePullRequest", "FORBIDDEN", "Not yours to close");
+    await expect(press({ code })).rejects.toThrow("Not yours to close");
   });
 
   it.each(["createCommitOnBranch", "createPullRequest"] as const)(
@@ -251,6 +326,7 @@ describe("When something is in the way on GitHub", () => {
     refuse();
     await expect(press({ code })).rejects.toThrow("Commits must have verified signatures");
     gone(github);
+    expect(github.pulls[0]?.body).toContain("Commits must have verified signatures");
   });
 
   it.each([
@@ -267,6 +343,16 @@ describe("When something is in the way on GitHub", () => {
     const { code, person } = connect({}, "no-key");
     await expect(code.works()).rejects.toThrow("401");
     expect(await person()).toBeUndefined();
+  });
+
+  it("does not take a bad day of GitHub for a bad key or a missing change", async () => {
+    const { code, person } = createGitHub({
+      token: key,
+      repository,
+      fetch: async () => new Response("Bad gateway", { status: 502 }),
+    });
+    await expect(person()).rejects.toThrow("502");
+    await expect(code.change("1")).rejects.toThrow("502");
   });
 
   it("gives up when GitHub does not answer in time", async () => {
@@ -331,14 +417,34 @@ describe("What GitHub lists", () => {
   it("follows only the checks that must pass, and the last run of each", async () => {
     const { github, code } = connect(waits);
     await press({ code });
-    const run = (name: string, conclusion: string | null, startedAt: string) =>
-      github.pulls[0]?.checks.unshift({ name, conclusion, startedAt });
+    const run = (name: string, conclusion: string | null, startedAt: string, isStatus = false) =>
+      github.pulls[0]?.checks.unshift({ name, conclusion, startedAt, isStatus });
     run("coverage", "FAILURE", "2026-12-29T13:00:00Z");
     run("types", "CANCELLED", "2026-12-29T13:00:00Z");
     run("types", null, "2026-12-29T13:01:00Z");
     expect(await code.change("1")).toMatchObject({ state: "checking" });
-    run("types", "TIMED_OUT", "2026-12-29T13:02:00Z");
+    run("types", "NEUTRAL", "2026-12-29T13:02:00Z");
+    run("links", "SKIPPED", "2026-12-29T13:02:00Z");
+    expect(await code.change("1")).toMatchObject({ state: "checking" });
+    run("links", null, "2026-12-29T13:03:00Z", true);
+    expect(await code.change("1")).toMatchObject({ state: "checking" });
+    run("links", "ERROR", "2026-12-29T13:04:00Z", true);
+    expect(await code.change("1")).toMatchObject({ because: "check", check: "links" });
+    run("types", "TIMED_OUT", "2026-12-29T13:05:00Z");
     expect(await code.change("1")).toMatchObject({ because: "check", check: "types" });
+  });
+
+  const { things, done, ...rest } = pressed;
+  it.each([
+    ["is not JSON", "Atrium-Change: {"],
+    ["lacks what was done", `Atrium-Change: ${JSON.stringify({ ...rest, things })}`],
+    ["holds something else", `Atrium-Change: ${JSON.stringify({ ...rest, done, things: [1] })}`],
+  ])("leaves out a change whose record %s", async (_, record) => {
+    const { github, code } = connect();
+    github.branch("atrium/by-hand");
+    github.push({ "README.md": "Hello" }, record, "atrium/by-hand");
+    github.propose({ branch: "atrium/by-hand" });
+    expect(await code.changes(listed)).toEqual([]);
   });
 
   it("knows no versions yet, so it puts nothing live", async () => {

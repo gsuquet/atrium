@@ -7,7 +7,7 @@ export interface Blob {
 }
 
 export interface Entry {
-  path: string;
+  name: string;
   object: (Partial<Blob> & { entries?: Entry[] }) | null;
 }
 
@@ -22,9 +22,10 @@ function documentOf({ text, isTruncated }: Partial<Blob>): Json {
   }
 }
 
-export function* documentsIn(entries: Entry[]): Generator<[string, Json]> {
-  for (const { path, object } of entries) {
-    if (object?.entries) yield* documentsIn(object.entries);
+export function* documentsIn(entries: Entry[], folder = ""): Generator<[string, Json]> {
+  for (const { name, object } of entries) {
+    const path = folder + name;
+    if (object?.entries) yield* documentsIn(object.entries, `${path}/`);
     else if (object && described.test(path)) yield [path, documentOf(object)];
   }
 }
