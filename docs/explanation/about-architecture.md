@@ -42,6 +42,10 @@ What these two ports promise, beyond what the contract tests can check:
 * The revision of a merged change is the commit that delivery brings to life. A version keeps its id when it goes live.
 * The older versions come newest first, as many as the tool gives without delay.
 
+GitHub is the first real `code` adapter. It reads the files, saves a change and follows it.
+[Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how. It knows no versions yet, so Put it live
+and Go back a version wait for the first project with previews.
+
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
 
@@ -96,7 +100,10 @@ The same code runs in two places:
 | Index and usage | Two D1 databases | Two SQLite files |
 | Regular work | Cron trigger, every 5 minutes | A timer in the process |
 
-The databases and the regular work are not there yet.
+The databases and the regular work are not there yet. Neither is the sign-in: a request that brings a GitHub key in
+its `Authorization` header acts with the rights of that key, on the repository named by `GITHUB_REPOSITORY`, and
+Atrium does not keep the key. Any other request gets the pretend tools. The answer to a request with a key says how
+long GitHub took for each part, in its `Server-Timing` header.
 
 ## Where everything is kept
 
@@ -146,7 +153,8 @@ cluster make sure that nobody gets around it.
 ## What to build first
 
 1. Core: paths and rules, with a pretend GitHub. This is there.
-2. First Worker: one real commit, with its time measured.
+2. First Worker: one real commit, with its time measured. The Worker is there,
+   [the measure](../how-to/how-to-put-atrium-online.md) is not.
 3. Reading: the first projects as they are, changing nothing.
 4. The first project, with previews, then Atrium itself as the second one.
 5. Clusters, then signals, cost and GitLab.

@@ -1,7 +1,8 @@
 # About the checks
 
 One red check blocks the merge, for a person and for an agent. The checks need no key, because the tests use pretend
-tools. The limits are kept in [`limits.json`](../../limits.json), so raising one is a change that everybody sees.
+tools, and an example GitHub that answers with GitHub's own published schema. The limits are kept in
+[`limits.json`](../../limits.json), so raising one is a change that everybody sees.
 
 ## What runs today
 
@@ -11,8 +12,12 @@ tools. The limits are kept in [`limits.json`](../../limits.json), so raising one
 | | Allowed imports, types and style | `mise run lint:code` |
 | Is the website good? | Lighthouse as a phone, the middle of 5 runs | `mise run check:lighthouse` |
 | Is it light? | Compressed size of the first visit, the Worker and the CLI | `mise run check:sizes` |
+| | Processor time and calls to GitHub of every route, with 10 projects of 4 components, the middle of 31 runs | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
+
+After a merge, Cloudflare opens the new version once, and goes back to the one before if it does not answer.
+[How to put Atrium online](../how-to/how-to-put-atrium-online.md) says how it is set up.
 
 A hole without a repair does not block. There is no goal for "percent covered": it is easy to reach with tests that
 check nothing.
@@ -25,8 +30,7 @@ Each one is agreed, and arrives with the first code it can check:
 |---|---|
 | API v1 compared with the last release | The first release |
 | Main journeys in a browser, on the Worker and the container, with axe, the keyboard, light and dark | The first path on the website |
-| Processor time of every route and of the timer, and calls and rows for each page | The first real adapter |
+| Processor time of the timer, and rows for each page | The first database |
 | Sizes compared with `main` | The first release |
 | Scan of the container image and of our own code | The container image |
 | Database steps that can be undone | The first database |
-| A small test after each merge, which goes back if it fails | The first deployment |

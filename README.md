@@ -20,9 +20,9 @@ Unlike a portal that acts on your clusters, Atrium has no key to them. When Atri
 and you can still change Git yourself.
 
 > [!NOTE]
-> Atrium is at its first step. The core holds the rules and the first eight paths, from Start a project to Retire
-> something, and the tests walk them with pretend tools. The API, the website and the CLI show one thing so far: which
-> tool is behind each part of Atrium, and whether it works. Nothing real is read or changed.
+> Atrium is at its second step. The core holds the rules and the first eight paths, from Start a project to Retire
+> something, and the API opens them. Atrium can make a real commit on GitHub for a request that brings its own GitHub
+> key. The website and the CLI use pretend tools, and nothing is built or deployed for a project yet.
 
 ```mermaid
 flowchart LR
@@ -85,7 +85,8 @@ Get started with Atrium by running it on your computer.
     export ATRIUM_URL=https://atrium.example.com
     ```
 
-2. Set `PORT` to have the container listen on another port than 8787.
+2. Set `PORT` to have the container listen on another port than 8787, and `GITHUB_REPOSITORY`, such as
+   `sam/projects`, to let requests with a GitHub key change that repository.
 
 ### Run Atrium
 
@@ -141,7 +142,7 @@ website/       the website in Solid, served as static files
 cli/           the CLI in Go
 assets/        the logo, the logos of the tools, and the licences of what others made, served by the website
 checks/        the checks that compare a build with limits.json
-docs/          explanations, and one page for each big decision
+docs/          how-to guides, explanations, and one page for each big decision
 ```
 
 1. Write the test first, then the least code that passes it.
@@ -156,6 +157,7 @@ docs/          explanations, and one page for each big decision
     pre-commit run --all-files
     mise run build
     mise run check:sizes
+    mise run check:routes
     mise run check:lighthouse
     mise run check:packages
     ```
@@ -166,6 +168,7 @@ docs/          explanations, and one page for each big decision
 
 ## Additional documentation
 
+* [How to put Atrium online](docs/how-to/how-to-put-atrium-online.md): connect Cloudflare, and time a real commit.
 * [About the architecture](docs/explanation/about-architecture.md): the core, its ports, and the words Atrium uses.
 * [About the checks](docs/explanation/about-checks.md): what every change must pass.
 * [Decisions](docs/decisions/): one short page for each big choice.

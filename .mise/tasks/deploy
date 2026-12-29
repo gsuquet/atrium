@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#MISE description="Put what was built live, look whether it answers, and go back if it does not (Workers Builds only)"
+#MISE dir="{{config_root}}"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+[ "${WORKERS_CI:-}" = 1 ] || fail "Only Cloudflare deploys Atrium, after a merge to main"
+require curl node npx
+
+config=api/wrangler.jsonc
+report="$(mktemp)"
+trap 'rm -f "$report"' EXIT
+
+WRANGLER_OUTPUT_FILE_PATH="$report" npx wrangler deploy --config "$config"
+
+address="$(node checks/deployed-address.ts "$report")"
+for path in / /api/v1/status; do
+  if ! curl --fail --silent --show-error --output /dev/null --max-time 10 \
+    --retry 5 --retry-delay 3 --retry-all-errors "$address$path"; then
+    npx wrangler rollback --config "$config" --yes --message "$path did not answer" \
+      || log_error "Atrium could not go back a version"
+    fail "$address$path does not answer"
+  fi
+done
+log_info "Atrium answers on $address"

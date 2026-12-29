@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#MISE description="Start a project through a running Atrium, as a real commit, and tell how long each part took"
+#MISE dir="{{config_root}}"
+#USAGE arg "<name>" help="The name of the project to start, such as garden"
+set -euo pipefail
+
+# shellcheck source=SCRIPTDIR/../_lib/common.sh
+source .mise/tasks/_lib/common.sh
+
+require node
+[ -n "${ATRIUM_URL:-}" ] || fail "Set ATRIUM_URL to the address of Atrium"
+[ -n "${GITHUB_TOKEN:-}" ] || fail "Set GITHUB_TOKEN to a GitHub key that may write to the repository"
+
+node checks/time-commit.ts "$@"

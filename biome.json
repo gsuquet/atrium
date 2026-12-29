@@ -84,7 +84,8 @@
                     "group": [
                       "@atrium/**",
                       "!@atrium/core",
-                      "../../**"
+                      "../../**",
+                      "!../../../node_modules/**"
                     ],
                     "message": "An adapter knows the core and its own tool only"
                   }

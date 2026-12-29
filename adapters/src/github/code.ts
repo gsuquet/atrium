@@ -1,0 +1,296 @@
+import type { Change, Code, Pressed, Proposal, Saved } from "@atrium/core";
+import { type Ask, GitHubFault } from "./client.ts";
+import { documentsIn, type Entry, fileOf } from "./files.ts";
+import { branchPrefix, cameLate, changeIn, type Main, type Pull, pull } from "./pulls.ts";
+import { recordOf, titleOf } from "./record.ts";
+
+interface Repository {
+  id: string;
+  autoMergeAllowed: boolean;
+  defaultBranchRef: {
+    name: string;
+    target: { oid: string };
+    rules: { nodes: { parameters: Partial<StatusChecks> | null }[] } | null;
+  } | null;
+}
+
+interface StatusChecks {
+  strictRequiredStatusChecksPolicy: boolean;
+  requiredStatusChecks: { context: string }[];
+}
+
+interface Place extends Main {
+  id: string;
+  branch: string;
+  oneByOne: boolean;
+}
+
+interface Proposed {
+  id: string;
+  number: number;
+  headRefOid: string;
+  headRefName: string;
+  baseRef: { target: { oid: string } };
+}
+
+interface Page {
+  nodes: Pull[];
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+}
+
+const place = `
+  id autoMergeAllowed
+  defaultBranchRef { name target { oid } rules(first: 100) { nodes { parameters {
+    ... on RequiredStatusChecksParameters {
+      strictRequiredStatusChecksPolicy requiredStatusChecks { context }
+    }
+  } } } }`;
+
+const inRepository = (fields: string, more = "") =>
+  `query($owner: String!, $name: String!${more}) {
+    repository(owner: $owner, name: $name) { ${place} ${fields} }
+  }`;
+
+const tree = (inside: string) => `path object {
+  ... on Blob { text isTruncated }
+  ... on Tree { entries { ${inside} } }
+}`;
+const entries = tree(tree(tree("path object { ... on Blob { text isTruncated } }")));
+
+const readFiles = inRepository(`files: defaultBranchRef { target { ... on Commit {
+  tree { entries { ${entries} } }
+} } }`);
+const readPlace = inRepository("");
+const readPull = inRepository(`pullRequest(number: $number) { ${pull} }`, ", $number: Int!");
+const listPulls = inRepository(
+  `pullRequests(first: 50, after: $after, orderBy: { field: CREATED_AT, direction: DESC }) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ${pull} }
+  }`,
+  ", $after: String",
+);
+const mostPages = 10;
+
+const propose = `mutation(
+  $ref: CreateRefInput!, $commit: CreateCommitOnBranchInput!, $pull: CreatePullRequestInput!
+) {
+  createRef(input: $ref) { clientMutationId }
+  createCommitOnBranch(input: $commit) { clientMutationId }
+  createPullRequest(input: $pull) { pullRequest {
+    id number headRefOid headRefName baseRef { target { oid } }
+  } }
+}`;
+
+const mergeNow = `mutation($merge: MergePullRequestInput!) {
+  mergePullRequest(input: $merge) { clientMutationId }
+}`;
+const mergeOnceChecked = `mutation($merge: EnablePullRequestAutoMergeInput!) {
+  enablePullRequestAutoMerge(input: $merge) { clientMutationId }
+}`;
+const withdraw = `mutation($pull: UpdatePullRequestInput!, $refs: UpdateRefsInput!) {
+  updatePullRequest(input: $pull) { clientMutationId }
+  updateRefs(input: $refs) { clientMutationId }
+}`;
+const removeBranch = `mutation($refs: UpdateRefsInput!) {
+  updateRefs(input: $refs) { clientMutationId }
+}`;
+const nothing = "0".repeat(40);
+
+const pauses = [300, 900];
+
+export interface Setting {
+  ask: Ask;
+  repository: string;
+  pause: (milliseconds: number) => Promise<void>;
+}
+
+export function createCode({ ask, repository, pause }: Setting): Code {
+  const [owner, name] = repository.split("/");
+  const here = { owner, name };
+  let known: Place | undefined;
+
+  function placeOf({ id, autoMergeAllowed, defaultBranchRef }: Repository): Place {
+    if (!defaultBranchRef) throw new GitHubFault(`${repository} has no commit yet`);
+    const checks = (defaultBranchRef.rules?.nodes ?? []).flatMap(({ parameters }) =>
+      parameters?.requiredStatusChecks ? [parameters] : [],
+    );
+    const mustPass = checks.flatMap(({ requiredStatusChecks = [] }) =>
+      requiredStatusChecks.map(({ context }) => context),
+    );
+    const upToDate = checks.some((rule) => rule.strictRequiredStatusChecksPolicy);
+    known = {
+      id,
+      branch: defaultBranchRef.name,
+      head: defaultBranchRef.target.oid,
+      mustPass,
+      oneByOne: mustPass.length === 0 || (upToDate && autoMergeAllowed),
+    };
+    return known;
+  }
+
+  async function inPlace<Found>(doing: string, query: string, variables = {}) {
+    const answer = await ask<{ repository: Repository & Found }>(doing, query, {
+      ...here,
+      ...variables,
+    });
+    return { found: answer.repository, main: placeOf(answer.repository) };
+  }
+
+  const look = async () => (await inPlace("look", readPlace)).main;
+
+  const without = ({ id }: Place, head: string) => ({
+    refs: {
+      repositoryId: id,
+      refUpdates: [{ name: `refs/heads/${head}`, afterOid: nothing }],
+    },
+  });
+
+  async function proposed(place: Place, { base, pressed }: Proposal, files: object[]) {
+    const { id, branch } = place;
+    const head = branchPrefix + crypto.randomUUID();
+    const title = titleOf(pressed);
+    const asked = ask<{ createPullRequest: { pullRequest: Proposed } }>("propose", propose, {
+      ref: { repositoryId: id, name: `refs/heads/${head}`, oid: base },
+      commit: {
+        branch: { repositoryNameWithOwner: repository, branchName: head },
+        expectedHeadOid: base,
+        message: { headline: title, body: recordOf(pressed) },
+        fileChanges: { additions: files },
+      },
+      pull: {
+        repositoryId: id,
+        baseRefName: branch,
+        headRefName: head,
+        title,
+        body: `${pressed.summary}. Pressed in Atrium by ${pressed.by}.`,
+      },
+    });
+    try {
+      return (await asked).createPullRequest.pullRequest;
+    } catch (error) {
+      if (error instanceof GitHubFault && error.about !== "createRef") {
+        await ask("take back", removeBranch, without(place, head)).catch(() => undefined);
+      }
+      throw error;
+    }
+  }
+
+  async function merge(place: Place, { id, number, headRefOid }: Proposed, pressed: Pressed) {
+    const input = {
+      pullRequestId: id,
+      expectedHeadOid: headRefOid,
+      mergeMethod: "SQUASH",
+      commitHeadline: `${titleOf(pressed)} (#${number})`,
+      commitBody: recordOf(pressed),
+    };
+    await ask("merge", place.mustPass.length > 0 ? mergeOnceChecked : mergeNow, { merge: input });
+  }
+
+  const takeBack = (place: Place, { id, headRefName }: Proposed, body: string) =>
+    ask("take back", withdraw, {
+      pull: { pullRequestId: id, state: "CLOSED", body },
+      ...without(place, headRefName),
+    });
+
+  const lookAt = (number: number) => inPlace<{ pullRequest: Pull }>("follow", readPull, { number });
+
+  async function bringIn(
+    place: Place,
+    made: Proposed,
+    { base, pressed }: Proposal,
+  ): Promise<Saved> {
+    let head = made.baseRef.target.oid;
+    for (let attempt = 0; head === base; attempt += 1) {
+      try {
+        await merge(place, made, pressed);
+        return { id: String(made.number) };
+      } catch (error) {
+        if (!(error instanceof GitHubFault)) throw error;
+        const giveUp = () => takeBack(place, made, `GitHub did not merge this: ${error.message}`);
+        if (error.type === "FORBIDDEN") {
+          await giveUp();
+          return "refused";
+        }
+        const wait = pauses[attempt];
+        if (wait !== undefined) await pause(wait);
+        const { found, main } = await lookAt(made.number);
+        if (found.pullRequest.state === "MERGED") return { id: String(made.number) };
+        if (main.head === base && wait === undefined) {
+          await giveUp();
+          throw error;
+        }
+        head = main.head;
+      }
+    }
+    await takeBack(place, made, cameLate);
+    return "moved";
+  }
+
+  async function save(proposal: Proposal): Promise<Saved> {
+    const { edit } = proposal;
+    if (edit.kind !== "write") return "moved";
+    const place = known ?? (await look());
+    if (!place.oneByOne) {
+      throw new GitHubFault(`${repository} must merge by itself, and only what is up to date`);
+    }
+    const files = Object.entries(edit.documents).map(([path, document]) => ({
+      path,
+      contents: fileOf(document),
+    }));
+    try {
+      return await bringIn(place, await proposed(place, proposal, files), proposal);
+    } catch (error) {
+      if (error instanceof GitHubFault && error.type === "FORBIDDEN") return "refused";
+      throw error;
+    }
+  }
+
+  const pageAfter = (after: string | null) =>
+    inPlace<{ pullRequests: Page }>("list", listPulls, { after });
+
+  async function* lastChanges(): AsyncGenerator<Change> {
+    let page = await pageAfter(null);
+    for (let read = 1; ; read += 1) {
+      const { nodes, pageInfo } = page.found.pullRequests;
+      for (const one of nodes) {
+        const change = changeIn(one, page.main);
+        if (change) yield change;
+      }
+      if (!pageInfo.hasNextPage || read === mostPages) return;
+      page = await pageAfter(pageInfo.endCursor);
+    }
+  }
+
+  return {
+    tool: "GitHub",
+    works: async () => (await look()).oneByOne,
+    async read() {
+      const { found, main } = await inPlace<{
+        files: { target: { tree: { entries: Entry[] } } };
+      }>("read", readFiles);
+      const { entries } = found.files.target.tree;
+      return { revision: main.head, documents: new Map(documentsIn(entries)) };
+    },
+    versions: async () => new Map(),
+    save,
+    async change(id) {
+      if (!/^\d{1,9}$/.test(id)) return undefined;
+      try {
+        const { found, main } = await lookAt(Number(id));
+        return changeIn(found.pullRequest, main);
+      } catch (error) {
+        if (error instanceof GitHubFault && error.about === "pullRequest") return undefined;
+        throw error;
+      }
+    },
+    async changes({ by, projects, last }) {
+      const found: Change[] = [];
+      for await (const change of lastChanges()) {
+        const { pressed } = change;
+        if (pressed.by === by || projects.includes(pressed.project)) found.push(change);
+        if (found.length === last) break;
+      }
+      return found;
+    },
+  };
+}
