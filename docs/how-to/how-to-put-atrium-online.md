@@ -49,7 +49,8 @@ Cloudflare: two ways to deploy would replace each other's versions.
    the ID of your account, and `CLOUDFLARE_DEPLOY`, with the value `true`.
 6. Run the workflow [**deploy**](https://github.com/gsuquet/atrium/actions/workflows/deploy.yml): merge a change, or run
    its last run again. This first run warns that nobody looked at the new version.
-7. Run the Terraform of `gitops-tenants` again. The address opens only now, because the Worker has code.
+7. If the address of Atrium does not open, run the Terraform of `gitops-tenants` again: Cloudflare may refuse an address
+   while the Worker has no code.
 8. Add the variable `ATRIUM_URL`, with the address of Atrium, such as `https://atrium.example.com`. Then run **deploy**
    again: from now on, each deployment looks at the new version.
 

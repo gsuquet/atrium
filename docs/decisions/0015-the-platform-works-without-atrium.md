@@ -13,12 +13,11 @@ because with it a repository lets Atrium move its versions.
 **Why.** Another repository had to clone Atrium to run its program, so the platform depended on its own website.
 Terraform needs far fewer lines, `infra` uses it already, and it remembers what it made, so nothing needs a tag.
 
-**What Atrium still knows.** It follows the job called `cloudflare`, and a notice of that job with the title
-`cloudflare`. The notice holds `{"failed":[],"waits":[]}`: the projects that failed, and the addresses that wait for the
-first code of their component. Without it, Atrium goes by how the job ended.
+**What Atrium still knows.** It follows the job called `cloudflare`, and goes by how that job ended. One failure counts
+for every project whose change it held.
 
 **The price.** The rules for an address are now written twice: in the core, which tells a person before the press, and
 in the Terraform, which refuses a mistake that was written by hand. One rule stays in the core alone: a project opens no
-address under one of another project. An address that was there first may stay, and the files do not say which was. A mistake in one project stops the changes of all of
-them until it is corrected. The checks of the pull request make that rare. The program could make databases, buckets,
+address under one of another project. An address that was there first may stay, and the files do not say which was. A
+mistake in one project stops the changes of all of them until it is corrected. The checks of the pull request make that rare. The program could make databases, buckets,
 queues and caches. Terraform makes the databases, and learns each of the others when the platform first offers one.
