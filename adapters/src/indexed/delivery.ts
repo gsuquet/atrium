@@ -101,8 +101,8 @@ export function createIndexedDelivery({ source, kept, behind, now = Date.now }: 
       const progress = told.get(change.id)?.progress;
       if (progress?.state === "works") return false;
       if (change.repository === undefined) {
-        const isApplying = !progress || progress.state === "building";
-        return isApplying || !merged.slice(0, index).some((later) => replaces(later, change));
+        const isFailed = progress?.state === "failed";
+        return !isFailed || !merged.slice(0, index).some((later) => replaces(later, change));
       }
       const isNew = told.size === 0 || askedAt - Date.parse(change.at) <= askedFor;
       return isNew || (progress !== undefined && isMoving(progress));

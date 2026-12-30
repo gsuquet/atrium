@@ -202,8 +202,8 @@ flowchart LR
 
 * **Delivery is in the index too.** The same refresh asks Cloudflare about the changes of the last 7 days that do not
   work yet, about older ones that are on their way or that changed files, and the first time about all that it lists.
-  It looks back over 100 commits of the files. A change that failed or waited is not asked about again once another
-  one replaced it. What once worked stays so, and "building" is forgotten after 15 minutes without news.
+  It looks back over 100 commits of the files. A change that failed is not asked about again once another one replaced
+  it. What once worked stays so, and "building" is forgotten after 15 minutes without news.
 * **What Atrium saves shows at once.** What somebody changes in Git by hand shows within 5 minutes.
 * **A press never trusts the copy.** It refreshes the index first, checks the rights and the change on that, and the
   change goes in only if Git is still the same. Versions are checked on the copy, and again in their own repository.

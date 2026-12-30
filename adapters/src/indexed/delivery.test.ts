@@ -193,24 +193,28 @@ describe("The refresh of delivery", () => {
     expect(asked.at(-1)).toEqual(["1"]);
   });
 
-  it.each<[Progress["state"], Progress]>([
-    ["failed", failed],
-    ["starting", { state: "starting" }],
-  ])("does not take what undid a change that was %s for its success", async (_, before) => {
+  const replaced = async (before: Progress) => {
     const opens = merged("1", begins, ["shop.example.com"]);
     const closes = merged("2", begins + minute, ["shop.example.com", "storefront"]);
-    const { told, refresh, asked, database } = await start(opens);
-    told.set("1", before);
-    await refresh();
-    await keptInD1(database.kept, place).keep({
+    const all = await start(opens);
+    all.told.set("1", before);
+    await all.refresh();
+    await keptInD1(all.database.kept, place).keep({
       ...{ askedAt: begins + minute, isWhole: true, works: true, isMoving: false, gone: [] },
       changes: [closes, opens].map((change) => ({ change, isOpen: false })),
     });
-    told.set("1", works).set("2", works);
-    await refresh();
-    expect(asked.at(-1)).toEqual(["2"]);
-    const { told: all } = await keptDeliveryInD1(database.kept, place).read();
-    expect(all.get("1")?.progress).toEqual(before);
+    all.told.set("1", works).set("2", works);
+    await all.refresh();
+    all.wait(day);
+    return Object.fromEntries(await all.delivery.progress([closes, opens]));
+  };
+
+  it("does not take what undid a failed change for its success", async () => {
+    expect(await replaced(failed)).toEqual({ "1": failed, "2": works });
+  });
+
+  it("does not leave a change on its way for ever once another one replaced it", async () => {
+    expect(await replaced({ state: "starting" })).toEqual({ "1": works, "2": works });
   });
 
   it("still asks about a change that is applied while the next one goes in", async () => {
