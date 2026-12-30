@@ -109,7 +109,7 @@ export const noType = (kind: PartOfProject) => (world: World) => {
     ? {
         title: `No type of ${kind} can be read`,
         text: `Correct it in Git, or ${askPlatform}.`,
-        detail: `${broken.path}: ${broken.text}`,
+        detail: `${broken.path} has a mistake`,
       }
     : {
         title: `The platform has no type of ${kind} yet`,
