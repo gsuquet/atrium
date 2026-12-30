@@ -28,6 +28,7 @@ export interface World {
   today: string;
   documents: Documents;
   description: Description & { platform: Platform };
+  claims: ReadonlyMap<string, readonly Claim[]>;
   versions: ReadonlyMap<string, Versions>;
   runs: readonly Run[];
   projects: Project[];
@@ -130,6 +131,7 @@ export function worldOf({
     today,
     documents,
     description,
+    claims: Map.groupBy(description.claims, ({ repository }) => repository.toLowerCase()),
     versions: new Map(),
     runs: [],
     projects: [...projects.values()].filter(({ name }) => usable(name)),
@@ -172,10 +174,8 @@ export function worldOf({
 export const repositoryOf = ({ source }: Component) =>
   "repository" in source ? source.repository : undefined;
 
-export const claimsOn = (world: World, repository: string | undefined): Claim[] =>
-  world.description.claims.filter(
-    (claim) => claim.repository.toLowerCase() === repository?.toLowerCase(),
-  );
+export const claimsOn = ({ claims }: World, repository = ""): readonly Claim[] =>
+  claims.get(repository.toLowerCase()) ?? [];
 
 export const sharing = (world: World, component: Component): string[] => [
   component.name,
