@@ -213,6 +213,48 @@ describe("The refresh of delivery", () => {
     expect(await replaced(failed)).toEqual({ "1": failed, "2": works });
   });
 
+  it.each<[string, Partial<MergedChange>, string[], string]>([
+    ["is about a version", { repository: "example/shop" }, ["shop.example.com"], "garden"],
+    ["shares only some of its things", {}, ["shop.example.com"], "garden"],
+    ["is of another project", {}, ["shop.example.com", "shop"], "yard"],
+  ])("still asks about a failed change when the next one %s", async (_, more, things, project) => {
+    const next = merged("2", begins + minute, things);
+    const failing = merged(
+      "1",
+      begins,
+      "repository" in more ? things : ["shop.example.com", "shop"],
+    );
+    const pressed = { ...next.pressed, project };
+    const { told, refresh, asked } = await start({ ...next, ...more, pressed }, failing);
+    told.set("1", failed);
+    await refresh();
+    await refresh();
+    expect(asked.at(-1)).toContain("1");
+  });
+
+  it.each<[string, Progress | undefined]>([
+    ["has no code", { state: "starting" }],
+    ["was deleted", undefined],
+  ])("no longer waits for a retired component whose Worker %s", async (_, says) => {
+    const on = (path: string, change: MergedChange): MergedChange => ({
+      ...change,
+      pressed: { ...change.pressed, path } as Pressed,
+    });
+    const retires = on("retire", merged("3", begins + minute, ["shop", "live:shop"]));
+    const other = on("component", merged("2", begins, ["blog", "live:blog"]));
+    const adds = on("component", merged("1", begins, ["shop", "live:shop", "shop-db"]));
+    const { told, refresh, asked, page } = await start(retires, other, adds);
+    told.set("1", { state: "starting" }).set("2", { state: "starting" }).set("3", building);
+    await refresh();
+    expect(await page()).toMatchObject({ "1": { state: "starting" } });
+    told.set("3", works).delete("1");
+    if (says) told.set("1", says);
+    await refresh();
+    expect(await page()).toEqual({ "1": works, "2": { state: "starting" }, "3": works });
+    await refresh();
+    expect(asked.at(-1)).toEqual(["2"]);
+  });
+
   it("does not leave a change on its way for ever once another one replaced it", async () => {
     expect(await replaced({ state: "starting" })).toEqual({ "1": works, "2": works });
   });

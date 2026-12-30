@@ -1,4 +1,10 @@
-import type { Delivery, MergedChange, Progress } from "@atrium/core";
+import {
+  componentsServed,
+  type Delivery,
+  type MergedChange,
+  type Progress,
+  startsComponents,
+} from "@atrium/core";
 import type { Database } from "../database.ts";
 import type { Tell } from "../told.ts";
 import type { FoundChange } from "./d1.ts";
@@ -93,6 +99,11 @@ const replaces = (later: MergedChange, { pressed }: MergedChange) =>
   later.pressed.project === pressed.project &&
   pressed.things.every((thing) => later.pressed.things.includes(thing));
 
+const retires = ({ pressed: later }: MergedChange, { pressed }: MergedChange) =>
+  later.path === "retire" &&
+  startsComponents(pressed) &&
+  componentsServed(pressed.things).every((name) => componentsServed(later.things).includes(name));
+
 export function createIndexedDelivery({ source, kept, behind, now = Date.now }: DeliverySetting) {
   async function refresh(): Promise<void> {
     const askedAt = now();
@@ -113,8 +124,20 @@ export function createIndexedDelivery({ source, kept, behind, now = Date.now }: 
         ? source.progress(changes).catch(() => new Map<string, Progress>())
         : new Map<string, Progress>(),
     ]);
-    const news = changes.toReversed().flatMap(({ id }) => {
-      const progress = found.get(id);
+    const progressOf = ({ id }: MergedChange) => found.get(id) ?? told.get(id)?.progress;
+    const settled = (change: MergedChange): Progress | undefined => {
+      const progress = found.get(change.id);
+      const known = progressOf(change);
+      if (known && !isMoving(known)) return progress;
+      const after = merged.slice(0, merged.indexOf(change));
+      const end = after.find(
+        (later) => retires(later, change) && progressOf(later)?.state === "works",
+      );
+      return end ? progressOf(end) : progress;
+    };
+    const news = changes.toReversed().flatMap((change) => {
+      const { id } = change;
+      const progress = settled(change);
       return progress ? [[id, { progress, toldAt: askedAt }] as const] : [];
     });
     const all = [...new Map([...told, ...news])].slice(-mostTold);
