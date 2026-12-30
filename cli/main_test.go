@@ -121,7 +121,7 @@ func TestASignInPageIsNotTakenForAtrium(t *testing.T) {
 	}
 	for _, code := range []int{http.StatusFound, http.StatusUnauthorized, http.StatusForbidden} {
 		_, err := inAScript(page(code, "text/html"), "paths")
-		stops(t, err, "sign in", "browser")
+		stops(t, err, "atrium sign-in")
 	}
 	for _, code := range []int{http.StatusOK, http.StatusNotFound} {
 		for _, args := range [][]string{{"paths"}, {"changes", "1"}} {

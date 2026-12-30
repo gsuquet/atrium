@@ -24,7 +24,7 @@ and you can still change Git yourself.
 > Retire something, with pretend tools. The API can make a real commit on GitHub for a request that brings its own
 > GitHub key, or for a person who signs in, with a GitHub App of its own. It can put a version of a component live
 > there, and bring an older one back. Nothing is built or deployed for a project yet. The CLI walks the same paths in a
-> terminal, with the pretend tools: it cannot sign in to a real Atrium yet.
+> terminal, and signs in to an Atrium that lets it. No terminal has signed in to a real one yet.
 
 ```mermaid
 flowchart LR
@@ -132,6 +132,16 @@ Get started with Atrium by running it on your computer.
 
     `atrium status` tells which tool is behind each part of Atrium, and whether it works.
 
+    An Atrium that asks you to sign in also asks the terminal, once somebody
+    [let it](docs/how-to/how-to-let-atrium-write-alone.md#let-a-terminal-sign-in). You confirm in your browser, on the same
+    computer, and the keychain keeps the session. On Linux, this needs `secret-tool`. On Windows, use the website.
+
+    ```sh
+    export ATRIUM_URL=https://atrium.example.com
+    atrium sign-in
+    atrium sign-out
+    ```
+
 3. Run what was built, as the container will: one process that serves the website and the API on
    <http://localhost:8787>.
 
@@ -147,6 +157,7 @@ Get started with Atrium by running it on your computer.
 | `Cannot find package` | Run `mise run install`. |
 | The website says "Atrium does not answer" | The API is not running on port 8787: run `mise run dev`. |
 | `atrium` says "Atrium does not answer" | The API is not running where `ATRIUM_URL` says: run `mise run dev`, and `unset ATRIUM_URL` to ask the one on your computer. |
+| `atrium sign-in` says that this Atrium does not let a terminal sign in | Do what [this guide](docs/how-to/how-to-let-atrium-write-alone.md#let-a-terminal-sign-in) says. |
 | `node api/src/container.ts` answers 404 on `/` | Run `mise run build` first, from the root of the repository. |
 | A check in a browser finds no Chrome | Set `CHROME_PATH` to the path of your browser. |
 

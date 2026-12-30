@@ -116,6 +116,7 @@ func cliFor(url string, in io.Reader, out io.Writer, isPerson bool) *cli {
 	clock := time.Date(2026, 12, 29, 21, 0, 0, 0, time.UTC)
 	one := newCLI(url, in, out, isPerson)
 	one.settle = time.Millisecond
+	one.keychain = &fakeKeychain{kept: map[string]string{}}
 	one.now = func() time.Time { return clock }
 	one.pause = func(pause time.Duration) { clock = clock.Add(pause) }
 	return one

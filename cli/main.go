@@ -14,7 +14,9 @@ const usage = `usage:
   atrium paths                         what you can do
   atrium paths <path> [answer=value]   do it, for example: atrium paths project name=garden
   atrium changes                       the last changes
-  atrium changes <id>                  follow one until it is done`
+  atrium changes <id>                  follow one until it is done
+  atrium sign-in                       sign in to Atrium in your browser
+  atrium sign-out                      end the session of this computer`
 
 type cli struct {
 	api
@@ -25,7 +27,9 @@ type cli struct {
 	settle   time.Duration
 	patience time.Duration
 	pause    func(time.Duration)
-	now      func() time.Time
+	open     func(string) error
+
+	signInLimit time.Duration
 }
 
 func newCLI(url string, in io.Reader, out io.Writer, isPerson bool) *cli {
@@ -38,7 +42,9 @@ func newCLI(url string, in io.Reader, out io.Writer, isPerson bool) *cli {
 		settle:   50 * time.Millisecond,
 		patience: longestFollow,
 		pause:    time.Sleep,
-		now:      time.Now,
+		open:     openInBrowser,
+
+		signInLimit: longestSignIn,
 	}
 }
 
@@ -75,6 +81,10 @@ func (c *cli) do(args []string) error {
 	case len(args) == 1 && args[0] == "help", slices.Contains(args, "-h"), slices.Contains(args, "--help"):
 		c.write(usage + "\n")
 		return nil
+	case len(args) == 1 && args[0] == "sign-in":
+		return c.signIn()
+	case len(args) == 1 && args[0] == "sign-out":
+		return c.signOut()
 	case len(args) == 1 && args[0] == "status":
 		return c.status()
 	case len(args) == 1 && args[0] == "paths":
