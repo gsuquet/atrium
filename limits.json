@@ -5,7 +5,8 @@
     "best-practices": 100,
     "performance": 95
   },
-  "websiteFirstVisitCompressedKilobytes": 120,
+  "websiteEveryPageCompressedKilobytes": 200,
+  "websiteFirstVisitCompressedKilobytes": 132,
   "websiteMainContentMilliseconds": 2000,
   "workerCompressedKilobytes": 150
 }

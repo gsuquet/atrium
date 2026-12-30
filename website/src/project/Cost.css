@@ -1,0 +1,48 @@
+.spent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px 16px;
+  border-radius: 8px;
+  background: var(--raised);
+
+  > div:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  strong {
+    font-size: 1.625rem;
+    line-height: 2.25rem;
+    letter-spacing: -0.01em;
+  }
+
+  .bar {
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--line);
+
+    span {
+      display: block;
+      height: 100%;
+      border-radius: 4px;
+      background: var(--soft);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .spent,
+  .spent .bar {
+    border: 1px solid;
+  }
+
+  .spent .bar span {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

@@ -137,3 +137,27 @@ it("says why no place can hold it", () => {
   );
   expect(obstacle?.text).toContain("Cloudflare: it would leave your home.");
 });
+
+it("gives the reason and the cost of each place apart", () => {
+  const { question } = prepareAs("sam", "project", { name: "garden" });
+  expect(question("place")?.choices).toEqual([
+    {
+      value: "cloud",
+      text: "Cloudflare",
+      why: "The cheapest that people can reach from anywhere",
+      cost: "€0 while it is empty",
+    },
+    {
+      value: "paid",
+      text: "Google Cloud",
+      why: "It costs more",
+      cost: "€0 while it is empty, about €3 a month with a first component",
+    },
+    {
+      value: "home",
+      text: "At home",
+      why: "It stops when your internet does",
+      cost: "€0 while it is empty",
+    },
+  ]);
+});

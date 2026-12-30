@@ -42,6 +42,17 @@
   }
 }
 
+@media (max-width: 479px) {
+  .tabs {
+    gap: 0;
+
+    button {
+      gap: 5px;
+      padding: 8px 6px;
+    }
+  }
+}
+
 @media (min-width: 768px) {
   .tabs button {
     padding: 8px 16px;

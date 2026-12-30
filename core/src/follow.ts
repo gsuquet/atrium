@@ -1,4 +1,5 @@
 import { answered, type Following, look, silent, unchanged, withVersions } from "./look.ts";
+import { withOvertaken } from "./overtaken.ts";
 import type { Obstacle } from "./path.ts";
 import type {
   Adapters,
@@ -10,7 +11,7 @@ import type {
   Undo,
   Way,
 } from "./ports.ts";
-import { isPath, paths, prepareIn } from "./prepare.ts";
+import { isPath, type Preparation, paths, prepareIn } from "./prepare.ts";
 import type { World } from "./world.ts";
 
 export interface Step {
@@ -34,6 +35,8 @@ export type Run = {
   by: string;
   at: string;
   steps: Step[];
+  moves?: { to: string; from?: string };
+  overtaken?: true;
 } & (
   | { state: "saved" }
   | { state: "running"; noReport?: true }
@@ -66,19 +69,43 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
   });
 }
 
+export const lastChanges = 100;
+
+export const concerns = ({ things }: Run, name: string) =>
+  things.some((thing) =>
+    thing
+      .replace(/^live:/, "")
+      .split(">")
+      .includes(name),
+  );
+
 const readsVersions = (undo: Undo) =>
   !("never" in undo) && isPath(undo.path) && "readsVersions" in paths[undo.path];
 
-function undoNow(world: World | undefined, undo: Undo): Undo {
+function whyNotReady({ questions }: Preparation): string {
+  const wrong = questions.find(({ fault }) => fault !== undefined);
+  const isGone = wrong?.choices && !wrong.refused?.some((refused) => refused.value === wrong.value);
+  return !wrong?.fault || isGone ? "Something else changed since." : wrong.fault;
+}
+
+function undoNow(world: World, held: World | undefined, { undo, project }: Pressed): Undo {
   if ("never" in undo || !isPath(undo.path)) return undo;
-  if (!world) return { never: "Atrium cannot read the versions now. Look again in a moment." };
-  const { preparation } = prepareIn(world, undo.path, undo.answers);
+  if (world.description.projects.has(project) && !world.mayChange(project)) {
+    return { never: `Only people who may change ${project} can undo it.` };
+  }
+  const now = readsVersions(undo) ? held : world;
+  if (!now) return { never: "Atrium cannot read the versions now. Look again in a moment." };
+  const { preparation } = prepareIn(now, undo.path, undo.answers);
   if (preparation.state === "ready") return undo;
   const why =
-    preparation.state === "blocked"
-      ? `${preparation.obstacle.title}.`
-      : preparation.questions.find(({ fault }) => fault !== undefined)?.fault;
+    preparation.state === "blocked" ? `${preparation.obstacle.title}.` : whyNotReady(preparation);
   return { never: `You cannot undo this now. ${why}` };
+}
+
+function movesOf({ path, answers, undo }: Pressed): Pick<Run, "moves"> {
+  if ((path !== "live" && path !== "back") || typeof answers.version !== "string") return {};
+  const from = "answers" in undo ? undo.answers.version : undefined;
+  return { moves: { to: answers.version, ...(typeof from === "string" ? { from } : {}) } };
 }
 
 function runOf(
@@ -89,7 +116,7 @@ function runOf(
 ): Run {
   const { id, pressed } = change;
   const { path, answers, project, things, summary, by, at, done, stays } = pressed;
-  const run = { id, path, project, things, summary, by, at };
+  const run = { id, path, project, things, summary, by, at, ...movesOf(pressed) };
   if (change.state === "checking") return { ...run, state: "saved", steps: stepsOf(pressed, 0) };
   if (change.state === "stopped") {
     return {
@@ -108,7 +135,7 @@ function runOf(
         finishedAt: progress.at,
         steps: stepsOf(pressed, finished),
         done,
-        undo: undoNow(readsVersions(pressed.undo) ? held : world, pressed.undo),
+        undo: undoNow(world, held, pressed),
       };
     case "failed":
       return {
@@ -123,7 +150,7 @@ function runOf(
             ? `It is saved in Git, but it did not happen. ${stays}`
             : "It is saved in Git, but it is not finished. Look at what runs now",
         },
-        undo: undoNow(readsVersions(pressed.undo) ? held : world, pressed.undo),
+        undo: undoNow(world, held, pressed),
       };
     case "starting":
       return { ...run, state: "running", steps: stepsOf(pressed, 2) };
@@ -161,13 +188,15 @@ async function runsIn(
   const progress =
     merged.length > 0 ? await answered(adapters.delivery.progress(merged)) : undefined;
   const held = merged.some(({ pressed }) => readsVersions(pressed.undo))
-    ? await withVersions(adapters, world)
+    ? world.versions.size > 0
+      ? world
+      : await withVersions(adapters, world)
     : world;
   return changes.map((change) => runOf(change, progress?.value.get(change.id), world, held));
 }
 
-export const latestRuns = (adapters: Adapters, world: World, last: number) =>
-  runsIn(
+export async function latestRuns(adapters: Adapters, world: World, last: number) {
+  const found = await runsIn(
     adapters,
     world,
     adapters.code.changes({
@@ -177,6 +206,8 @@ export const latestRuns = (adapters: Adapters, world: World, last: number) =>
       last,
     }),
   );
+  return Array.isArray(found) ? withOvertaken(found) : found;
+}
 
 export async function runs(
   adapters: Adapters,

@@ -138,3 +138,29 @@ it("keeps what was not retired in sight when a version of it goes live", async (
     { title: "Not done: Retire storefront" },
   ]);
 });
+
+it("gives a new component from a repository its first live version", async () => {
+  const { adapters, finishChecks } = createPretend({ checks: "wait" });
+  const repository = "code.example.com/lea/notes";
+  const versions = async () => (await adapters.code.versions([repository])).get(repository);
+  const { id } = await walk(adapters, "lea", "component", {
+    project: "shop",
+    name: "notes",
+    source: repository,
+  });
+  expect(await versions()).toBeUndefined();
+  finishChecks(id);
+  expect(await versions()).toEqual({
+    live: { id: expect.any(String), name: "first-version", note: "What the main branch holds" },
+    previews: [],
+    older: [],
+  });
+});
+
+it("keeps the versions of a repository that another component uses already", async () => {
+  const { adapters } = createPretend();
+  const source = "code.example.com/lea/storefront";
+  const before = await adapters.code.versions([source]);
+  await walk(adapters, "lea", "component", { project: "shop", name: "admin", source });
+  expect(await adapters.code.versions([source])).toEqual(before);
+});

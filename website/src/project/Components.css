@@ -1,0 +1,19 @@
+.above-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  justify-content: space-between;
+
+  .add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+  }
+}
+
+.in-project {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}

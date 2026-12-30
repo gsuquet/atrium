@@ -304,3 +304,6 @@ jobs:
 
       - name: Compare Lighthouse with limits.json
         run: mise run check:lighthouse
+
+      - name: Walk the main journeys in a browser
+        run: mise run check:journeys

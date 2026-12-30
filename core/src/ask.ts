@@ -4,6 +4,8 @@ export interface Choice<T extends string = string> {
   value: T;
   text: string;
   hint?: string;
+  why?: string;
+  cost?: string;
   link?: string;
 }
 

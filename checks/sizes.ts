@@ -3,20 +3,30 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import limits from "../limits.json" with { type: "json" };
 
+const website = "website/dist";
 const compressedKilobytes = (file: string) => gzipSync(readFileSync(file)).length / 1000;
+const kilobytesOf = (files: readonly string[]) =>
+  files.reduce((sum, file) => sum + compressedKilobytes(join(website, file)), 0);
 
-const firstVisit = [
-  "index.html",
-  ...readdirSync("website/dist/assets").map((f) => join("assets", f)),
-];
+const assetsNamedIn = (file: string) =>
+  readFileSync(join(website, file), "utf8").match(/(?<=\/)assets\/[\w.-]+/g) ?? [];
+
+const page = "index.html";
+const linked = assetsNamedIn(page);
+const fonts = linked.filter((file) => file.endsWith(".css")).flatMap(assetsNamedIn);
+if (fonts.length === 0) throw new Error(`${website}/${page} leads to no style and no font`);
+const all = readdirSync(join(website, "assets")).map((file) => join("assets", file));
 
 const sizes = [
   {
     what: "Website, first visit",
-    kilobytes: firstVisit
-      .map((file) => compressedKilobytes(join("website/dist", file)))
-      .reduce((sum, size) => sum + size, 0),
+    kilobytes: kilobytesOf([page, ...new Set([...linked, ...fonts])]),
     limit: limits.websiteFirstVisitCompressedKilobytes,
+  },
+  {
+    what: "Website, every page",
+    kilobytes: kilobytesOf([page, ...all]),
+    limit: limits.websiteEveryPageCompressedKilobytes,
   },
   {
     what: "Worker",

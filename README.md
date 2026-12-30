@@ -20,9 +20,9 @@ Unlike a portal that acts on your clusters, Atrium has no key to them. When Atri
 and you can still change Git yourself.
 
 > [!NOTE]
-> Atrium is at its first step. The core holds the rules and the first eight paths, from Start a project to Retire
-> something, and the tests walk them with pretend tools. The API, the website and the CLI show one thing so far: which
-> tool is behind each part of Atrium, and whether it works. Nothing real is read or changed.
+> Atrium is at its first step. The website shows your projects and walks the first eight paths, from Start a project to
+> Retire something, with pretend tools: nothing real is read or changed. The CLI shows which tool is behind each part of
+> Atrium, and whether it works.
 
 ```mermaid
 flowchart LR
@@ -55,7 +55,7 @@ Before using Atrium, ensure you have:
 * [mise](https://mise.jdx.dev/), which installs every other tool, such as Node.js and Go, at the version pinned in
   [`.mise/config.toml`](.mise/config.toml) and its lockfile;
 * the [GitHub CLI](https://cli.github.com/), to clone the repository;
-* Chrome, to run the Lighthouse check only.
+* Chrome, to run the checks in a browser only.
 
 No account is needed: the pretend tools run the whole of Atrium on a laptop.
 
@@ -86,6 +86,9 @@ Get started with Atrium by running it on your computer.
     ```
 
 2. Set `PORT` to have the container listen on another port than 8787.
+
+3. Set `ATRIUM_PRETEND_PERSON` to see the pretend projects as somebody else: `sam` runs the platform, `lea` owns a shop,
+   and `ana` has nothing yet. Without it, you are `sam`.
 
 ### Run Atrium
 
@@ -129,7 +132,7 @@ Get started with Atrium by running it on your computer.
 | `Cannot find package` | Run `mise run install`. |
 | The website says "Atrium does not answer" | The API is not running on port 8787: run `mise run dev`. |
 | `node api/src/container.ts` answers 404 on `/` | Run `mise run build` first, from the root of the repository. |
-| The Lighthouse check finds no Chrome | Set `CHROME_PATH` to the path of your browser. |
+| A check in a browser finds no Chrome | Set `CHROME_PATH` to the path of your browser. |
 
 ## Contributing guidelines
 
@@ -140,7 +143,7 @@ api/           the API in Hono, with one entry for the Worker and one for the co
 website/       the website in Solid, served as static files
 cli/           the CLI in Go
 assets/        the logo, the logos of the tools, and the licences of what others made, served by the website
-checks/        the checks that compare a build with limits.json
+checks/        the checks of a build: its sizes, its speed and its journeys
 docs/          explanations, and one page for each big decision
 ```
 
@@ -157,6 +160,7 @@ docs/          explanations, and one page for each big decision
     mise run build
     mise run check:sizes
     mise run check:lighthouse
+    mise run check:journeys
     mise run check:packages
     ```
 

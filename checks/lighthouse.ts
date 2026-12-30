@@ -1,23 +1,19 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { launch } from "chrome-launcher";
 import lighthouse from "lighthouse";
 import limits from "../limits.json" with { type: "json" };
+import { openChrome, serveContainer } from "./browser.ts";
 
 const runs = 5;
-const port = "8788";
-const pages = ["/"];
+const pages = ["/", "/projects/shop", "/paths/project"];
 const categories = Object.keys(limits.lighthouse) as (keyof typeof limits.lighthouse)[];
 
 const middle = (numbers: number[]) =>
   numbers.toSorted((a, b) => a - b)[Math.floor(numbers.length / 2)] ?? Number.NaN;
 
-const atrium = spawn(process.execPath, ["api/src/container.ts"], {
-  env: { ...process.env, PORT: port },
-  stdio: ["ignore", "pipe", "inherit"],
+const atrium = await serveContainer(8788);
+const chrome = await openChrome().catch((error) => {
+  atrium.stop();
+  throw error;
 });
-await once(atrium.stdout, "data");
-const chrome = await launch({ chromeFlags: ["--headless=new", "--no-sandbox"] });
 
 async function measure(url: string) {
   const result = await lighthouse(url, { port: chrome.port, onlyCategories: categories });
@@ -41,7 +37,7 @@ try {
   for (const page of pages) {
     const measures = [];
     for (let run = 0; run < runs; run++) {
-      measures.push(await measure(`http://localhost:${port}${page}`));
+      measures.push(await measure(atrium.address + page));
     }
     for (const [index, category] of categories.entries()) {
       const score = middle(measures.map(({ scores }) => scores[index] ?? 0));
@@ -54,7 +50,7 @@ try {
   }
 } finally {
   chrome.kill();
-  atrium.kill();
+  atrium.stop();
 }
 
 process.exitCode = failed ? 1 : 0;

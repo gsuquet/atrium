@@ -1,15 +1,15 @@
 import type { Document, Versions } from "@atrium/core";
 
-const offers = {
-  "web-app": 0,
-  service: 0,
-  "background-job": 0,
-  "scheduled-task": 0,
-  database: 0,
-  "file-storage": 0,
-  queue: 0,
-  cache: 0,
-};
+const everythingFor = (component: number, resource: number) => ({
+  "web-app": component,
+  service: component,
+  "background-job": component,
+  "scheduled-task": component,
+  database: resource,
+  "file-storage": resource,
+  queue: resource,
+  cache: resource,
+});
 
 export const documents: Readonly<Record<string, Document>> = {
   "platform.yaml": {
@@ -18,10 +18,25 @@ export const documents: Readonly<Record<string, Document>> = {
     limits: { projects: 5, cost: 25 },
     "retired-days": 30,
     "not-retired": ["atrium"],
-    places: { cloudflare: { name: "Cloudflare", previews: true, backups: true, offers } },
+    places: {
+      cloudflare: {
+        name: "Cloudflare",
+        previews: true,
+        backups: true,
+        offers: everythingFor(0, 0),
+      },
+      home: { name: "At home", home: true, images: true, offers: everythingFor(0, 0) },
+      "google-cloud": {
+        name: "Google Cloud",
+        images: true,
+        backups: true,
+        offers: everythingFor(3, 9),
+      },
+    },
   },
   "people/sam.yaml": { "runs-platform": true },
   "people/lea.yaml": {},
+  "people/ana.yaml": { limits: { projects: 2, cost: 10 } },
   "projects/shop/project.yaml": {
     owner: "lea",
     members: { sam: "change" },
@@ -40,12 +55,49 @@ export const documents: Readonly<Record<string, Document>> = {
     runs: "cloudflare",
     uses: ["shop-db"],
   },
+  "projects/shop/components/mailer.yaml": {
+    type: "background-job",
+    image: "images.example.com/lea/mailer:1.3.0",
+    runs: "google-cloud",
+    uses: ["shop-queue"],
+  },
   "projects/shop/resources/shop-db.yaml": {
     type: "database",
     gigabytes: 1,
     runs: "cloudflare",
   },
+  "projects/shop/resources/shop-queue.yaml": { type: "queue", runs: "google-cloud" },
   "projects/shop/endpoints/shop.example.com.yaml": { to: "storefront", "open-to": "internet" },
+  "projects/blog/project.yaml": {
+    owner: "sam",
+    members: { lea: "look" },
+    privacy: "public",
+    runs: "cloudflare",
+  },
+  "projects/blog/components/site.yaml": {
+    type: "web-app",
+    repository: "code.example.com/sam/site",
+    runs: "cloudflare",
+    uses: [],
+  },
+  "projects/blog/endpoints/blog.example.com.yaml": { to: "site", "open-to": "internet" },
+  "projects/smart-home/project.yaml": {
+    owner: "sam",
+    members: {},
+    privacy: "home",
+    runs: "home",
+  },
+  "projects/smart-home/components/home-assistant.yaml": {
+    type: "service",
+    image: "images.example.com/sam/home-assistant:2026.12",
+    runs: "home",
+    uses: ["home-files"],
+  },
+  "projects/smart-home/resources/home-files.yaml": {
+    type: "file-storage",
+    gigabytes: 10,
+    runs: "home",
+  },
 };
 
 export const versions: Readonly<Record<string, Versions>> = {
@@ -56,6 +108,7 @@ export const versions: Readonly<Record<string, Versions>> = {
         name: "gift-cards",
         note: "Gift cards, and 3 fixes",
         id: "c4",
+        address: "gift-cards.preview.example.com",
         works: true,
         checks: "passed",
         fits: true,
@@ -64,6 +117,7 @@ export const versions: Readonly<Record<string, Versions>> = {
         name: "dark-menu",
         note: "A menu for dark mode",
         id: "c5",
+        address: "dark-menu.preview.example.com",
         works: true,
         checks: "failed",
         fits: true,
@@ -76,7 +130,21 @@ export const versions: Readonly<Record<string, Versions>> = {
   },
   "code.example.com/lea/orders": {
     live: { name: "first-orders", note: "Takes orders", id: "o1" },
-    previews: [],
+    previews: [
+      {
+        name: "stock",
+        note: "Shows what is in stock",
+        id: "o2",
+        works: true,
+        checks: "running",
+        fits: true,
+      },
+    ],
     older: [],
+  },
+  "code.example.com/sam/site": {
+    live: { name: "first-notes", note: "Notes and articles", id: "s2" },
+    previews: [],
+    older: [{ name: "hello", note: "One page", id: "s1" }],
   },
 };

@@ -74,6 +74,8 @@ flowchart LR
   again.
 * **A change that is in Git stays there.** If it does not work once it is merged, Atrium says so and offers the undo,
   not another try. Delivery tells whether what ran before still runs.
+* **Git says what is wanted, delivery says what runs.** While a change moves, or when it did not work, the core gives
+  the version that still runs, and marks what the change touches as not settled. The website shows only that.
 
 Eight paths exist: Start a project, Add a component, Add a resource, Open an endpoint, Put it live, Go back a version,
 Change who can reach it and Retire something. Bring it back is the undo of the last one, and is listed only when

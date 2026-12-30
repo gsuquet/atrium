@@ -1,0 +1,16 @@
+.mistakes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    padding: 10px 16px;
+    border: 2px solid var(--bad);
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+  }
+}

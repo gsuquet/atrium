@@ -9,7 +9,7 @@ export function ProjectCard(props: {
   href: string;
   icon: IconName;
   detail: string;
-  status: Status;
+  status?: Status;
   numbers: readonly {
     icon: IconName;
     value: string;
@@ -19,7 +19,7 @@ export function ProjectCard(props: {
   }[];
 }) {
   return (
-    <article class={["project-card", props.status.state]}>
+    <article class={["project-card", props.status?.state]}>
       <header>
         <span class="tile">
           <Icon name={props.icon} size={24} />
@@ -28,7 +28,7 @@ export function ProjectCard(props: {
           <h2>
             <a href={props.href}>{props.name}</a>
           </h2>
-          <StatusMark {...props.status} />
+          <Show when={props.status}>{(status) => <StatusMark {...status()} />}</Show>
         </div>
         <p>{props.detail}</p>
       </header>

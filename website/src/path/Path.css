@@ -1,0 +1,171 @@
+.path-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  overflow-wrap: anywhere;
+
+  .first,
+  .beside {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    min-width: 0;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .warning p {
+    min-width: 0;
+  }
+
+  .told {
+    border-radius: 8px;
+
+    > * + * {
+      margin-top: 12px;
+    }
+  }
+
+  .asked {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+
+    .question {
+      width: 100%;
+    }
+  }
+
+  .unanswered:empty {
+    display: none;
+  }
+
+  .unanswered:focus {
+    border-radius: 8px;
+    outline: 3px solid var(--link);
+    outline-offset: 4px;
+  }
+
+  input {
+    scroll-margin: 6rem 0 7rem;
+  }
+}
+
+.refused {
+  display: grid;
+  gap: 4px;
+  color: var(--soft);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.checked {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    overflow-wrap: anywhere;
+  }
+
+  .status-shape {
+    flex: none;
+    margin-top: 5px;
+  }
+}
+
+.already-chosen {
+  padding: 2px 16px;
+  border-radius: 8px;
+  background: var(--raised);
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 0;
+
+    + li {
+      border-top: 1px solid var(--line);
+    }
+  }
+
+  span:has(> small) {
+    display: flex;
+    flex: 1 1 10rem;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.path-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  > [role="status"] {
+    color: var(--soft);
+
+    &:empty {
+      position: absolute;
+    }
+  }
+}
+
+@media (max-width: 767px) and (min-height: 480px) {
+  .path-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 -20px -24px;
+    padding: 10px 20px max(14px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--ground);
+  }
+
+  html:has(.path-bar) {
+    scroll-padding-bottom: 9rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .path-bar {
+    flex-flow: row wrap;
+  }
+}
+
+@media (min-width: 1000px) {
+  .path-step {
+    grid-template-rows: auto auto 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 64px;
+
+    .beside {
+      grid-row: 1 / 4;
+      grid-column: 2;
+    }
+
+    .first,
+    .unanswered,
+    .path-bar {
+      grid-column: 1;
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .already-chosen {
+    border: 1px solid;
+  }
+}

@@ -40,10 +40,10 @@ export function Sheet(props: {
       }}
     >
       <Show when={props.open}>
-        <header>
+        <div class="sheet-top">
           <h2 id={id}>{props.title}</h2>
           <TextButton onPress={props.onClose}>Close</TextButton>
-        </header>
+        </div>
         {props.children}
       </Show>
     </dialog>

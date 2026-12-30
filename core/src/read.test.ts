@@ -1,0 +1,259 @@
+import { expect, it } from "vitest";
+import { documents, shop } from "./example.test-support.ts";
+import { tools } from "./example-tools.test-support.ts";
+import { isObstacle, type Obstacle } from "./path.ts";
+import type { Versions } from "./ports.ts";
+import { me, platform, projects } from "./read.ts";
+
+type Changes = Parameters<typeof documents>[0];
+
+const repository = "code.example.com/lea/storefront";
+const version = (id: string) => ({ id, name: `version ${id}`, note: `What ${id} brings` });
+const good = { works: true, checks: "passed", fits: true } as const;
+const versions: Versions = {
+  live: version("c3"),
+  previews: [
+    { ...version("c4"), ...good, address: "c4.example.com" },
+    { ...version("c5"), ...good, checks: "running" },
+    { ...version("c6"), ...good, fits: false },
+  ],
+  older: [version("c2")],
+};
+
+function example(changes: Changes = {}, answer = async () => new Map([[repository, versions]])) {
+  const { adapters } = tools({ documents: documents(changes) });
+  return { ...adapters, code: { ...adapters.code, versions: answer } };
+}
+
+const as = (name: string) => ({ who: { name, agent: false }, now: "2026-12-29T12:00:00Z" });
+
+function answer<T extends object>(found: T | Obstacle): T {
+  if (isObstacle(found)) throw new Error(found.title);
+  return found;
+}
+
+const projectsOf = async (name: string, ...given: Parameters<typeof example>) =>
+  answer(await projects(example(...given), as(name)));
+
+const shopFor = async (name: string, ...given: Parameters<typeof example>) => {
+  const found = (await projectsOf(name, ...given)).projects.find((one) => one.name === "shop");
+  if (!found) throw new Error("No shop");
+  return found;
+};
+
+const partOf = <T extends { name: string }>(parts: T[], name: string) =>
+  parts.find((part) => part.name === name);
+
+it("shows only the projects a person may look at, and what they may do there", async () => {
+  const seen = async (name: string) =>
+    (await projectsOf(name)).projects.map((project) => [project.name, project.may]);
+  expect(await seen("lea")).toEqual([["shop", "own"]]);
+  expect(await seen("kim")).toEqual([["shop", "look"]]);
+  expect(await seen("sam")).toEqual([
+    ["atrium", "own"],
+    ["blog", "own"],
+    ["shop", "change"],
+  ]);
+});
+
+it("shows what a project holds", async () => {
+  expect(await shopFor("lea")).toMatchObject({
+    owner: "lea",
+    members: [
+      { name: "kim", may: "look" },
+      { name: "sam", may: "change" },
+    ],
+    privacy: "public",
+    runs: { id: "cloud", name: "Cloudflare", home: false },
+    components: [
+      { name: "orders", typeName: "Service", uses: ["shop-db"] },
+      { name: "storefront", typeName: "Web app", path: `${shop}/components/storefront.yaml` },
+    ],
+    resources: [
+      { name: "shop-db", typeName: "Database", gigabytes: 5, backups: true, usedBy: ["orders"] },
+    ],
+    endpoints: [{ address: "shop.example.com", to: "storefront", openTo: "internet" }],
+  });
+});
+
+it("says for each preview whether it is ready, still checked or stopped, and why", async () => {
+  const { components } = await shopFor("kim");
+  expect(partOf(components, "storefront")?.versions).toEqual({
+    mayMove: false,
+    live: version("c3"),
+    previews: [
+      { ...version("c4"), state: "ready", address: "c4.example.com" },
+      { ...version("c5"), state: "checking", why: expect.stringContaining("still running") },
+      { ...version("c6"), state: "stopped", why: expect.stringContaining("does not fit") },
+    ],
+    older: [version("c2")],
+  });
+});
+
+it("still shows the projects when the versions cannot be read", async () => {
+  const { components } = await shopFor("lea", {}, async () => {
+    throw new Error("no answer");
+  });
+  expect(partOf(components, "storefront")?.versions).toBe("unknown");
+});
+
+it("shows no versions of a repository that a project they cannot see uses too", async () => {
+  const hidden = {
+    "projects/atrium/components/atrium.yaml": {
+      type: "web-app",
+      repository,
+      runs: "cloud",
+      uses: [],
+    },
+  };
+  const versionsFor = async (name: string) =>
+    partOf((await shopFor(name, hidden)).components, "storefront")?.versions;
+  expect(await versionsFor("lea")).toBeUndefined();
+  expect(await versionsFor("sam")).toMatchObject({ live: version("c3") });
+});
+
+it("shows no versions where nothing has a preview", async () => {
+  const { components } = await shopFor("lea", {
+    [`${shop}/components/storefront.yaml`]: {
+      type: "web-app",
+      repository,
+      runs: "paid",
+      uses: [],
+    },
+  });
+  expect(partOf(components, "storefront")).not.toHaveProperty("versions");
+});
+
+const retired = { on: "2026-12-20", until: "2027-01-19", by: "lea" };
+const paid = { type: "database", gigabytes: 5, runs: "paid" };
+
+it("counts what runs, and nothing that is retired", async () => {
+  const costOf = async (changes: Changes) => (await shopFor("lea", changes)).cost;
+  const path = `${shop}/resources/shop-db.yaml`;
+  expect(await costOf({ [path]: paid })).toBe(9);
+  expect(await costOf({ [path]: { ...paid, retired } })).toBe(0);
+  const project = { owner: "lea", members: {}, privacy: "public", runs: "cloud", retired };
+  expect(await costOf({ [path]: paid, [`${shop}/project.yaml`]: project })).toBe(0);
+});
+
+it("says until when what is retired can come back", async () => {
+  const seen = async (until: string) =>
+    (
+      await shopFor("lea", {
+        [`${shop}/resources/shop-db.yaml`]: { ...paid, retired: { ...retired, until } },
+      })
+    ).resources[0]?.retired;
+  expect(await seen("2026-12-29")).toMatchObject({ until: "2026-12-29", comesBack: true });
+  expect(await seen("2026-12-28")).toMatchObject({ comesBack: false });
+});
+
+it("names the files with a mistake to who can change them, and to nobody else", async () => {
+  const broken = { [`${shop}/components/orders.yaml`]: { type: "shop" } };
+  const faultsFor = async (name: string) => (await projectsOf(name, broken)).faults;
+  const fault = { path: `${shop}/components/orders.yaml`, project: "shop" };
+  expect(await faultsFor("lea")).toEqual([{ ...fault, text: expect.any(String) }]);
+  expect(await faultsFor("kim")).toEqual([]);
+});
+
+it("tells who may only look that a project is partly read, without the file", async () => {
+  const broken = { [`${shop}/components/orders.yaml`]: { type: "shop" } };
+  for (const name of ["lea", "sam", "kim"]) {
+    expect(await shopFor(name)).toMatchObject({ partlyRead: false });
+    expect(await shopFor(name, broken)).toMatchObject({ partlyRead: true });
+  }
+});
+
+it("tells who may move a version of a component", async () => {
+  const mayMove = async (name: string, changes: Changes = {}) => {
+    const versionsFound = partOf((await shopFor(name, changes)).components, "storefront")?.versions;
+    return typeof versionsFound === "object" && versionsFound.mayMove;
+  };
+  expect(await mayMove("lea")).toBe(true);
+  expect(await mayMove("sam")).toBe(true);
+  expect(await mayMove("kim")).toBe(false);
+  expect(await mayMove("sam", { [`${shop}/components/orders.yaml`]: {} })).toBe(false);
+});
+
+it("tells which components can have an endpoint", async () => {
+  const { components } = await shopFor("lea", {
+    [`${shop}/components/mailer.yaml`]: {
+      type: "background-job",
+      image: "a.example/b:1",
+      runs: "paid",
+    },
+  });
+  expect(components.map(({ name, canHaveEndpoint }) => [name, canHaveEndpoint])).toEqual([
+    ["mailer", false],
+    ["orders", true],
+    ["storefront", true],
+  ]);
+});
+
+it("gives who runs the platform every fault, also of a project that nobody owns", async () => {
+  const seen = answer(
+    await platform(
+      example({ "projects/lost/project.yaml": { privacy: "public" }, "people/noa.yaml": "none" }),
+      as("sam"),
+    ),
+  );
+  expect(seen.faults).toEqual([
+    { path: "people/noa.yaml", text: expect.any(String) },
+    { path: "projects/lost/project.yaml", project: "lost", text: expect.any(String) },
+  ]);
+});
+
+it("tells people about themselves", async () => {
+  const about = async (name: string, changes?: Changes) =>
+    answer(await me(example(changes), as(name)));
+  expect(await about("lea", { [`${shop}/resources/shop-db.yaml`]: paid })).toEqual({
+    name: "lea",
+    runsPlatform: false,
+    limits: { projects: 5, cost: 25 },
+    projects: 1,
+    cost: 9,
+  });
+  expect(await about("sam")).toEqual({ name: "sam", runsPlatform: true, projects: 2, cost: 0 });
+  const broken = { [`${shop}/components/orders.yaml`]: {} };
+  expect(await about("lea", broken)).not.toHaveProperty("cost");
+});
+
+it("shows the platform only to who runs it", async () => {
+  expect(await platform(example(), as("lea"))).toMatchObject({
+    title: "You do not run the platform",
+  });
+  const seen = answer(await platform(example(), as("sam")));
+  expect(seen).toMatchObject({
+    domains: ["example.com"],
+    limits: { projects: 5, cost: 25 },
+    retiredDays: 30,
+    people: [
+      { name: "kim", limits: { projects: 1, cost: 10 } },
+      { name: "lea", limits: { projects: 5, cost: 25 } },
+      { name: "sam", runsPlatform: true },
+    ],
+  });
+  expect(seen.places.map(({ id, components, resources }) => [id, components, resources])).toEqual([
+    ["home", 0, 0],
+    ["cloud", 3, 1],
+    ["paid", 0, 0],
+  ]);
+  expect(partOf(seen.places, "Google Cloud")?.offers).toContainEqual({
+    type: "database",
+    name: "Database",
+    cost: 9,
+  });
+});
+
+it("says why nothing can be read", async () => {
+  const changes = [{}, { "platform.yaml": "none" }];
+  for (const read of [me, projects, platform]) {
+    for (const change of changes) {
+      const found = await read(example(change), as("nobody"));
+      expect(found).toMatchObject({ title: "nobody has no access yet" });
+      expect(found).not.toHaveProperty("detail");
+    }
+    expect(await read(example({ "platform.yaml": "none" }), as("lea"))).toMatchObject({
+      title: "platform.yaml has a mistake",
+    });
+  }
+});
