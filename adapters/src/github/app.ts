@@ -10,10 +10,8 @@ export type May = "read" | "write";
 
 export type KeptKeys = Map<string, { token: string; until: number }>;
 
-export interface KeySetting {
+export interface KeysSetting {
   app: App;
-  repository: string;
-  may: May;
   kept: KeptKeys;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   tell?: (told: Told) => void;
@@ -26,10 +24,12 @@ const keptFor = 10 * minute;
 const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
 const url = { alphabet: "base64url", omitPadding: true } as const;
 
+const toRead = { contents: "read", pull_requests: "read", checks: "read", statuses: "read" };
 const permissions = {
-  read: { contents: "read", pull_requests: "read", checks: "read", statuses: "read" },
+  read: toRead,
   write: { contents: "write", pull_requests: "write", checks: "read", statuses: "read" },
 } satisfies Record<May, object>;
+const everywhere = { ...toRead, deployments: "read" };
 
 const lengthOf = (size: number) => [0x82, size >> 8, size & 0xff];
 const rsaVersionAndName = [
@@ -64,51 +64,47 @@ async function signedBy({ id, privateKey }: App, now: number): Promise<string> {
   return `${text}.${new Uint8Array(signature).toBase64(url)}`;
 }
 
-export function keyOf({
+export function keysOf({
   app,
-  repository,
-  may,
   kept,
   fetch = (address, init) => globalThis.fetch(address, init),
   tell,
   now = Date.now,
   patience = 10_000,
-}: KeySetting): () => Promise<string> {
-  const place = `${app.id} ${app.installation} ${repository}`;
-  let own: string | undefined;
+}: KeysSetting): (may: May, repository?: string) => () => Promise<string> {
+  let signed: Promise<string> | undefined;
 
-  async function made(): Promise<string> {
+  async function made(asked: object): Promise<string> {
+    signed ??= signedBy(app, now());
     const response = await fetch(
       `https://api.github.com/app/installations/${app.installation}/access_tokens`,
       {
         method: "POST",
         headers: {
           Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${await signedBy(app, now())}`,
+          Authorization: `Bearer ${await signed}`,
           "Content-Type": "application/json",
           "User-Agent": "atrium",
         },
-        body: JSON.stringify({
-          repositories: [repository.split("/")[1]],
-          permissions: permissions[may],
-        }),
+        body: JSON.stringify(asked),
         signal: AbortSignal.timeout(patience),
       },
     );
     if (!response.ok) {
       await response.body?.cancel();
-      throw new GitHubFault(`GitHub gave the App no key: ${response.status}`);
+      const type = response.status === 422 ? "FORBIDDEN" : undefined;
+      throw new GitHubFault(`GitHub gave the App no key: ${response.status}`, type);
     }
     const { token } = (await response.json()) as { token?: unknown };
     if (typeof token !== "string") throw new GitHubFault("GitHub gave the App no key");
     return token;
   }
 
-  async function timed(): Promise<string> {
+  async function timed(asked: object): Promise<string> {
     const start = performance.now();
     const passed = () => Math.round(performance.now() - start);
     try {
-      const token = await made();
+      const token = await made(asked);
       tell?.({ doing: "key", milliseconds: passed() });
       return token;
     } catch (error) {
@@ -117,12 +113,20 @@ export function keyOf({
     }
   }
 
-  return async () => {
-    if (own) return own;
-    const known = may === "read" ? kept.get(place) : undefined;
-    if (known && known.until > now()) return known.token;
-    own = await timed();
-    if (may === "read") kept.set(place, { token: own, until: now() + keptFor });
-    return own;
+  return (may, repository) => {
+    const place = `${app.id} ${app.installation} ${repository ?? "*"}`;
+    const asked =
+      repository === undefined
+        ? { permissions: everywhere }
+        : { repositories: [repository.split("/")[1]], permissions: permissions[may] };
+    let own: string | undefined;
+    return async () => {
+      if (own) return own;
+      const known = may === "read" ? kept.get(place) : undefined;
+      if (known && known.until > now()) return known.token;
+      own = await timed(asked);
+      if (may === "read") kept.set(place, { token: own, until: now() + keptFor });
+      return own;
+    };
   };
 }

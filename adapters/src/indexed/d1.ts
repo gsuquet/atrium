@@ -1,4 +1,11 @@
-import type { Change, Json, Listed, Snapshot, Versions } from "@atrium/core";
+import {
+  type Change,
+  type Json,
+  type Listed,
+  type Snapshot,
+  unreadVersions,
+  type Versions,
+} from "@atrium/core";
 import type { Database, Statement } from "../database.ts";
 
 export interface State {
@@ -15,20 +22,22 @@ export interface KeptFiles extends Snapshot {
 export interface FoundChange {
   change: Change;
   isOpen: boolean;
+  repository?: string | null | undefined;
 }
 
-interface ListedChange extends FoundChange {
+export interface ListedChange extends FoundChange {
   repository: string | null;
 }
 
 export interface Before {
   revision?: string;
   repositories: string[];
-  changes: readonly FoundChange[];
+  changes: readonly ListedChange[];
 }
 
 export interface Refreshed {
   askedAt: number;
+  isWhole: boolean;
   works: boolean;
   isMoving: boolean;
   files?: KeptFiles | undefined;
@@ -48,11 +57,13 @@ export interface Kept {
   changes(asked: Listed): Promise<Change[]>;
   versions(repositories: readonly string[]): Promise<Map<string, Versions | undefined>>;
   before(): Promise<Before>;
+  settled(ids: readonly string[]): Promise<{ id: string; isMerged: boolean }[]>;
   claim(now: number, pause: number): Promise<boolean>;
   mayPress(person: string, minute: number, most: Most): Promise<boolean>;
   keepSaved(saved: { change: Change; repository?: string }, now: number): Promise<void>;
   keepMoving(now: number): Promise<void>;
-  keepVersions(versions: ReadonlyMap<string, Versions | undefined>): Promise<void>;
+  keepVersions(versions: ReadonlyMap<string, Versions | undefined>, askedAt: number): Promise<void>;
+  keepUnread(repositories: readonly string[]): Promise<void>;
   keep(refreshed: Refreshed): Promise<void>;
 }
 
@@ -70,13 +81,14 @@ const tables = [
   "CREATE UNIQUE INDEX IF NOT EXISTS changes_1_by_id ON changes_1 (place, id)",
   "CREATE INDEX IF NOT EXISTS changes_1_open ON changes_1 (place) WHERE isOpen = 1",
   "CREATE TABLE IF NOT EXISTS lists_1 (place TEXT PRIMARY KEY, changes TEXT NOT NULL) WITHOUT ROWID",
-  `CREATE TABLE IF NOT EXISTS versions_1 (
+  `CREATE TABLE IF NOT EXISTS versions_2 (
     place TEXT NOT NULL, repository TEXT NOT NULL, versions TEXT,
     PRIMARY KEY (place, repository)
   ) WITHOUT ROWID`,
-  `CREATE TABLE IF NOT EXISTS state_1 (
+  `CREATE TABLE IF NOT EXISTS state_2 (
     place TEXT PRIMARY KEY, triedAt INTEGER NOT NULL, readAt INTEGER NOT NULL DEFAULT 0,
-    movedAt INTEGER NOT NULL DEFAULT 0, works INTEGER NOT NULL DEFAULT 0
+    movedAt INTEGER NOT NULL DEFAULT 0, works INTEGER NOT NULL DEFAULT 0,
+    askedAt TEXT NOT NULL DEFAULT '{}'
   ) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS presses_1 (
     place TEXT NOT NULL, person TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL,
@@ -85,12 +97,13 @@ const tables = [
   ) WITHOUT ROWID`,
 ];
 
+const everywhere = "changes";
 const lastListed = 300;
 const mostLetters = 500_000;
 
 const numberIn = (id: string) => Number(/\d{1,15}$/.exec(id)?.[0] ?? 0);
 
-const rowOf = ({ change, isOpen, repository }: FoundChange & { repository?: string }) => {
+const rowOf = ({ change, isOpen, repository }: FoundChange) => {
   const own = change.state === "merged" ? change.repository : undefined;
   return JSON.stringify({
     number: numberIn(change.id),
@@ -149,7 +162,15 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
   }
 
   const isLast = (askedAt: string) =>
-    `NOT EXISTS (SELECT 1 FROM state_1 WHERE place = ?1 AND readAt > ${askedAt})`;
+    `NOT EXISTS (SELECT 1 FROM state_2 WHERE place = ?1 AND readAt > ${askedAt})`;
+
+  const isLastOf = (about: string, askedAt: string) =>
+    `NOT EXISTS (SELECT 1 FROM state_2, json_each(state_2.askedAt) AS asked
+      WHERE state_2.place = ?1 AND asked.key = ${about} AND asked.value > ${askedAt})`;
+
+  const isLastFor = (repository: string, askedAt: string) =>
+    `CASE WHEN ${repository} IS NULL THEN ${isLast(askedAt)}
+      ELSE ${isLastOf(`'${everywhere}'`, askedAt)} END`;
 
   const writeFiles = ({ revision, documents, repositories }: KeptFiles, askedAt: number) =>
     ask(
@@ -171,15 +192,15 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       value ->> '$.change.pressed.by', value ->> '$.change.pressed.project',
       value ->> '$.repository', value ->> '$.change.state', value ->> '$.isOpen',
       value -> '$.change'
-    FROM json_each(?2)`;
+    FROM json_each(?2) AS one`;
 
   const writeChanges = (all: readonly FoundChange[], askedAt: number) =>
     inParts(all.map(rowOf)).map((part) =>
       ask(
-        `${addChanges} WHERE ${isLast("?3")}
+        `${addChanges} WHERE ${isLastFor("one.value ->> '$.repository'", "?3")}
         ON CONFLICT (place, id) DO UPDATE SET state = excluded.state, isOpen = excluded.isOpen,
           change = excluded.change, repository = COALESCE(excluded.repository, repository)
-        WHERE changes_1.state <> 'merged'
+        WHERE (changes_1.state <> 'merged' OR (changes_1.isOpen = 1 AND excluded.state = 'merged'))
           AND (excluded.change <> changes_1.change OR excluded.isOpen <> changes_1.isOpen)`,
         part,
         askedAt,
@@ -198,7 +219,8 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
           ORDER BY at DESC, number DESC, id DESC ROWS UNBOUNDED PRECEDING
         ) AS size
         FROM (
-          SELECT * FROM changes_1 WHERE place = ?1
+          SELECT * FROM changes_1
+          WHERE place = ?1 AND length(CAST(change AS BLOB)) <= ?3
           ORDER BY at DESC, number DESC, id DESC LIMIT ?2
         )
       )
@@ -211,7 +233,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
   const removeChanges = (gone: readonly string[], askedAt: number) =>
     ask(
       `DELETE FROM changes_1 WHERE place = ?1 AND id IN (SELECT value FROM json_each(?2))
-        AND ${isLast("?3")}`,
+        AND ${isLastFor("repository", "?3")}`,
       JSON.stringify(gone),
       askedAt,
     );
@@ -223,23 +245,35 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       ),
     );
 
-  const addVersions = `INSERT INTO versions_1 (place, repository, versions)
+  const addVersions = `INSERT INTO versions_2 (place, repository, versions)
     SELECT ?1, value ->> '$.repository', NULLIF(value -> '$.versions', 'null')
-    FROM json_each(?2)`;
+    FROM json_each(?2) AS one`;
 
   const writeVersions = (all: NonNullable<Refreshed["versions"]>, askedAt: number) =>
     rowsOfVersions(all).map((part) =>
       ask(
-        `${addVersions} WHERE ${isLast("?3")}
+        `${addVersions} WHERE ${isLastOf("one.value ->> '$.repository'", "?3")}
         ON CONFLICT (place, repository) DO UPDATE SET versions = excluded.versions
-        WHERE excluded.versions IS NOT versions_1.versions`,
+        WHERE excluded.versions IS NOT versions_2.versions`,
         part,
         askedAt,
       ),
     );
 
+  const latest = (asked: string) => `(
+    SELECT json_group_object(key, latest) FROM (
+      SELECT key, MAX(value) AS latest FROM (
+        SELECT key, value FROM json_each(state_2.askedAt)
+        UNION ALL SELECT key, value FROM json_each(${asked})
+      ) GROUP BY key
+    )
+  )`;
+
+  const askedOf = (all: readonly string[], askedAt: number) =>
+    JSON.stringify(Object.fromEntries(all.map((one) => [one, askedAt])));
+
   const nowMoving = (now: number) =>
-    ask("UPDATE state_1 SET movedAt = MAX(movedAt, ?2) WHERE place = ?1", now);
+    ask("UPDATE state_2 SET movedAt = MAX(movedAt, ?2) WHERE place = ?1", now);
 
   const askForList = () => ask("SELECT changes FROM lists_1 WHERE place = ?1");
 
@@ -252,7 +286,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
     async read() {
       const [files, states] = await run([
         ask("SELECT revision, documents FROM files_1 WHERE place = ?1"),
-        ask("SELECT triedAt, readAt, movedAt, works FROM state_1 WHERE place = ?1"),
+        ask("SELECT triedAt, readAt, movedAt, works FROM state_2 WHERE place = ?1"),
       ]);
       const [file] = (files?.results ?? []) as { revision: string; documents: string }[];
       const [state] = (states?.results ?? []) as (Omit<State, "works"> & { works: number })[];
@@ -285,7 +319,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
     },
     async versions(repositories) {
       const found = await rows<{ repository: string; versions: string | null }>(
-        ask("SELECT repository, versions FROM versions_1 WHERE place = ?1"),
+        ask("SELECT repository, versions FROM versions_2 WHERE place = ?1"),
       );
       const asked = found.filter(({ repository }) => repositories.includes(repository));
       return new Map(
@@ -299,12 +333,21 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       const [files, list, open] = await run([
         ask("SELECT revision, repositories FROM files_1 WHERE place = ?1"),
         askForList(),
-        ask("SELECT change FROM changes_1 WHERE place = ?1 AND isOpen = 1"),
+        ask("SELECT change, repository FROM changes_1 WHERE place = ?1 AND isOpen = 1"),
       ]);
       const last = listed(list);
       const isListed = new Set(last.map(({ change }) => change.id));
-      const older = ((open?.results ?? []) as { change: string }[])
-        .map(({ change }) => ({ change: JSON.parse(change) as Change, isOpen: true }))
+      const older = (
+        (open?.results ?? []) as {
+          change: string;
+          repository: string | null;
+        }[]
+      )
+        .map(({ change, repository }) => ({
+          change: JSON.parse(change) as Change,
+          isOpen: true,
+          repository,
+        }))
         .filter(({ change }) => !isListed.has(change.id));
       const [file] = (files?.results ?? []) as { revision: string; repositories: string }[];
       return {
@@ -313,12 +356,22 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
         changes: [...last, ...older],
       };
     },
+    async settled(ids) {
+      const found = await rows<{ id: string; state: string }>(
+        ask(
+          `SELECT id, state FROM changes_1
+          WHERE place = ?1 AND id IN (SELECT value FROM json_each(?2)) AND isOpen = 0`,
+          JSON.stringify(ids),
+        ),
+      );
+      return found.map(({ id, state }) => ({ id, isMerged: state === "merged" }));
+    },
     claim: (now, pause) =>
       changed(
         ask(
-          `INSERT INTO state_1 (place, triedAt) VALUES (?1, ?2)
+          `INSERT INTO state_2 (place, triedAt) VALUES (?1, ?2)
           ON CONFLICT (place) DO UPDATE SET triedAt = excluded.triedAt
-          WHERE state_1.triedAt <= ?3`,
+          WHERE state_2.triedAt <= ?3`,
           now,
           now - pause,
         ),
@@ -358,14 +411,21 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
     async keepMoving(now) {
       await run([nowMoving(now)]);
     },
-    async keepVersions(versions) {
-      await run(
-        rowsOfVersions(versions).map((part) =>
-          ask(`${addVersions} WHERE true ON CONFLICT (place, repository) DO NOTHING`, part),
+    async keepVersions(versions, askedAt) {
+      await run([
+        ...writeVersions(versions, askedAt),
+        ask(
+          `UPDATE state_2 SET askedAt = ${latest("?2")} WHERE place = ?1`,
+          askedOf([...versions.keys()], askedAt),
         ),
-      );
+      ]);
     },
-    async keep({ askedAt, works, isMoving, files, changes, gone, versions }) {
+    async keepUnread(repositories) {
+      const all = new Map(repositories.map((repository) => [repository, unreadVersions]));
+      const add = `${addVersions} WHERE true ON CONFLICT (place, repository) DO NOTHING`;
+      await run(rowsOfVersions(all).map((part) => ask(add, part)));
+    },
+    async keep({ askedAt, isWhole, works, isMoving, files, changes, gone, versions }) {
       await run([
         ...(files ? [writeFiles(files, askedAt)] : []),
         ...writeChanges(changes, askedAt),
@@ -373,15 +433,22 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
         ...(changes.length + gone.length > 0 ? [listChanges()] : []),
         ...(versions ? writeVersions(versions, askedAt) : []),
         ask(
-          `INSERT INTO state_1 (place, triedAt, readAt, movedAt, works) VALUES (?1, ?2, ?2, ?3, ?4)
-          ON CONFLICT (place) DO UPDATE SET triedAt = MAX(state_1.triedAt, excluded.triedAt),
-            readAt = excluded.readAt, works = excluded.works,
-            movedAt = CASE WHEN state_1.movedAt > excluded.readAt THEN state_1.movedAt
-              ELSE excluded.movedAt END
-          WHERE excluded.readAt >= state_1.readAt`,
+          `INSERT INTO state_2 (place, triedAt, readAt, movedAt, works, askedAt)
+          VALUES (?1, ?2, ?2, ?3, ?4, ?5)
+          ON CONFLICT (place) DO UPDATE SET triedAt = MAX(state_2.triedAt, excluded.triedAt),
+            readAt = MAX(state_2.readAt, excluded.readAt),
+            works = CASE WHEN excluded.readAt >= state_2.readAt THEN excluded.works
+              ELSE state_2.works END,
+            movedAt = CASE WHEN state_2.movedAt > excluded.readAt
+                OR state_2.readAt > excluded.readAt THEN state_2.movedAt
+              WHEN ?6 = 0 THEN MAX(state_2.movedAt, excluded.movedAt)
+              ELSE excluded.movedAt END,
+            askedAt = ${latest("excluded.askedAt")}`,
           askedAt,
           isMoving ? askedAt : 0,
           works ? 1 : 0,
+          askedOf([...(isWhole ? [everywhere] : []), ...(versions?.keys() ?? [])], askedAt),
+          isWhole ? 1 : 0,
         ),
       ]);
     },

@@ -19,8 +19,8 @@ const pressed: Pressed = {
 
 const garden = "projects/garden/project.yaml";
 const minutes = (count: number) => count * 60_000;
-const first = { isFirst: true, waiting: [], settled: [], repositories: [] };
-const again = { isFirst: false, waiting: [], settled: [], repositories: [] };
+const first = { isFirst: true, waiting: [], settled: async () => [], repositories: [] };
+const again = { isFirst: false, waiting: [], settled: async () => [], repositories: [] };
 
 function connect(start: GitHubStart = { checks: ["types"] }) {
   const github = exampleGitHub({
@@ -113,14 +113,14 @@ describe("The last changes, for the index", () => {
     await press();
     const [pull] = github.pulls;
     if (!pull) throw new Error("No pull request");
-    const asked = { ...again, settled: [{ id: "1", isMerged: false }] };
+    const asked = { ...again, settled: async () => [{ id: "1", isMerged: false }] };
     pull.state = "CLOSED";
     expect((await lately(asked)).changes).toEqual([]);
     pull.state = "OPEN";
     expect((await lately(asked)).changes).toHaveLength(1);
     github.finishChecks("1");
     expect((await lately(asked)).changes).toMatchObject([{ change: { state: "merged" } }]);
-    const merged = { ...again, settled: [{ id: "1", isMerged: true }] };
+    const merged = { ...again, settled: async () => [{ id: "1", isMerged: true }] };
     expect((await lately(merged)).changes).toEqual([]);
   });
 
@@ -251,7 +251,7 @@ describe("What stopped and stays open on GitHub", () => {
     all.github.finishChecks("1");
     for (let made = 0; made < 6; made += 1) all.github.push({ "people/kim.yaml": `${made}\n` });
     all.github.wait(minutes(5));
-    const settled = [{ id: "1", isMerged: true }];
+    const settled = async () => [{ id: "1", isMerged: true }];
     await (await all.lately({ ...again, settled })).tidy();
     expect(all.github.pulls[0]?.state).toBe("OPEN");
   });

@@ -86,6 +86,19 @@ it("leaves the versions to Git when it cannot show them", async () => {
   expect(root.textContent).not.toContain("is live");
 });
 
+it("says what to do when the repository does not name the project", async () => {
+  const { adapters, visit } = atrium();
+  const { versions } = adapters.code;
+  adapters.code.versions = async (repositories) => {
+    const found = [...(await versions(repositories))];
+    const belongsTo = { projects: [], file: "names.yaml" };
+    return new Map(found.map(([name, one]) => [name, { ...one, belongsTo }]));
+  };
+  const root = visit(`${storefront}/versions`);
+  await see(root, "does not name shop as its project. Add shop to names.yaml there first.");
+  noPress(root, "Put it live");
+});
+
 it("reads the versions again when they could not be read, and keeps your place", async () => {
   const { adapters, visit } = atrium();
   const { versions } = adapters.code;
@@ -225,6 +238,30 @@ it("shows the mistake in its file", async () => {
   }).visit(storefront);
   await see(root, "Its file has a mistake", path, "Correct it in Git");
   expect(hrefOf(root, "Back to shop")).toBe("/projects/shop");
+});
+
+it("does not call a version live while nothing reports about it", async () => {
+  const { visit, walk, adapters } = atrium();
+  adapters.delivery.progress = async () => new Map();
+  await walk("live", { what: "storefront", version: "c4" });
+  const root = visit(`${storefront}/versions`);
+  await see(root, "No word yet", "Nothing says yet whether it runs", "Live before");
+  expect(root.textContent).not.toContain("Going live");
+});
+
+it("does not say that nothing runs when nobody can know", async () => {
+  const { visit, walk, adapters } = atrium();
+  adapters.delivery.progress = async () => new Map();
+  await walk("live", { what: "storefront", version: "c4" });
+  const { changes } = adapters.code;
+  adapters.code.changes = async (asked) =>
+    (await changes(asked)).map((change) => ({
+      ...change,
+      pressed: { ...change.pressed, path: "component" },
+    }));
+  const root = visit(`${storefront}/versions`);
+  await see(root, "Nothing says yet whether it runs");
+  expect(root.textContent).not.toContain("Nothing runs on Live");
 });
 
 it("says nothing is here for what does not exist or may not be seen", async () => {

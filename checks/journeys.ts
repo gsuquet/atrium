@@ -31,6 +31,7 @@ const says = (page: Page, words: string) =>
   page.waitForFunction((expected) => document.body.textContent?.includes(expected), {}, words);
 
 async function tabTo(page: Page, name: string) {
+  await says(page, name);
   for (let presses = 0; presses < 60; presses++) {
     await page.keyboard.press("Tab");
     const focused = await page.evaluate(() => {

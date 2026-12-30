@@ -118,7 +118,8 @@ const plainVersion = <T extends Version>(version: T): T => ({
   note: plain(version.note),
 });
 
-const plainVersions = ({ live, previews, older }: Versions): Versions => ({
+const plainVersions = ({ live, previews, older, ...about }: Versions): Versions => ({
+  ...about,
   ...(live ? { live: plainVersion(live) } : {}),
   previews: previews.map(plainVersion),
   older: older.map(plainVersion),

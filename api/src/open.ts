@@ -4,7 +4,7 @@ import {
   createGitHub,
   isKey,
   type KeptKeys,
-  keyOf,
+  keysOf,
   type Told,
 } from "@atrium/adapters/github";
 import { createIndexed, type Database, keptInD1 } from "@atrium/adapters/indexed";
@@ -61,17 +61,26 @@ function indexOf(
   behind: Behind,
 ) {
   const fetch = given ? { fetch: given } : {};
-  const keyTo = (may: "read" | "write") =>
-    keyOf({ app, repository, may, kept: memory.keys, tell, ...fetch });
-  const { code, lately } = createGitHub({
-    token: keyTo("read"),
-    tokenToWrite: keyTo("write"),
+  const keyTo = keysOf({ app, kept: memory.keys, tell, ...fetch });
+  const { code, lately, readVersions } = createGitHub({
+    token: keyTo("read", repository),
+    tokenToWrite: keyTo("write", repository),
+    components: {
+      token: keyTo("read"),
+      tokenToWriteIn: (address) => keyTo("write", address),
+    },
     repository,
     tell,
     alone: true,
     ...fetch,
   });
-  return createIndexed({ source: code, lately, kept: keptInD1(index, repository, tell), behind });
+  return createIndexed({
+    source: code,
+    lately,
+    readVersions,
+    kept: keptInD1(index, repository, tell),
+    behind,
+  });
 }
 
 export async function refreshIndex(

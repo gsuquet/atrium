@@ -38,8 +38,9 @@ What these ports promise, beyond what the contract tests can check:
 
 * The API tells the core who is signed in. The core alone decides what they may do, before `code` saves anything.
 * `sign-in` only knows who may come in now. Who left is unknown at once, or within minutes when the tool keeps a copy.
-* A copy is good enough for a page, never for a press. A `code` adapter that shows a copy gives the tool itself
-  for a press, and says when a person pressed too often.
+* A copy is good enough for a page, never for a press. Versions are checked on the copy first, so `save` checks them again
+  in the tool itself: the project, what is live, and whether the preview is ready.
+  A `code` adapter that shows a copy gives the tool itself for a press, and says when a person pressed too often.
 * An adapter answers or gives up in time. The core has no clock, so it would wait forever.
 * The changes are found in the tool, not in memory, so that a restart loses nothing.
 * When Git refuses a change, the adapter says so. Git refuses Atrium then, not the person: it cannot tell people apart.
@@ -48,8 +49,8 @@ What these ports promise, beyond what the contract tests can check:
 * The older versions come newest first, as many as the tool gives without delay.
 
 GitHub is the first real `code` adapter. It reads the files, saves a change and follows it.
-[Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how. It knows no versions yet, so Put it live
-and Go back a version wait for the first project with previews. The first `sign-in` adapter is GitHub without teams:
+[Decision 6](../decisions/0006-one-pull-request-for-each-change.md) says how, and
+[decision 11](../decisions/0011-versions-live-in-their-repository.md) says how it moves versions. The first `sign-in` adapter is GitHub without teams:
 whoever may write to the repository of the projects comes in, and has no group. The second is Cloudflare Access: Atrium
 checks the pass that it gives to each request, and knows the name of each e-mail address. The names are a setting,
 because the files in Git are public and an address is not. The groups come from the `groups` claim, when the sign-in
@@ -184,7 +185,7 @@ flowchart LR
 
 * **What Atrium saves shows at once.** What somebody changes in Git by hand shows within 5 minutes.
 * **A press never trusts the copy.** It refreshes the index first, checks the rights and the change on that, and the
-  change goes in only if Git is still the same.
+  change goes in only if Git is still the same. Versions are checked on the copy, and again in their own repository.
 * **A page still opens when GitHub is away.** After 15 minutes without a refresh, the status says that GitHub does not
   work.
 * **One person cannot use up what GitHub allows.** A page asks GitHub nothing, and a person can press 10 times a
@@ -279,9 +280,9 @@ merges with the key of its own GitHub App. The change says who pressed. Nobody n
   groups and the files as they are then. With one key for everybody, GitHub cannot tell who pressed.
 * **GitHub checks the change, not the person.** It merges only when the required checks of the repository pass, so they
   have to hold even if Atrium is wrong. The cluster checks its quotas again.
-* **A repository of a component still needs a rule.** Whoever may change a project can name any repository that no other
-  project uses. Today the key of Atrium opens the repository of the projects only. Before Put it live works on GitHub,
-  a repository has to name its project in a small file of its own.
+* **A repository says whose it is.** Whoever may change a project can name any repository that no other project uses. So
+  a repository names its projects too, in a small file of its own, and Atrium moves its versions only when the two
+  agree. [How to let Atrium put a component live](../how-to/how-to-put-a-component-live.md) shows that file.
 * **An agent only prepares.** It cannot press, nor add a passkey.
 
 ## Words

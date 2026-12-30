@@ -22,6 +22,7 @@ export const versions: ReadonlyMap<string, Versions> = new Map([
   [
     storefront,
     {
+      belongsTo: { projects: ["shop", "blog"], file: "names.yaml" },
       live: { id: "r3", name: "delivery-dates", note: "Dates" },
       previews: [
         preview("p1", "gift-cards", { address: "https://gift-cards.example.com" }),
@@ -35,6 +36,10 @@ export const versions: ReadonlyMap<string, Versions> = new Map([
         { id: "r1", name: "faster-images", note: "Images" },
       ],
     },
+  ],
+  [
+    "code.example.com/lea/orders",
+    { belongsTo: { projects: ["shop"], file: "names.yaml" }, previews: [], older: [] },
   ],
 ]);
 

@@ -120,8 +120,11 @@ export const people: People = {
   mia: ["makers"],
 };
 
+export const file = "atrium.yaml";
+
 export const versions: Readonly<Record<string, Versions>> = {
   "code.example.com/lea/storefront": {
+    belongsTo: { projects: ["shop"], file },
     live: { name: "delivery-dates", note: "Shows when an order arrives", id: "c3" },
     previews: [
       {
@@ -149,6 +152,7 @@ export const versions: Readonly<Record<string, Versions>> = {
     ],
   },
   "code.example.com/lea/orders": {
+    belongsTo: { projects: ["shop"], file },
     live: { name: "first-orders", note: "Takes orders", id: "o1" },
     previews: [
       {
@@ -163,6 +167,7 @@ export const versions: Readonly<Record<string, Versions>> = {
     older: [],
   },
   "code.example.com/sam/site": {
+    belongsTo: { projects: ["blog"], file },
     live: { name: "first-notes", note: "Notes and articles", id: "s2" },
     previews: [],
     older: [{ name: "hello", note: "One page", id: "s1" }],

@@ -22,9 +22,9 @@ and you can still change Git yourself.
 > [!NOTE]
 > Atrium is at its second step. The website shows your projects and walks the first eight paths, from Start a project to
 > Retire something, with pretend tools. The API can make a real commit on GitHub for a request that brings its own
-> GitHub key, or for a person who signs in, with a GitHub App of its own. Nothing is built or deployed for a project
-> yet. The CLI shows which tool is behind each part of Atrium,
-> and whether it works.
+> GitHub key, or for a person who signs in, with a GitHub App of its own. It can put a
+> version of a component live there, and bring an older one back. Nothing is built or deployed for a project yet. The
+> CLI shows which tool is behind each part of Atrium, and whether it works.
 
 ```mermaid
 flowchart LR
@@ -178,6 +178,8 @@ docs/          how-to guides, explanations, and one page for each big decision
 * [How to put Atrium online](docs/how-to/how-to-put-atrium-online.md): connect Cloudflare, and time a real commit.
 * [How to let Atrium write alone](docs/how-to/how-to-let-atrium-write-alone.md): the sign-in, the passkeys and the
   GitHub App.
+* [How to put a component live](docs/how-to/how-to-put-a-component-live.md): the small file, the rules and the check of
+  its repository.
 * [About the architecture](docs/explanation/about-architecture.md): the core, its ports, and the words Atrium uses.
 * [About the checks](docs/explanation/about-checks.md): what every change must pass.
 * [Decisions](docs/decisions/): one short page for each big choice.
