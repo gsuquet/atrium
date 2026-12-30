@@ -26,7 +26,7 @@ var (
 	errByAPerson    = errors.New("Only you can sign in. Run this yourself, in a terminal: atrium sign-in")
 	errNotPrivate   = errors.New("The CLI signs in only to an address that starts with https://")
 	errNoTerminal   = errors.New("This Atrium does not let a terminal sign in. The people who run it can allow it, as in “How to let Atrium write alone”")
-	errNotSignedIn  = errors.New("You are not signed in")
+	errNotSignedIn  = errors.New("This sign-in did not work")
 	metadataAddress = regexp.MustCompile(`(?i)\bresource_metadata="([^"]+)"`)
 	isAlphanumeric  = regexp.MustCompile(`^[A-Za-z0-9]`)
 )
@@ -90,7 +90,7 @@ func (c *cli) signIn() error {
 		return err
 	}
 	if before == nil && !c.isYours(place) {
-		return errNotSignedIn
+		return errNothingChanged
 	}
 	found, err := c.serviceOf(place, about)
 	if err != nil {
@@ -100,6 +100,11 @@ func (c *cli) signIn() error {
 	if err != nil {
 		return err
 	}
+	return heldBack(func() error { return c.takeUp(place, one) })
+}
+
+func (c *cli) takeUp(place string, one *session) (err error) {
+	var before *session
 	if one.Name, err = c.nameWith(one); err == nil {
 		before, err = c.replace(place, one)
 	}
@@ -257,6 +262,9 @@ func (c *cli) confirmed(from *service) (*session, error) {
 		"grant_type": {"authorization_code"}, "code": {code}, "client_id": {client},
 		"redirect_uri": {back}, "code_verifier": {secret},
 	})
+	if errors.Is(err, errOver) {
+		err = errRefused
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w. %w", errNotSignedIn, err)
 	}

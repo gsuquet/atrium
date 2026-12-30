@@ -24,6 +24,7 @@ var (
 	errTooLong        = errors.New("The keychain cannot keep the session: it is too long. Use Atrium in a browser")
 	errNotKept        = errors.New("The keychain did not keep the session")
 	errSilentKeychain = errors.New("The keychain does not answer. Unlock it, then try again")
+	errLockedKeychain = errors.New("The keychain is locked. Unlock it, then try again")
 	errBusy           = errors.New("Another atrium command is changing the session, and does not end. Try again when it has")
 	errNoLock         = errors.New("The CLI cannot make its lock in the cache folder of your account")
 )
@@ -74,9 +75,15 @@ func isNothingOnMac(err error) bool {
 	return errors.As(err, &found) && found.code == nothingOnMac
 }
 
-func isNothingOnLinux(err error) bool {
+func (l linuxKeychain) whyNothing(name string, err error) error {
 	var found failure
-	return errors.As(err, &found) && found == failure{code: nothingOnLinux}
+	if !errors.As(err, &found) || found != (failure{code: nothingOnLinux}) {
+		return err
+	}
+	if listed, err := l.tell("", "search", "--all", "service", keptAs, "address", name); err != nil || listed != "" {
+		return errLockedKeychain
+	}
+	return nil
 }
 
 func (t tool) tell(input string, args ...string) (string, error) {
@@ -149,10 +156,7 @@ func (m macKeychain) remove(name string) error {
 
 func (l linuxKeychain) read(name string) (string, error) {
 	kept, err := l.tell("", "lookup", "service", keptAs, "address", name)
-	if isNothingOnLinux(err) {
-		return "", nil
-	}
-	return opened(kept, err)
+	return opened(kept, l.whyNothing(name, err))
 }
 
 func (l linuxKeychain) write(name, secret string) error {
@@ -164,10 +168,7 @@ func (l linuxKeychain) write(name, secret string) error {
 
 func (l linuxKeychain) remove(name string) error {
 	_, err := l.tell("", "clear", "service", keptAs, "address", name)
-	if isNothingOnLinux(err) {
-		return nil
-	}
-	return err
+	return l.whyNothing(name, err)
 }
 
 func (noKeychain) read(string) (string, error) { return "", errNoKeychain }

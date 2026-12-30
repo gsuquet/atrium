@@ -26,7 +26,7 @@ echo "$*" >>"$(dirname "$0")/seen"
 case "$1" in
 store) cat >"$kept" ;;
 lookup) [ -f "$kept" ] || exit 1; cat "$kept" ;;
-clear) rm -f "$kept" ;;
+clear) [ -f "$kept" ] || exit 1; rm "$kept" ;;
 esac
 `
 
@@ -89,6 +89,13 @@ func TestAKeychainThatFailsIsNotAnEmptyOne(t *testing.T) {
 		stops(t, keychain.write("https://atrium.example.com", "secret"), "it is locked")
 		stops(t, keychain.remove("https://atrium.example.com"), "it is locked")
 	}
+}
+
+func TestALockedKeychainIsNotAnEmptyOne(t *testing.T) {
+	keychain, _ := keychainWith(t, "linux", "secret-tool", "#!/bin/sh\n[ \"$1\" = search ] || exit 1\necho '[/1]'\n")
+	_, err := keychain.read("https://atrium.example.com")
+	stops(t, err, "is locked")
+	stops(t, keychain.remove("https://atrium.example.com"), "is locked")
 }
 
 func TestAKeychainThatKeepsSomethingElseIsAFault(t *testing.T) {

@@ -307,7 +307,7 @@ func TestSignInTakesOnlyTheAnswerToItsOwnQuestion(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := closed(t)
 			_, err := f.runs(f.browser(change), true, "sign-in")
-			stops(t, err, "not signed in")
+			stops(t, err, "did not work")
 			f.keptNothing()
 		})
 	}
@@ -395,7 +395,7 @@ func TestSignInAsksFirstWhetherAnAddressIsYours(t *testing.T) {
 		person := typing(typed)
 		one := f.cli(person, person, true)
 		one.open = func(string) error { t.Error("it opened a browser"); return nil }
-		stops(t, one.run([]string{"sign-in"}), "not signed in")
+		stops(t, one.run([]string{"sign-in"}), "Nothing changed")
 		says(t, person.saw(), "no session for "+f.url)
 	}
 	f.signedIn()
@@ -410,7 +410,7 @@ func TestAnAnswerWithoutTheNameOfTheServiceIsRefusedWhenItPromisesOne(t *testing
 	f := closed(t)
 	f.metadata["authorization_response_iss_parameter_supported"] = true
 	_, err := f.runs(f.browser(nil), true, "sign-in")
-	stops(t, err, "not signed in")
+	stops(t, err, "did not work")
 	if _, err := f.runs(f.browser(func(back url.Values) { back.Set("iss", f.service) }), true, "sign-in"); err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,7 @@ var (
 	errNoService  = fmt.Errorf("%w: its sign-in service does not answer", errNoAnswer)
 	errNotRevoked = errors.New("The session is gone from this computer, but the sign-in service did not say that it ended. A copy of it works until it ends by itself")
 	errRefused    = errors.New("The sign-in service gave no session. Try again: atrium sign-in")
-	errOver       = fmt.Errorf("%w: the one you had is over", errRefused)
+	errOver       = fmt.Errorf("%w (the one before is over)", errRefused)
 	errOther      = errors.New("Somebody else signed in to this Atrium on this computer in the meantime. Look again")
 	errNotLetIn   = errors.New("You are signed in, but this Atrium does not let you in. Ask the people who run it")
 	isHost        = regexp.MustCompile(`^[a-z0-9.:\[\]-]+$`)
@@ -136,18 +136,29 @@ func (a *api) renewAlone(place string) error {
 }
 
 func heldBack(do func() error) error {
-	came := make(chan os.Signal, 1)
+	came, done, isInterrupted := make(chan os.Signal, 1), make(chan struct{}), make(chan bool)
 	for _, one := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
 		if !signal.Ignored(one) {
 			signal.Notify(came, one)
 		}
 	}
+	go func() {
+		select {
+		case <-came:
+			_, _ = os.Stderr.WriteString("One moment, your session is changing\n")
+			isInterrupted <- true
+		case <-done:
+			isInterrupted <- false
+		}
+	}()
 	err := do()
 	signal.Stop(came)
-	select {
-	case <-came:
+	close(done)
+	if <-isInterrupted {
+		if err != nil {
+			(&screen{out: os.Stderr}).lines(err.Error())
+		}
 		os.Exit(interrupted)
-	default:
 	}
 	return err
 }
@@ -259,7 +270,9 @@ func whyRefused(response *http.Response) error {
 	return errRefused
 }
 
-func (c *cli) signOut() error {
+func (c *cli) signOut() error { return heldBack(c.endSession) }
+
+func (c *cli) endSession() error {
 	place, err := c.place()
 	if err != nil {
 		return err
