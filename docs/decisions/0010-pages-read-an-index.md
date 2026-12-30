@@ -13,8 +13,8 @@ repository is read again.
 open tab, or one person who reloads, could use them up for everyone. A page also waited for GitHub, and did not open
 when GitHub was away.
 
-**What is kept.** One row for all files, one for each change, one for the versions of each repository, and one with
-the time of the last refresh. The files are in one row because every page needs all of them, and because one row is
+**What is kept.** One row for all files, one for each change, one for the versions of each repository, one for
+how far all merged changes are, and one with the time of the last refresh. The files are in one row because every page needs all of them, and because one row is
 always whole. The last 300 changes are also together in one row, because Cloudflare counts every row that is read, for
 everybody together: a page that looked through them one by one could use up a day for all. For the same reason a row
 is written only when it changed. A refresh that began earlier never replaces what a later one kept of the same

@@ -1,3 +1,4 @@
+import { appliedBy, type Job } from "./applied.ts";
 import { type Connection, connectTo, connectToMany, postTo } from "./client.ts";
 import { createCode, type Setting } from "./code.ts";
 import { createComponents } from "./components.ts";
@@ -48,6 +49,7 @@ export function createGitHub({
     });
   return {
     ...createCode({ ask, askToWrite, repository, pause, now, alone, tell, components }),
+    appliedBy: (job: Job) => appliedBy(ask, repository, job),
     visitor: () => visitorOf(ask, repository),
   };
 }

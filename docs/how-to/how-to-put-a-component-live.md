@@ -39,7 +39,8 @@ Do both steps before you give Atrium access.
    give it when Atrium goes back a version.
 
 What is on the main branch has to go live by itself, for example with a build of Cloudflare. Atrium only moves the
-branch.
+branch. To see there whether the version is live, give the Worker the name of the component, and let Workers Builds
+build the main branch. If another tool deploys it, add the commit: `wrangler deploy --tag "$GITHUB_SHA"`.
 
 ## Give Atrium access
 
@@ -55,7 +56,9 @@ branch.
 1. Open a pull request in the repository, from a branch of the repository itself, and wait for its checks.
 2. Open the component in Atrium, then **Versions**. Within 5 minutes, the branch is there under **Previews**.
 3. Select **Put it live**, and press. Atrium merges the pull request, and the main branch says that you pressed.
-   Atrium cannot see yet whether the version runs, so the page says **No word yet**. Look at the component itself.
+   The page says that the version is live once Cloudflare says so, which needs
+   [a key that reads there](how-to-let-atrium-write-alone.md#show-whether-a-change-is-live). Until then, or when the
+   component runs elsewhere, it says **No word yet**: look at the component itself.
 4. Select **Go back** on the version before. Atrium opens a pull request that brings its files back, and GitHub merges
    it once the checks pass.
 

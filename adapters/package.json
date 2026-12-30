@@ -5,6 +5,7 @@
   },
   "exports": {
     "./cloudflare-access": "./src/cloudflare-access/index.ts",
+    "./cloudflare-workers": "./src/cloudflare-workers/index.ts",
     "./github": "./src/github/index.ts",
     "./indexed": "./src/indexed/index.ts",
     "./passkeys": "./src/passkeys/index.ts",

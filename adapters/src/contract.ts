@@ -12,6 +12,7 @@ import {
   type Saved,
   type SignIn,
   type Version,
+  versionOf,
 } from "@atrium/core";
 import { describe, expect, it } from "vitest";
 
@@ -98,6 +99,7 @@ export interface VersionsStart extends Start {
 }
 
 export interface DeliveryStart extends VersionsStart {
+  component: string;
   adapters: Pick<Adapters, "code" | "delivery">;
   deliver(id: string, progress: Progress): void | Promise<void>;
 }
@@ -106,11 +108,20 @@ type Begin<S> = () => S | Promise<S>;
 
 const asked = { by: pressed.by, projects: [], last: 50 };
 
-const pressedFor = ({ kind }: Edit): Pressed =>
-  kind === "write" ? pressed : { ...pressed, path: kind };
+const pressedFor = ({ kind }: Edit, things: readonly string[]): Pressed => ({
+  ...pressed,
+  things,
+  ...(kind === "write" ? {} : { path: kind }),
+});
 
-async function proposed({ adapters: { code } }: Start, edit: Edit, base?: string) {
-  return code.save({ edit, base: base ?? (await code.read()).revision, pressed: pressedFor(edit) });
+async function proposed(
+  { adapters: { code } }: Start,
+  edit: Edit,
+  base?: string,
+  things = pressed.things,
+) {
+  const revision = base ?? (await code.read()).revision;
+  return code.save({ edit, base: revision, pressed: pressedFor(edit, things) });
 }
 
 async function settled({ adapters: { code }, settle }: Start, saved: Saved, failed?: string) {
@@ -122,8 +133,8 @@ async function settled({ adapters: { code }, settle }: Start, saved: Saved, fail
   return change;
 }
 
-async function merge(start: Start, edit: Edit): Promise<MergedChange> {
-  const change = await settled(start, await proposed(start, edit));
+async function merge(start: Start, edit: Edit, things?: readonly string[]): Promise<MergedChange> {
+  const change = await settled(start, await proposed(start, edit, undefined, things));
   if (change === "moved" || change.state !== "merged") throw new Error("It was not merged");
   return change;
 }
@@ -415,28 +426,37 @@ export function keepsTheContractOfVersionsThatWait(tool: string, begin: Begin<Ve
   });
 }
 
-export function keepsTheContractOfDelivery(tool: string, begin: Begin<DeliveryStart>) {
+type DeliveryCase = [ofFiles: Progress, ofAVersion: Progress];
+
+const deliveryCases: DeliveryCase[] = [
+  [{ state: "building" }, { state: "works", at: "2026-12-29T12:03:00Z" }],
+  [
+    { state: "starting" },
+    { state: "failed", while: "building", error: "No code", stillRuns: true },
+  ],
+  [
+    { state: "failed", while: "starting", error: "No answer", stillRuns: false },
+    { state: "building" },
+  ],
+];
+
+export function keepsTheContractOfDelivery(
+  tool: string,
+  begin: Begin<DeliveryStart>,
+  cases = deliveryCases,
+) {
   describe(`${tool}, as the delivery port, which follows every change`, () => {
-    it.each<[Progress, Progress]>([
-      [{ state: "building" }, { state: "works", at: "2026-12-29T12:03:00Z" }],
-      [
-        { state: "starting" },
-        { state: "failed", while: "building", error: "No code", stillRuns: true },
-      ],
-      [
-        { state: "failed", while: "starting", error: "No answer", stillRuns: false },
-        { state: "building" },
-      ],
-    ])("tells how far each merged change is, by its id: %o, %o", async (one, other) => {
+    it.each(cases)("tells how far each merged change is, by its id: %o, %o", async (one, other) => {
       const start = await begin();
       const first = await merge(start, write("sam"));
       const { live, preview } = await readyVersions(start);
-      const second = await merge(start, {
+      const edit: Edit = {
         kind: "live",
         repository: start.repository,
         version: preview.id,
         live: live.id,
-      });
+      };
+      const second = await merge(start, edit, [versionOf(start.component)]);
       const third = await merge(start, write("kim"));
       await start.deliver(first.id, one);
       await start.deliver(second.id, other);

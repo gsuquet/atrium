@@ -13,6 +13,20 @@ interface Commit {
   files: Files;
   message: string;
   committedDate: string;
+  runs: Run[];
+}
+
+interface Run {
+  name: string;
+  app: number;
+  status: "IN_PROGRESS" | "COMPLETED";
+  conclusion: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+interface CheckFilter {
+  filterBy: { checkName: string; appId: number };
 }
 
 interface Deployment {
@@ -165,6 +179,7 @@ export function exampleGitHub({
       files: { ...(parent ? commits.get(parent)?.files : {}), ...added },
       message,
       committedDate: now(),
+      runs: [],
     };
     commits.set(oid, made);
     branches.set(branch, oid);
@@ -276,6 +291,7 @@ export function exampleGitHub({
             nodes: [...historyOf(oid)].slice(0, first),
           }),
           parents: () => ({ nodes: found.parent ? [commitOf(found.parent)] : [] }),
+          checkSuites: ({ filterBy }: CheckFilter) => ({ nodes: suitesOf(found.runs, filterBy) }),
           tree: () => ({ ...treeOf(found.files, ""), oid: treeId(found.files) }),
           associatedPullRequests: () => ({
             nodes: pulls
@@ -291,6 +307,13 @@ export function exampleGitHub({
         }
       : null;
   };
+
+  function suitesOf(runs: Run[], { checkName, appId }: CheckFilter["filterBy"]) {
+    if (hides === "checks") throw notAllowed();
+    return runs
+      .filter(({ name, app }) => name === checkName && app === appId)
+      .map((run) => ({ checkRuns: () => ({ nodes: [run] }) }));
+  }
 
   const refOf = (name: string) => ({
     id: `ref-${name}`,
@@ -638,7 +661,7 @@ export function exampleGitHub({
     const [parent = ""] = parents;
     if (!held || !commits.has(parent)) return undefined;
     const oid = String(commits.size + 1).padStart(40, "0");
-    commits.set(oid, { oid, parent, files: held, message, committedDate: now() });
+    commits.set(oid, { oid, parent, files: held, message, committedDate: now(), runs: [] });
     return { sha: oid };
   }
 
@@ -747,9 +770,18 @@ export function exampleGitHub({
     mergeWhatIsReady();
   }
 
+  function runJob(name: string, conclusion: string | null, app = 15368) {
+    const startedAt = now();
+    const completedAt = conclusion === null ? null : now();
+    const status = conclusion === null ? "IN_PROGRESS" : "COMPLETED";
+    commits.get(mainHead())?.runs.push({ name, app, status, conclusion, startedAt, completedAt });
+    return completedAt;
+  }
+
   return {
     asNeighbour,
     fetch,
+    runJob,
     asked,
     deploy(branch: string, state: string, environmentUrl: string | null = null) {
       const found = commits.get(branches.get(branch) ?? "");

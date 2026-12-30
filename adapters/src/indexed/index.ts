@@ -13,6 +13,7 @@ import type { FoundChange, Kept, KeptFiles, State } from "./d1.ts";
 
 export type { Database } from "../database.ts";
 export { keptInD1 } from "./d1.ts";
+export { createIndexedDelivery, keptDeliveryInD1 } from "./delivery.ts";
 
 export interface Lately {
   revision: string;
@@ -118,7 +119,10 @@ export function createIndexed({
     return others.length > 0 ? [...found, ...(await kept.settled(others))] : found;
   };
 
-  async function refresh({ readsFiles = false, only = "all" as Only } = {}): Promise<Lately> {
+  async function refresh({
+    readsFiles = false,
+    only = "all" as Only,
+  } = {}): Promise<Lately & { isFirst: boolean }> {
     const askedAt = now();
     const before = await kept.before();
     const { revision, changes: known } = before;
@@ -171,7 +175,7 @@ export function createIndexed({
       gone: known.flatMap(({ change: { id } }) => (gone.has(id) ? [id] : [])),
       ...(versions ? { versions } : {}),
     });
-    return found;
+    return { ...found, isFirst };
   }
 
   async function catchUp(): Promise<void> {

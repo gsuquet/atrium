@@ -11,6 +11,8 @@ export interface AloneEnv {
   PEOPLE?: string;
   PASSKEYS?: Database;
   INDEX?: Database;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_READ_TOKEN?: string;
 }
 
 const names = [
@@ -57,6 +59,8 @@ export function aloneIn(
     POLICY_AUD: audience = "",
     PASSKEYS: database,
     INDEX: index,
+    CLOUDFLARE_ACCOUNT_ID: account = "",
+    CLOUDFLARE_READ_TOKEN: token = "",
   } = env;
   const team = domain.replace(/\/+$/, "");
   const missing = [
@@ -72,6 +76,7 @@ export function aloneIn(
     access: { team, audience, people },
     passkeys: keptInD1(database),
     index,
+    cloudflare: { account, token },
     memory,
   };
 }

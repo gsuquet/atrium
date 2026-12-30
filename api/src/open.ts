@@ -1,4 +1,5 @@
 import { createAccess, type KeptCertificates, tool } from "@atrium/adapters/cloudflare-access";
+import { createCloudflareWorkers } from "@atrium/adapters/cloudflare-workers";
 import {
   type App,
   createGitHub,
@@ -7,7 +8,13 @@ import {
   keysOf,
   type Told,
 } from "@atrium/adapters/github";
-import { createIndexed, type Database, keptInD1 } from "@atrium/adapters/indexed";
+import {
+  createIndexed,
+  createIndexedDelivery,
+  type Database,
+  keptDeliveryInD1,
+  keptInD1,
+} from "@atrium/adapters/indexed";
 import { createPasskeys, type KeptPasskeys } from "@atrium/adapters/passkeys";
 import type { openPretend } from "@atrium/adapters/pretend";
 import type { Adapters, Delivery, SignIn } from "@atrium/core";
@@ -23,6 +30,7 @@ export interface Alone {
   access: { team: string; audience: string; people: Readonly<Record<string, string>> };
   passkeys: KeptPasskeys;
   index: Database;
+  cloudflare: { account: string; token: string };
   memory: Memory;
 }
 
@@ -52,17 +60,23 @@ const noSignIn = (error: unknown): SignIn => ({
 });
 
 type Tell = (told: Told) => void;
-type Behind = (by: "page" | "press") => void;
+export type By = "timer" | "page" | "press" | "delivery";
+type Behind = (by: Exclude<By, "timer">) => void;
+
+const applying = {
+  name: "cloudflare",
+  whyFailed: "Not everything that Git asks for is on Cloudflare",
+};
 
 function indexOf(
-  { app, index, memory }: Alone,
+  { app, index, memory, cloudflare }: Alone,
   { repository = "", fetch: given }: Setting,
   tell: Tell,
   behind: Behind,
 ) {
   const fetch = given ? { fetch: given } : {};
   const keyTo = keysOf({ app, kept: memory.keys, tell, ...fetch });
-  const { code, lately, readVersions } = createGitHub({
+  const { code, lately, readVersions, appliedBy } = createGitHub({
     token: keyTo("read", repository),
     tokenToWrite: keyTo("write", repository),
     components: {
@@ -74,25 +88,44 @@ function indexOf(
     alone: true,
     ...fetch,
   });
-  return createIndexed({
-    source: code,
-    lately,
-    readVersions,
-    kept: keptInD1(index, repository, tell),
-    behind,
-  });
+  return {
+    files: createIndexed({
+      source: code,
+      lately,
+      readVersions,
+      kept: keptInD1(index, repository, tell),
+      behind,
+    }),
+    deliveries: createIndexedDelivery({
+      source: createCloudflareWorkers({
+        ...cloudflare,
+        files: appliedBy(applying),
+        tell,
+        ...fetch,
+      }),
+      kept: keptDeliveryInD1(index, repository, tell),
+      behind: () => behind("delivery"),
+    }),
+  };
 }
 
 export async function refreshIndex(
   alone: Alone,
   setting: Setting,
   tell: Tell,
-  by: "timer" | "page" | "press",
+  by: By,
 ): Promise<void> {
-  const { refresh, catchUp } = indexOf(alone, setting, tell, () => {});
-  if (by === "page") return catchUp();
-  const { tidy } = await refresh({ readsFiles: by === "timer" });
-  if (by === "timer") await tidy();
+  const { files, deliveries } = indexOf(alone, setting, tell, () => {});
+  if (by === "page") return files.catchUp();
+  if (by === "delivery") return deliveries.catchUp();
+  let isFirst = false;
+  try {
+    const found = await files.refresh({ readsFiles: by === "timer" });
+    isFirst = found.isFirst;
+    if (by === "timer") await found.tidy();
+  } finally {
+    if (by === "timer" && !isFirst) await deliveries.refresh();
+  }
 }
 
 function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: Behind): Open {
@@ -104,12 +137,15 @@ function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: Behind): 
     ...(fetch ? { fetch } : {}),
   });
 
-  const adaptersFor = (signIn: SignIn): Adapters => ({
-    ...pretend().adapters,
-    code: indexOf(alone, setting, tell, behind).code,
-    delivery: notYet,
-    "sign-in": signIn,
-  });
+  const adaptersFor = (signIn: SignIn): Adapters => {
+    const { files, deliveries } = indexOf(alone, setting, tell, behind);
+    return {
+      ...pretend().adapters,
+      code: files.code,
+      delivery: deliveries.delivery,
+      "sign-in": signIn,
+    };
+  };
 
   return async (request) => {
     const assertion = request.headers.get("Cf-Access-Jwt-Assertion");

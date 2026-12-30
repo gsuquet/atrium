@@ -255,6 +255,26 @@ it("shows the signs that hide in the name of a version, on the page and in the p
   expect(JSON.stringify(questions)).toContain(name);
 });
 
+describe("a version that somebody replaced while it was still on its way", () => {
+  const next = goes("live", "c5", "c3");
+
+  it.each([building, failed])("runs once it works, whatever the next one does", async (now) => {
+    const told: Told[] = [
+      [now, next],
+      [works, up],
+    ];
+    expect((await onLive(told, held("c5", "c4", "c3"))).live).toBe("c4");
+  });
+
+  it("does not run when it failed", async () => {
+    const told: Told[] = [
+      [building, next],
+      [failed, up],
+    ];
+    expect((await onLive(told, held("c5", "c4", "c3"))).live).toBe("c3");
+  });
+});
+
 describe("a version that nothing reports about", () => {
   const nobodySays: Parameters<typeof after> = [[["no report", up]], held("c4", "c3")];
 

@@ -1,14 +1,27 @@
 import { env } from "cloudflare:test";
 import { createGitHub } from "@atrium/adapters/github";
-import { createIndexed, type Database, keptInD1 } from "@atrium/adapters/indexed";
+import { createIndexed, type Database, keptDeliveryInD1, keptInD1 } from "@atrium/adapters/indexed";
 import type { Change, Pressed } from "@atrium/core";
 import { beforeEach, describe, expect, it } from "vitest";
-import { keepsTheContractOfChecks, keepsTheContractOfCode } from "../../adapters/src/contract.ts";
+import {
+  keepsTheContractOfChecks,
+  keepsTheContractOfCode,
+  keepsTheContractOfDelivery,
+} from "../../adapters/src/contract.ts";
+import { exampleDelivery } from "../../adapters/src/indexed/example-delivery.test-support.ts";
 import limits from "../../limits.json" with { type: "json" };
 import { exampleGitHub } from "./example-atrium.test-support.ts";
 
 const place = "example/projects";
-const tables = ["files_1", "changes_1", "lists_1", "versions_2", "state_2", "presses_1"];
+const tables = [
+  "files_1",
+  "changes_1",
+  "lists_1",
+  "versions_2",
+  "state_2",
+  "presses_1",
+  "delivery_1",
+];
 
 beforeEach(async () => {
   await env.INDEX.batch(tables.map((name) => env.INDEX.prepare(`DROP TABLE IF EXISTS ${name}`)));
@@ -41,6 +54,7 @@ const begin = (checks: string[]) => async () => {
 
 keepsTheContractOfCode("the index in D1", begin([]));
 keepsTheContractOfChecks("the index in D1", begin(["types"]));
+keepsTheContractOfDelivery("the index in D1", () => exampleDelivery(env.INDEX));
 
 const pressedAt = (at: string, project: string): Pressed => ({
   path: "project",
@@ -103,15 +117,24 @@ describe("The rows of the index", () => {
     versions,
   });
 
+  const works = { state: "works", at: "2026-12-29T12:03:00Z" } as const;
+  const told = new Map(
+    manyChanges.slice(-300).map(({ change }) => [change.id, { progress: works, toldAt: 1 }]),
+  );
+  const delivered = { told, works: true };
+
   it("that a page reads stay under the limit, however many changes there are", async () => {
     const { rows, counted } = counting(env.INDEX);
     const kept = keptInD1(counted, place);
+    const delivery = keptDeliveryInD1(counted, place);
     await kept.keep({ ...refreshed(1), changes: manyChanges });
+    await delivery.keep({ ...delivered, askedAt: 1 });
     rows.read = 0;
     await kept.read();
     await kept.versions(manyRepositories);
     const listed = { by: "lea", projects: ["project-1"], repositories: [], last: 100 };
     expect(await kept.changes(listed)).toHaveLength(30);
+    expect((await delivery.read()).told.size).toBe(300);
     console.log(`A page reads ${rows.read} rows`);
     expect(rows.read).toBeLessThanOrEqual(limits.routeRowsReadFromIndex);
   });
@@ -119,10 +142,14 @@ describe("The rows of the index", () => {
   it("are written only when something changed", async () => {
     const { rows, counted } = counting(env.INDEX);
     const kept = keptInD1(counted, place);
+    const delivery = keptDeliveryInD1(counted, place);
     await kept.keep({ ...refreshed(1), changes: manyChanges });
+    await delivery.keep({ ...delivered, askedAt: 1 });
     Object.assign(rows, { read: 0, written: 0 });
     await kept.before();
     await kept.keep({ ...refreshed(2), changes: [] });
+    await delivery.before();
+    await delivery.keep({ ...delivered, askedAt: 2 });
     console.log(`A refresh with nothing new reads ${rows.read} rows, writes ${rows.written}`);
     expect(rows.written).toBeLessThanOrEqual(limits.timerRowsWritten);
   });

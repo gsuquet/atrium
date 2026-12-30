@@ -18,6 +18,7 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | | Processor time and calls to GitHub of every route, with 10 projects of 4 components and at least 300 pull requests, the middle of 31 runs | `mise run check:routes` |
 | | Rows of the index that a page reads and a refresh writes, on a real D1 with 1,000 changes | `mise run test` |
 | | Processor time and calls to GitHub of the timer, also when it fills an empty index or closes what stopped, and of a page with the refresh behind it | `mise run check:routes` |
+| | Processor time and calls to Cloudflare to follow 100 changes on 40 Workers, of which one refresh asks about five | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
@@ -25,9 +26,9 @@ With Atrium's own key, a page may not wait for GitHub at all once the index is f
 Most ask five: the two keys of the App, to read and to write, the last pull requests, the proposal and its merge. Put
 it live asks six, and Go back a version nine, because GitHub also makes the commit with the older files. A press asks
 once more when a change still waits, and once more when Git changed. A change that GitHub does not take at once asks
-more, and is not in this check. The timer asks six times for up to 20 repositories of components, and ten when it
-fills the index. A round that also closes five pull requests that stopped, the most at once, asks 13 times, and one
-more for each other repository that they are in. The free plan of Cloudflare stops a request after 50 calls.
+more, and is not in this check. The timer asks seven times for up to 20 repositories of components, and ten when it
+fills the index. A round that also closes five pull requests that stopped, the most at once, asks 14 times, and one
+more for each other repository that they are in. It also asks Cloudflare 17 times at most, except when it fills the index. The free plan of Cloudflare stops a request after 50 calls.
 
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has
 to start the code, and only the real Cloudflare can tell how long that takes.

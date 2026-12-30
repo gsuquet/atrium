@@ -22,6 +22,7 @@ export {
   passkeysOf,
 } from "./passkeys.ts";
 export { isObstacle, type Obstacle } from "./path.ts";
+export { componentsServed, versionOf } from "./path-common.ts";
 export { isReady } from "./path-versions.ts";
 export { keepsData } from "./places.ts";
 export * from "./ports.ts";
