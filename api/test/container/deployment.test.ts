@@ -105,21 +105,33 @@ describe("The look at a new version", () => {
   });
 });
 
+function run(
+  task: readonly [string, ...string[]],
+  { npx = "", node }: { npx?: string; node?: string },
+  env: Record<string, string>,
+) {
+  const folder = mkdtempSync(join(tmpdir(), "atrium-"));
+  const asked = join(folder, "asked");
+  writeFileSync(asked, "");
+  const command = (name: string, script: string) => {
+    writeFileSync(join(folder, name), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(folder, name), 0o755);
+  };
+  command("npx", `echo "$*" >> "${asked}"\n${npx}`);
+  if (node) command("node", node);
+  const [name, ...words] = task;
+  const { status, stdout } = spawnSync(`.mise/tasks/${name}`, words, {
+    env: { PATH: `${folder}:${process.env.PATH}`, ...env },
+    encoding: "utf8",
+  });
+  return { status, stdout, asked: readFileSync(asked, "utf8").split("\n").filter(Boolean) };
+}
+
 describe("The deployment", () => {
   function deploy({ isLive, env = {} }: { isLive: boolean; env?: Record<string, string> }) {
-    const folder = mkdtempSync(join(tmpdir(), "atrium-"));
-    const asked = join(folder, "asked");
-    writeFileSync(asked, "");
-    const command = (name: string, script: string) => {
-      writeFileSync(join(folder, name), `#!/bin/sh\n${script}\n`);
-      chmodSync(join(folder, name), 0o755);
-    };
-    command("npx", `echo "$*" >> "${asked}"`);
-    command("node", `exit ${isLive ? 0 : 1}`);
-    const { status } = spawnSync(".mise/tasks/deploy", {
-      env: { PATH: `${folder}:${process.env.PATH}`, WORKERS_CI: "1", ...env },
-    });
-    return { status, asked: readFileSync(asked, "utf8").split("\n").filter(Boolean) };
+    const node = `exit ${isLive ? 0 : 1}`;
+    const { status, asked } = run(["deploy"], { node }, { WORKERS_CI: "1", ...env });
+    return { status, asked };
   }
 
   it("keeps a version that answers", () => {
@@ -140,6 +152,39 @@ describe("The deployment", () => {
 
   it("runs only at Cloudflare", () => {
     expect(deploy({ isLive: true, env: { WORKERS_CI: "" } })).toEqual({ status: 1, asked: [] });
+  });
+});
+
+describe("The preview of a branch", () => {
+  const address = "https://pr-12-atrium-previews.sam.workers.dev";
+  const settled = {
+    GITHUB_ACTIONS: "true",
+    CLOUDFLARE_ACCOUNT_ID: "account",
+    CLOUDFLARE_API_TOKEN: "token",
+  };
+
+  function preview({ urls = [address], env = {} }: { urls?: string[]; env?: object }) {
+    const report = `${session}\n${line({ type: "preview", preview_urls: urls })}`;
+    const npx = `echo noise\n[ "$1" = vite ] || echo '${report}' > "$WRANGLER_OUTPUT_FILE_PATH"`;
+    return run(["preview", "pr-12"], { npx }, { ...settled, ...env });
+  }
+
+  it("builds the website, then tells only the address", () => {
+    const { status, stdout, asked } = preview({});
+    expect(status).toBe(0);
+    expect(stdout).toBe(`url=${address}\n`);
+    expect(asked).toEqual([
+      "vite build website",
+      expect.stringMatching(/^wrangler preview .*--worker-name atrium-previews --name pr-12$/),
+    ]);
+  });
+
+  it("fails when Cloudflare gives no address", () => {
+    expect(preview({ urls: [] })).toMatchObject({ status: 1, stdout: "" });
+  });
+
+  it.each(Object.keys(settled))("does nothing without %s", (name) => {
+    expect(preview({ env: { [name]: "" } })).toMatchObject({ status: 1, asked: [] });
   });
 });
 

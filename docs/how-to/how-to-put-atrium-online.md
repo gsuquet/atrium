@@ -46,8 +46,32 @@ The deploy command waits until the new version answers. If it does not within th
 version before and the build is red. The very first version has none before it, so it stays. Let one build run at a
 time, as the free plan does: two at once could take each other back.
 
-To see a branch before it is merged, run it on your computer. Previews at Cloudflare are safe only from another account,
-where no live Atrium runs.
+## See a branch before it is merged
+
+Each pull request can have an Atrium of its own, with the pretend tools and no key. The previews belong to a second
+Worker, `atrium-previews`, and their token can change that Worker only. So a branch cannot replace the live Atrium or
+read its secrets.
+
+One risk stays: Cloudflare lets a Worker use everything that its account stores, and call its other Workers. So the code
+of a branch could read and change the passkeys of the live Atrium. Let only people you trust push to this repository. A pull request from a fork or from a
+bot, such as an update of a package, gets no preview.
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), create a Worker from the
+   **Hello World** example, and name it `atrium-previews`. Give it no variable and no secret, and do not connect it to
+   GitHub.
+2. Create a second [custom token](https://dash.cloudflare.com/profile/api-tokens), with the role **Editor** on the Worker
+   `atrium-previews` alone. Do not use the token of the live Atrium. If Cloudflare refuses the preview with this token, do
+   not widen it: a token for all Workers could replace the live Atrium.
+3. In the settings of this repository on GitHub, under **Environments**, create `preview`, and add the token to it as the
+   secret `PREVIEWS_API_TOKEN`. To allow each preview by hand, add yourself there under **Required reviewers**.
+4. Under **Secrets and variables**, then **Actions**, add the variable `PREVIEWS_ACCOUNT_ID` to the repository, with the
+   ID of your Cloudflare account. This switches the previews on.
+
+The next push to a pull request makes its preview, and the pull request links to it. Everybody who has the address can
+open it, also after the merge: Cloudflare keeps 100 previews, and deletes the oldest by itself.
+
+To stop the previews, delete the variable, the secret, the token and the Worker `atrium-previews`. While the Worker is
+there, the old previews still run.
 
 ## Time a real commit
 
