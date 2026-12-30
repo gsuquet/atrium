@@ -61,7 +61,8 @@ Not yet. `--change` makes the changes, and needs a token that can also edit all 
 Zone and DNS, with Tag Write. That token can replace every Worker of the account, so these come first:
 
 * the required checks of `gitops-tenants`, so that nobody goes around the rules of Atrium;
-* a workflow there that runs on `main` only, one run at a time, with the token in an environment that only `main` can use.
+* a workflow there that runs on `main` only, one run at a time, with the token in an environment that only `main` can
+  use. Its job is called `cloudflare`: Atrium follows that name to say whether a change is live.
 
 ## When something goes wrong
 

@@ -184,13 +184,9 @@ async function answersOf(asked: readonly Promise<Told[]>[]): Promise<Told[]> {
 
 const served = ({ pressed }: MergedChange) => componentsServed(pressed.things);
 
-function workersOf(
-  ask: Ask,
-  list: () => Promise<Script[] | undefined>,
-  changes: readonly MergedChange[],
-) {
+function workersOf(ask: Ask, changes: readonly MergedChange[]) {
   const read = kept(async () => {
-    const scripts = (await list()) ?? [];
+    const scripts = (await ask("workers", "workers/scripts", listOf<Script>)) ?? [];
     const known = new Map(scripts.map((one) => [one.id, one]));
     const found = [...new Set(changes.flatMap(served))].flatMap((name) => known.get(name) ?? []);
     return new Map(found.slice(0, mostWorkers).map((one) => [one.id, createWorker(ask, one)]));
@@ -232,11 +228,10 @@ async function filesProgress(
 
 export function createCloudflareWorkers({ files, ...connection }: Setting): Delivery {
   const ask = connectTo(connection);
-  const list = kept(() => ask("workers", "workers/scripts", listOf<Script>));
   return {
     tool: "Cloudflare",
     async works() {
-      const found = await list();
+      const found = await ask("workers", "workers/scripts", listOf<Script>);
       if (found) return true;
       const fault = "Cloudflare does not know this account";
       connection.tell?.({ doing: "workers", milliseconds: 0, fault });
@@ -247,7 +242,6 @@ export function createCloudflareWorkers({ files, ...connection }: Setting): Deli
       const others = changes.filter(({ repository }) => repository === undefined);
       const find = workersOf(
         ask,
-        list,
         changes.filter(
           (change) => change.repository !== undefined || startsComponents(change.pressed),
         ),

@@ -34,7 +34,7 @@ it live asks six, and Go back a version nine, because GitHub also makes the comm
 once more when a change still waits, and once more when Git changed. A change that GitHub does not take at once asks
 more, and is not in this check. The timer asks seven times for up to 20 repositories of components, and nine when it
 fills the index. A round that also closes five pull requests that stopped, the most at once, asks 14 times, and one
-more for each other repository that they are in. It also asks Cloudflare 16 times at most, except when it fills the
+more for each other repository that they are in. It also asks Cloudflare 17 times at most, except when it fills the
 index. The free plan of Cloudflare stops a request after 50 calls.
 
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has

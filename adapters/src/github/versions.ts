@@ -135,9 +135,9 @@ const starting = ["PENDING", "QUEUED", "IN_PROGRESS", "WAITING"];
 
 function shownAt(address = ""): string | undefined {
   const url = address.length <= 2000 ? URL.parse(address) : null;
-  return url?.protocol === "https:"
-    ? url.href.slice("https://".length).replace(/\/$/, "")
-    : undefined;
+  if (url?.protocol !== "https:") return undefined;
+  const shown = url.href.slice("https://".length);
+  return shown === `${url.host}/` ? url.host : shown;
 }
 
 function previewOf(found: Waiting, main: Place): Preview {

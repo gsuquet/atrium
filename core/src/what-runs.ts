@@ -20,9 +20,11 @@ const isMerged = (run: Run) =>
 
 const stateOf = (run: Run): Unsettled["state"] => (run.state === "stopped" ? "failed" : "moving");
 
+const decides = ["project", "component", "resource", "endpoint", "reach", "retire", "bring"];
+
 export function unsettled(runs: readonly Run[], thing: string): Unsettled | undefined {
   const last = runs.find(
-    (run) => isMerged(run) && !movesVersion(run) && run.things.includes(thing),
+    (run) => isMerged(run) && decides.includes(run.path) && run.things.includes(thing),
   );
   return !last || last.state === "done" || last.overtaken
     ? undefined

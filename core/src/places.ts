@@ -26,7 +26,7 @@ export interface Where {
 export const offerAt = (place: Place, type: Type): Offer =>
   place.offers.get(type) ?? { cost: 0, backups: place.backups };
 
-export const costAt = (place: Place, types: readonly Type[]) =>
+const costAt = (place: Place, types: readonly Type[]) =>
   types.reduce((sum, type) => sum + offerAt(place, type).cost, 0);
 
 export const keepsData = (type: Type) => type === "database" || type === "file-storage";
