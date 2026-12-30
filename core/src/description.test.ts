@@ -271,3 +271,95 @@ it("reads the addresses that the platform keeps for itself in small letters", ()
     "login.example.com",
   ]);
 });
+
+it("does not let a component use what is not in its own project", () => {
+  const path = "projects/blog/components/site.yaml";
+  const site = { type: "service", image: "a.example/b:1", runs: "cloud" };
+  const faults = (uses: string[]) =>
+    read(documents({ [path]: { ...site, uses } })).faults.filter((fault) => fault.path === path);
+  expect(faults([])).toEqual([]);
+  for (const name of ["shop-db", "nothing-db"]) {
+    expect(faults([name])).toEqual([
+      {
+        path,
+        project: "blog",
+        text: `spec.uses names “${name}”, and blog has no such resource`,
+      },
+    ]);
+  }
+});
+
+it.each(["shop-db", "storefront"])(
+  "does not take a resource called %s for what has that name in another project",
+  (name) => {
+    const using = { type: "service", image: "a.example/b:1", runs: "cloud", uses: [name] };
+    const { faults } = read(
+      documents({
+        "projects/zeta/project.yaml": {
+          owner: "sam",
+          members: {},
+          privacy: "private",
+          runs: "cloud",
+        },
+        [`projects/zeta/resources/${name}.yaml`]: { type: "database", runs: "cloud" },
+        "projects/zeta/components/secret.yaml": using,
+      }),
+    );
+    expect(faults.map(({ path }) => path).sort()).toEqual([
+      "projects/zeta/components/secret.yaml",
+      `projects/zeta/resources/${name}.yaml`,
+    ]);
+  },
+);
+
+it.each(["storefront", "shop-db"])(
+  "does not lead an endpoint to what is called %s in another project",
+  (name) => {
+    const { endpoints, faults } = read(
+      documents({
+        "projects/zeta/project.yaml": {
+          owner: "sam",
+          members: {},
+          privacy: "public",
+          runs: "cloud",
+        },
+        [`projects/zeta/components/${name}.yaml`]: {
+          type: "service",
+          image: "a.example/b:1",
+          runs: "cloud",
+        },
+        "projects/zeta/endpoints/secret.example.com.yaml": { to: name, openTo: "internet" },
+      }),
+    );
+    expect(endpoints.has("secret.example.com")).toBe(false);
+    expect(faults).toContainEqual({
+      path: "projects/zeta/endpoints/secret.example.com.yaml",
+      project: "zeta",
+      text: `spec.to is “${name}”, and zeta has no such component`,
+    });
+  },
+);
+
+it("reads the moment a project started to the millisecond", () => {
+  const path = `${shop}/project.yaml`;
+  const started = (written: string) =>
+    read(
+      documents({ [path]: { ...specIn(documents().get(path)), started: written } }),
+    ).projects.get("shop")?.started;
+  expect(started("2026-12-04T10:00:00Z")).toBe("2026-12-04T10:00:00.000Z");
+  expect(started("2026-12-04T10:00:00.120Z")).toBe("2026-12-04T10:00:00.120Z");
+});
+
+it.each(["yesterday", "2026-12-29T25:00:00Z", "2026-12-29 10:00"])(
+  "does not take %s for the moment a project started",
+  (started) => {
+    const path = `${shop}/project.yaml`;
+    const file = { ...specIn(documents().get(path)), started };
+    expect(read(documents({ [path]: file })).faults).toContainEqual(
+      expect.objectContaining({
+        path,
+        text: "spec.started must be a moment, such as 2026-12-29T10:00:00Z",
+      }),
+    );
+  },
+);

@@ -36,9 +36,9 @@ const canConnect = (project: ProjectSeen, { name }: ResourceSeen) =>
   project.components.some(({ uses, retired }) => !retired && !uses.includes(name));
 
 function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
-  const { projects, changes: runs } = useAtrium();
+  const { changes: runs } = useAtrium();
   const changes = createMemo(() => changesOf(runs(), props.thing.name));
-  const users = () => usersOf(projects().projects, props.thing.name);
+  const users = () => usersOf(props.project, props.thing.name);
   const gone = () => isGone(props.project) || isGone(props.thing);
   const connect = () =>
     hrefs.path({
@@ -79,10 +79,19 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
               </Show>
             }
           >
-            <Show when={users().length > 0} fallback={<p>No component you can see uses it.</p>}>
+            <Show
+              when={users().length > 0}
+              fallback={
+                <p>
+                  {props.project.partlyRead
+                    ? "No component that could be read uses it."
+                    : "No component uses it."}
+                </p>
+              }
+            >
               <Rows>
                 <For each={users()} keyed={({ thing }) => thing.name}>
-                  {(placed) => <PartRow placed={placed()} from={props.project.name} />}
+                  {(placed) => <PartRow placed={placed()} />}
                 </For>
               </Rows>
             </Show>

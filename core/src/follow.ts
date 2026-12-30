@@ -167,8 +167,16 @@ const isMerged = (change: Change): change is MergedChange => change.state === "m
 
 const exists = (change: Change) => change.pressed.path !== "project" || isMerged(change);
 
-const mayLook = (world: World, change: Change) =>
-  change.pressed.by === world.who || (exists(change) && world.mayLook(change.pressed.project));
+function isOfOlder(world: World, { pressed }: Change): boolean {
+  const started = world.description.projects.get(pressed.project)?.started;
+  return started !== undefined && pressed.at < started;
+}
+
+function mayLook(world: World, change: Change): boolean {
+  const { by, project } = change.pressed;
+  if (!exists(change)) return by === world.who;
+  return !isOfOlder(world, change) && (by === world.who || world.mayLook(project));
+}
 
 const repositoriesOf = (world: World) => [
   ...new Set(

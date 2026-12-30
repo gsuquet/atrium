@@ -105,3 +105,15 @@ it("lets a member who may change the project retire it", async () => {
   await see(root, "€0 a month");
   expect(hrefOf(root, "Retire shop-db")).toBe("/paths/retire?what=shop-db");
 });
+
+it("does not say that nothing uses it when a file could not be read, nor names who is retired", async () => {
+  const queue = "/projects/shop/resources/shop-queue";
+  const broken = filesOf({ "projects/shop/components/mailer.yaml": { type: "webapp" } });
+  await see(
+    atrium({ documents: { ...documents, ...broken } }).visit(queue),
+    "No component that could be read uses it.",
+  );
+  const { visit, walk } = atrium();
+  await walk("retire", { what: "mailer" });
+  await see(visit(queue), "No component uses it.");
+});

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { shop } from "./example.test-support.ts";
-import { documentOf, limited, paidShop, prepareAs, retired } from "./example-paths.test-support.ts";
+import { shop, worldFor } from "./example.test-support.ts";
+import {
+  type Changes,
+  documentOf,
+  limited,
+  paidShop,
+  prepareAs,
+  retired,
+} from "./example-paths.test-support.ts";
 
 const file = `${shop}/components/storefront.yaml`;
 
@@ -138,17 +145,6 @@ describe("Retire something", () => {
 
   it("asks for the name of a project alone", () => {
     expect(prepareAs("lea", "retire", { what: "project:shop" }).shown?.toType).toBe("shop");
-  });
-
-  it("does not name a component of a project that a person cannot look at", () => {
-    const secret = { type: "service", image: "a.example/b:1", runs: "cloud", uses: ["shop-db"] };
-    const changes = { "projects/blog/components/secret.yaml": secret };
-    const { warnings, seen, press } = prepareAs("lea", "retire", { what: "shop-db" }, changes);
-    expect(JSON.stringify([seen, press])).not.toContain("secret");
-    expect(warnings).toEqual([
-      "orders uses it, and will not reach it any more.",
-      "Something in a project you cannot see uses it, and will not reach it any more.",
-    ]);
   });
 
   it("leaves a project to its owner, and Atrium to nobody", () => {
@@ -321,5 +317,94 @@ describe("Bring it back", () => {
     const site = { type: "web-app", repository: "a.example/b/c", runs: "cloud", retired };
     const changes = { ...gone, "projects/blog/components/site.yaml": site };
     expect(prepareAs("sam", "bring", {}, changes).choices("what")).toEqual(["project:blog"]);
+  });
+});
+
+describe("Storage that is retired", () => {
+  const shopDb = `${shop}/resources/shop-db.yaml`;
+  const paidDb = { type: "database", runs: "paid" };
+  const spent = (changes: Changes, today = "2026-12-29") =>
+    worldFor("lea", changes, today).spent("lea");
+
+  it("counts for its owner until its data is deleted", () => {
+    const kept = { [shopDb]: { ...paidDb, retired } };
+    expect(spent({ [shopDb]: paidDb })).toBe(9);
+    expect(spent(kept, "2026-12-31")).toBe(9);
+    expect(spent(kept, "2027-01-01")).toBe(0);
+  });
+
+  it("counts too when its project is retired, and nothing else of it does", () => {
+    const gone = {
+      [`${shop}/project.yaml`]: { ...paidShop, retired },
+      [shopDb]: paidDb,
+      [file]: { ...documentOf(file), runs: "paid" },
+    };
+    expect(spent(gone)).toBe(9);
+    expect(spent(gone, "2027-01-01")).toBe(0);
+  });
+
+  it("does not count again when its project is retired after its data was deleted", () => {
+    const changes = {
+      [`${shop}/project.yaml`]: { ...paidShop, retired: { ...retired, until: "2027-03-01" } },
+      [shopDb]: { ...paidDb, retired },
+    };
+    expect(spent(changes, "2026-12-31")).toBe(9);
+    expect(spent(changes, "2027-01-01")).toBe(0);
+  });
+
+  it("does not make room for more", () => {
+    const changes = { [shopDb]: { ...paidDb, retired }, "people/lea.yaml": limited(5, 10) };
+    const more = { project: "shop", what: "database", place: "paid", use: ["storefront"] };
+    expect(prepareAs("lea", "resource", more, changes).obstacle?.title).toBe(
+      "This is above your limit",
+    );
+  });
+
+  it("says when it stops to cost", () => {
+    const retireIt = (what: string, changes: Changes) =>
+      prepareAs("lea", "retire", { what }, changes).row("Cost");
+    expect(retireIt("shop-db", { [shopDb]: paidDb })).toBe(
+      "About €9 a month less after 28 January 2027",
+    );
+    expect(
+      retireIt("project:shop", {
+        [shopDb]: paidDb,
+        [file]: { ...documentOf(file), runs: "paid" },
+      }),
+    ).toBe("About €3 a month less now, and about €9 a month less after 28 January 2027");
+  });
+
+  it("comes back for nothing more, also at the limit", () => {
+    const changes = { [shopDb]: { ...paidDb, retired }, "people/lea.yaml": limited(5, 9) };
+    const { state, row } = prepareAs("lea", "bring", { what: "shop-db" }, changes);
+    expect(state).toBe("ready");
+    expect(row("Cost")).toBe("Nothing more");
+  });
+
+  it("comes back with its project for only what stopped", () => {
+    const changes = (most: number) => ({
+      [`${shop}/project.yaml`]: { ...paidShop, retired },
+      [shopDb]: paidDb,
+      [file]: { ...documentOf(file), runs: "paid" },
+      "people/lea.yaml": limited(5, most),
+    });
+    const back = (most: number) =>
+      prepareAs("lea", "bring", { what: "project:shop" }, changes(most));
+    expect(back(12).obstacle).toBeUndefined();
+    expect(back(12).row("Cost")).toBe("About €3 a month more");
+    expect(back(11).obstacle?.title).toBe("This is above your limit");
+  });
+
+  it("does not warn that its project cannot come back when only it costs", () => {
+    const changes = { [shopDb]: paidDb, "people/lea.yaml": limited(5, 5) };
+    const { warnings } = prepareAs("lea", "retire", { what: "project:shop" }, changes);
+    expect(warnings?.filter((one) => one.includes("bring it back"))).toEqual([]);
+  });
+
+  it("does not warn that it cannot come back when only it costs", () => {
+    const changes = { [shopDb]: paidDb, "people/lea.yaml": limited(5, 5) };
+    expect(prepareAs("lea", "retire", { what: "shop-db" }, changes).warnings).toEqual([
+      "orders uses it, and will not reach it any more.",
+    ]);
   });
 });

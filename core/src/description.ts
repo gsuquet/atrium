@@ -69,6 +69,7 @@ export interface Project {
   members: ReadonlyMap<string, "look" | "change">;
   privacy: Privacy;
   runs: string;
+  started?: string;
   retired?: Retired;
 }
 
@@ -311,11 +312,6 @@ export function readDocuments(documents: Documents): Description {
     }
   };
 
-  const componentIn = (project: string, name: string) => {
-    if (documents.has(partPath(project, "components", name))) return name;
-    throw new Unreadable(`spec.to is “${name}”, and ${project} has no such component`);
-  };
-
   const platform = read(platformPath, { kind: "Platform", name: "platform" }, platformOf);
   const people = new Map<string, Holder>();
   const groups = new Map<string, Holder>();
@@ -326,6 +322,19 @@ export function readDocuments(documents: Documents): Description {
   const taken = new Set<string>();
   const claims: Claim[] = [];
   const mentioned = new Set<string>();
+
+  const isOwn = (project: string, folder: "components" | "resources", name: string) =>
+    documents.has(partPath(project, folder, name)) &&
+    ((components.get(name) ?? resources.get(name))?.project ?? project) === project;
+  const componentIn = (project: string, name: string) => {
+    if (isOwn(project, "components", name)) return name;
+    throw new Unreadable(`spec.to is “${name}”, and ${project} has no such component`);
+  };
+  const usedIn = (project: string, names: readonly string[]) => {
+    const missing = names.find((name) => !isOwn(project, "resources", name));
+    if (missing === undefined) return [...names];
+    throw new Unreadable(`spec.uses names “${missing}”, and ${project} has no such resource`);
+  };
 
   for (const path of [...documents.keys()].sort(byProject)) {
     const described = describedAt(path);
@@ -365,7 +374,7 @@ export function readDocuments(documents: Documents): Description {
         ...part,
         type: fields.oneOf("type", componentTypes),
         source: sourceOf(fields),
-        uses: fields.texts("uses"),
+        uses: usedIn(owner, fields.texts("uses")),
         runs: placeOf(fields, platform),
         ...retiredOf(fields),
       }));
@@ -432,6 +441,7 @@ export function readDocuments(documents: Documents): Description {
         ),
         privacy: fields.oneOf("privacy", privacies),
         runs: placeOf(fields, platform),
+        ...(fields.has("started") ? { started: fields.moment("started") } : {}),
         ...retiredOf(fields),
       };
     });

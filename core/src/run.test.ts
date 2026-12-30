@@ -277,6 +277,22 @@ describe("the press", () => {
     },
   );
 
+  it("writes in the file of a new project when it started", async () => {
+    const { adapters, saved } = tools();
+    const seen = await seenBy(sam);
+    expect(await press(adapters, { ...garden, who: sam, seen })).toMatchObject({
+      outcome: "saved",
+    });
+    expect(saved[0]).toMatchObject({
+      pressed: { at: garden.now },
+      edit: {
+        documents: {
+          "projects/garden/project.yaml": { spec: { owner: "sam", started: garden.now } },
+        },
+      },
+    });
+  });
+
   it("lets in only who has access", async () => {
     const asked = { ...garden, who: { name: "noa", agent: false } };
     const preparation = await prepare(tools().adapters, asked);

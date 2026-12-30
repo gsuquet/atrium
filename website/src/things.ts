@@ -16,6 +16,8 @@ export const isGone = ({ retired, unsettled }: { retired?: unknown; unsettled?: 
 
 export const isThere = (thing: { retired?: unknown; unsettled?: Unsettled }) => !isGone(thing);
 
+export const isCounted = ({ counts }: Part) => counts;
+
 export const isClosed = ({ openTo, unsettled }: EndpointSeen) =>
   openTo === "nobody" && unsettled === undefined;
 
@@ -38,10 +40,14 @@ export const partsOf = ({ components, resources }: ProjectSeen): Part[] => [
   ...resources,
 ];
 
+export const stillKept = (resources: readonly ResourceSeen[]) =>
+  resources.filter((resource) => isGone(resource) && isCounted(resource)).length;
+
 export function holds({ components, resources, partlyRead }: ProjectSeen): string {
   const counts = [
     { amount: components.filter(isThere).length, one: "component" },
     { amount: resources.filter(isThere).length, one: "resource" },
+    { amount: stillKept(resources), one: "retired resource" },
   ].filter(({ amount }) => amount > 0);
   if (counts.length > 0) return list(counts.map(({ amount, one }) => count(amount, one)));
   return partlyRead ? "Its files cannot be read" : "Nothing is in it yet";

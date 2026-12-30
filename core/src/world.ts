@@ -14,7 +14,7 @@ import type { Documents } from "./documents.ts";
 import { holderPath, projectPath } from "./files.ts";
 import type { Run } from "./follow.ts";
 import { asGroup, called, groupIn } from "./owners.ts";
-import { costAt } from "./places.ts";
+import { costAt, keepsData } from "./places.ts";
 import type { Versions } from "./ports.ts";
 
 export interface Check {
@@ -46,6 +46,7 @@ export interface World {
   owned(owner: string): number;
   limitsOf(owner: string): Limits | undefined;
   unreadLimits(owner: string): string | undefined;
+  counts(part: Component | Resource): boolean;
   spent(owner: string): number;
   uncounted(owner: string): string | undefined;
   unowned: boolean;
@@ -113,8 +114,13 @@ export function worldOf({
         ? "The file of a project has a mistake, and Atrium cannot tell whose it is."
         : `A file of ${called(owner)} has a mistake.`;
   };
+  const counts = ({ project: name, type, retired }: Component | Resource) => {
+    const ends = retired ?? projects.get(name)?.retired;
+    return ends ? keepsData(type) && today <= ends.until : active(name);
+  };
   const spent = (owner: string) =>
-    [...running(components), ...running(resources)]
+    [...components.values(), ...resources.values()]
+      .filter(counts)
       .filter((thing) => projects.get(thing.project)?.owner === owner)
       .reduce((sum, thing) => sum + costAt(place(thing.runs), [thing.type]), 0);
 
@@ -156,6 +162,7 @@ export function worldOf({
       unreadable(owner).length,
     limitsOf,
     unreadLimits,
+    counts,
     spent,
     uncounted,
     unowned: faults.some(({ project: name }) => name !== undefined && ownerOf(name) === undefined),

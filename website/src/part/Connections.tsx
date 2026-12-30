@@ -8,12 +8,11 @@ import { Column, Columns, Section } from "../shell/Page.tsx";
 import { statusOfEndpoint } from "../states.ts";
 import { whoOpens } from "../things.ts";
 import { PartRow } from "./PartRow.tsx";
-import { mayChange, placedPart, usersOf } from "./things.ts";
+import { mayChange, placedPart } from "./things.ts";
 
 export function Connections(props: { project: ProjectSeen; thing: ComponentSeen }) {
-  const { projects, changes } = useAtrium();
+  const { changes } = useAtrium();
   const endpoints = () => props.project.endpoints.filter(({ to }) => to === props.thing.name);
-  const users = () => usersOf(projects().projects, props.thing.name);
   const adds = { path: "resource", icon: "database", text: "Add a resource" } as const;
   return (
     <Columns>
@@ -36,7 +35,7 @@ export function Connections(props: { project: ProjectSeen; thing: ComponentSeen 
               <For each={props.thing.uses}>
                 {(name) => (
                   <Show
-                    when={placedPart(projects().projects, name)}
+                    when={placedPart(props.project, name)}
                     fallback={
                       <Row
                         icon="package"
@@ -46,7 +45,7 @@ export function Connections(props: { project: ProjectSeen; thing: ComponentSeen 
                       />
                     }
                   >
-                    {(placed) => <PartRow placed={placed()} from={props.project.name} />}
+                    {(placed) => <PartRow placed={placed()} />}
                   </Show>
                 )}
               </For>
@@ -68,10 +67,7 @@ export function Connections(props: { project: ProjectSeen; thing: ComponentSeen 
             </Show>
           }
         >
-          <Show
-            when={endpoints().length + users().length > 0}
-            fallback={<p>No endpoint leads to it, and no component you can see uses it.</p>}
-          >
+          <Show when={endpoints().length > 0} fallback={<p>No endpoint leads to it.</p>}>
             <Rows>
               <For each={endpoints()} keyed={({ address }) => address}>
                 {(endpoint) => (
@@ -83,9 +79,6 @@ export function Connections(props: { project: ProjectSeen; thing: ComponentSeen 
                     href={hrefs.endpoint(props.project.name, endpoint().address)}
                   />
                 )}
-              </For>
-              <For each={users()} keyed={({ thing }) => thing.name}>
-                {(placed) => <PartRow placed={placed()} from={props.project.name} />}
               </For>
             </Rows>
           </Show>

@@ -129,7 +129,7 @@ through Atrium once, to the secret store, and are never written to a commit or a
 | `platform.yaml` | The places with what they offer and cost, and whether they make backups, the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
 | `groups/<group>.yaml` | The limits of what the group owns together, and whether its people run the platform |
 | `people/<person>.yaml` | An exception: limits of their own, or that they run the platform |
-| `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs |
+| `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs, when it started |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
 | `projects/<project>/resources/<resource>.yaml` | The type and the size |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
@@ -161,6 +161,15 @@ address that was closed can lead to another component of the same project. Only 
 one of its own, and nobody can open one that `platform.yaml` lists under `reserved`, such as the address of Atrium
 itself. When a name is written twice by hand, the project that comes second in the alphabet stops.
 
+A component uses only the resources of its own project, also those that are retired. When its file names another one,
+that is a fault. So a resource never has a user that the people of its project cannot see. Before you delete the file of
+a retired resource in Git, take its name out of `uses`, or its project stops.
+
+A project started with Atrium has the moment it began in `started`. When the files of an older project were deleted in
+Git, somebody else can take its name, and the changes from before `started` are not shown any more, not even to who
+made them. Only a start that did not happen stays visible to who tried it. A project without `started`, because its file
+was written by hand, shows every change that was ever made under its name.
+
 A repository serves the projects of one owner. When a file written by hand uses it in the project of somebody else too,
 Atrium leaves its versions to Git.
 
@@ -174,6 +183,8 @@ leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-ou
 * A limit belongs to an owner. A person has one for the projects of their own, and a group has one for all of its
   projects together. A person without a file, and a group whose file names no limits, have the limits in
   `platform.yaml`.
+* A database or file storage counts in the limit until its data is deleted, so also while it is retired, alone or with
+  its project. Everything else stops counting when it is retired.
 * A group needs a file before it can own a project. Many tools let anybody make a group, and each one would bring a new
   limit.
 * Who runs the platform has no limit when their own file says so. When the file of a group says so, the projects of the
