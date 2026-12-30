@@ -1,7 +1,9 @@
 import {
   type Audience,
   type Component,
-  type Fault,
+  endOf,
+  type FaultSeen,
+  faultSeen,
   type Platform,
   privacies,
   type Resource,
@@ -50,7 +52,7 @@ export interface Wanted {
   endpoints: WantedEndpoint[];
   shut: { name: string; project: string }[];
   retired: string[];
-  faults: Pick<Fault, "path" | "project" | "text">[];
+  faults: FaultSeen[];
 }
 
 function endpointFault(platform: Platform, component: Component, address: string) {
@@ -69,11 +71,7 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
   const { platform, projects } = description;
   const faults = description.faults
     .filter(({ path, project }) => project !== undefined || path === platformPath)
-    .map(({ path, project, text }) => ({
-      path,
-      ...(project === undefined ? {} : { project }),
-      text,
-    }));
+    .map(faultSeen);
   if (!platform) return { ...nothing, faults };
   const found = platform.places.get(place);
   if (!found) {
@@ -83,10 +81,10 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
 
   const isHere = ({ runs }: Component | Resource) => runs === place;
   const isRetired = (path: string) => (specIn(documents.get(path)).retired ?? null) !== null;
-  const ended = ({ project, retired }: Component | Resource) => {
-    const end = retired ?? projects.get(project)?.retired;
+  const ended = (part: Component | Resource) => {
+    const end = endOf(description, part);
     if (end) return { retired: { until: end.until, over: end.until < today } };
-    return isRetired(projectPath(project)) ? { retired: { until: today, over: false } } : {};
+    return isRetired(projectPath(part.project)) ? { retired: { until: today, over: false } } : {};
   };
   const refusalOf = (project: string, openTo: Audience) => {
     const said = specIn(documents.get(projectPath(project))).privacy;
@@ -133,7 +131,7 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     if (described?.kind !== "Component") return [];
     const { name, project } = described;
     if (description.components.get(name)?.path === path) return [];
-    return isRetired(path) || isRetired(projectPath(project)) ? [{ name, project }] : [];
+    return isRetired(path) && !isRetired(projectPath(project)) ? [{ name, project }] : [];
   });
 
   const components = [...description.components.values()].filter(isHere);

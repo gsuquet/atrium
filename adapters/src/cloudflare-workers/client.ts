@@ -1,14 +1,10 @@
-export interface Told {
-  doing: string;
-  milliseconds: number;
-  fault?: string;
-}
+import { type Tell, timed } from "../told.ts";
 
 export interface Connection {
   account: string;
   token: string;
   fetch?: ((url: string, init: RequestInit) => Promise<Response>) | undefined;
-  tell?: ((told: Told) => void) | undefined;
+  tell?: Tell | undefined;
   patience?: number;
 }
 
@@ -56,17 +52,9 @@ export function connectTo({
     return { result };
   }
 
-  return async (doing, path, read) => {
-    const start = performance.now();
-    const passed = () => Math.round(performance.now() - start);
-    try {
+  return (doing, path, read) =>
+    timed(tell, doing, async () => {
       const answer = await ask(path);
-      const found = answer && read(answer.result);
-      tell?.({ doing, milliseconds: passed() });
-      return found;
-    } catch (error) {
-      tell?.({ doing, milliseconds: passed(), fault: String((error as Error).message) });
-      throw error;
-    }
-  };
+      return answer && read(answer.result);
+    });
 }

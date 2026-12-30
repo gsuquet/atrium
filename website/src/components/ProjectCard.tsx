@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { Bar } from "./Bar.tsx";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.ts";
 import { type Status, StatusMark } from "./StatusMark.tsx";
@@ -40,9 +41,7 @@ export function ProjectCard(props: {
               <strong>{number().value}</strong>
               <small>{number().detail}</small>
               <Show when={number().percentUsed !== undefined}>
-                <div class="bar" aria-hidden="true">
-                  <span style={{ width: `${Math.min(number().percentUsed ?? 0, 100)}%` }} />
-                </div>
+                <Bar percent={number().percentUsed ?? 0} />
               </Show>
             </li>
           )}

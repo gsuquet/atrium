@@ -70,13 +70,12 @@ const applying = {
 
 function indexOf(
   { app, index, memory, cloudflare }: Alone,
-  { repository = "", fetch: given }: Setting,
+  { repository = "", fetch }: Setting,
   tell: Tell,
   behind: Behind,
 ) {
-  const fetch = given ? { fetch: given } : {};
-  const keyTo = keysOf({ app, kept: memory.keys, tell, ...fetch });
-  const { code, lately, readVersions, appliedBy } = createGitHub({
+  const keyTo = keysOf({ app, kept: memory.keys, tell, fetch });
+  const { code, lately, appliedBy } = createGitHub({
     token: keyTo("read", repository),
     tokenToWrite: keyTo("write", repository),
     components: {
@@ -86,13 +85,12 @@ function indexOf(
     repository,
     tell,
     alone: true,
-    ...fetch,
+    fetch,
   });
   return {
     files: createIndexed({
       source: code,
       lately,
-      readVersions,
       kept: keptInD1(index, repository, tell),
       behind,
     }),
@@ -101,7 +99,7 @@ function indexOf(
         ...cloudflare,
         files: appliedBy(applying),
         tell,
-        ...fetch,
+        fetch,
       }),
       kept: keptDeliveryInD1(index, repository, tell),
       behind: () => behind("delivery"),
@@ -134,7 +132,7 @@ function openAlone(alone: Alone, setting: Setting, tell: Tell, behind: Behind): 
   const { visitor } = createAccess({
     ...access,
     kept: memory.certificates,
-    ...(fetch ? { fetch } : {}),
+    fetch,
   });
 
   const adaptersFor = (signIn: SignIn): Adapters => {
@@ -191,7 +189,7 @@ export function openWith(setting: Setting, behind: Behind) {
         token,
         repository,
         tell,
-        ...(fetch ? { fetch } : {}),
+        fetch,
       });
       const found = await visitor();
       if (!found) return undefined;

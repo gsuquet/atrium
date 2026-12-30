@@ -83,10 +83,6 @@
 }
 
 .already-chosen {
-  padding: 2px 16px;
-  border-radius: 8px;
-  background: var(--raised);
-
   li {
     display: flex;
     flex-wrap: wrap;
@@ -94,10 +90,6 @@
     align-items: center;
     justify-content: space-between;
     padding: 9px 0;
-
-    + li {
-      border-top: 1px solid var(--line);
-    }
   }
 
   span:has(> small) {
@@ -161,11 +153,5 @@
     .path-bar {
       grid-column: 1;
     }
-  }
-}
-
-@media (forced-colors: active) {
-  .already-chosen {
-    border: 1px solid;
   }
 }

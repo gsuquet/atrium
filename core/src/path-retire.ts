@@ -8,16 +8,17 @@ import {
   connection,
   mistakeIn,
   noProject,
+  projectThing,
   refusedForMistakes,
   retireWay,
   versionOf,
   way,
 } from "./path-common.ts";
 import { closedTo, openWarning } from "./path-endpoint.ts";
-import { costAt, keepsData } from "./places.ts";
+import { costOf, keepsData } from "./places.ts";
 import type { Way } from "./ports.ts";
 import { unsettled } from "./what-runs.ts";
-import { agree, euros, list, lower, monthly, peopleOf } from "./words.ts";
+import { agree, euros, lower, monthly, namesIn, peopleOf } from "./words.ts";
 import type { World } from "./world.ts";
 
 type Part = Component | Resource;
@@ -29,10 +30,9 @@ const projectOf = (thing: Thing) => (isPart(thing) ? thing.project : thing.name)
 const choiceOf = (thing: Thing) =>
   isPart(thing)
     ? { value: thing.name, text: thing.name, hint: `In ${thing.project}` }
-    : { value: `project:${thing.name}`, text: `The project ${thing.name}` };
+    : { value: projectThing(thing.name), text: `The project ${thing.name}` };
 const named = (thing: Thing) => (isPart(thing) ? thing.name : `the project ${thing.name}`);
 const isKept = ({ type }: Part) => keepsData(type);
-const namesIn = (parts: readonly { name: string }[]) => list(parts.map(({ name }) => name));
 
 const allParts = ({ description }: World): Part[] => [
   ...description.components.values(),
@@ -44,12 +44,9 @@ const runningParts = (world: World, thing: Thing): Part[] =>
     ? [thing]
     : allParts(world).filter(({ project, retired }) => project === thing.name && !retired);
 
-const costOf = (world: World, parts: readonly Part[]) =>
-  parts.reduce((sum, { runs, type }) => sum + costAt(world.place(runs), [type]), 0);
-
 function costRow(world: World, parts: readonly Part[], day: string) {
-  const later = costOf(world, parts.filter(isKept));
-  const now = costOf(world, parts) - later;
+  const later = costOf(world.place, parts.filter(isKept));
+  const now = costOf(world.place, parts) - later;
   const told = [
     ...(now > 0 ? [`${monthly(now)} less${later > 0 ? " now" : ""}`] : []),
     ...(later > 0 ? [`${monthly(later)} less after ${day}`] : []),
@@ -80,7 +77,7 @@ function leftAlone(world: World, thing: Thing, parts: readonly Part[]): string[]
 function noWayBack(world: World, thing: Thing, parts: readonly Part[]): string[] {
   const project = world.project(projectOf(thing));
   const cost = costOf(
-    world,
+    world.place,
     parts.filter((part) => !isKept(part)),
   );
   const limited = wayBackFault(world, project.owner, { cost, projects: isPart(thing) ? 0 : 1 });
@@ -211,10 +208,7 @@ export const retire: Path = {
         hint: "You see what stops with it before anything happens.",
         missing: "Choose what you want to retire.",
         choices: things.map(choiceOf),
-        refused: [
-          ...refusals(world),
-          ...refusedForMistakes(world, (project) => `project:${project}`),
-        ],
+        refused: [...refusals(world), ...refusedForMistakes(world, projectThing)],
       }),
     );
 
@@ -294,7 +288,7 @@ export function keptUntil(world: World): Kept[] {
       name: named(thing),
       until: thing.retired?.until ?? world.today,
       back: way("Bring it back", "bring", {
-        what: outer ? `project:${project}` : choiceOf(thing).value,
+        what: outer ? projectThing(project) : choiceOf(thing).value,
       }),
       ...(outer ? { first: `the project ${project}` } : {}),
     };
@@ -385,9 +379,9 @@ export const bring: Path = {
     const parts = runningParts(world, thing);
     const kept = parts.filter(isKept);
     const opens = openTo(world, parts);
-    const cost = costOf(world, parts);
+    const cost = costOf(world.place, parts);
     const added = costOf(
-      world,
+      world.place,
       parts.filter((part) => !world.counts(part)),
     );
     const { check, obstacle } = costsOf(world, owner, added);

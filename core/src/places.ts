@@ -81,3 +81,8 @@ export function whereItRuns(platform: Platform, needs: Needs): Where {
   });
   return { possible, impossible };
 }
+
+export const costOf = (
+  place: (id: string) => Place,
+  parts: readonly { runs: string; type: Type }[],
+) => parts.reduce((sum, { runs, type }) => sum + costAt(place(runs), [type]), 0);

@@ -3,18 +3,17 @@ import { createMemo, Match, Show, Switch } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button } from "../components/Button.tsx";
 import { Card } from "../components/Card.tsx";
-import { ChangeRows } from "../components/ChangeRows.tsx";
 import { Facts } from "../components/Facts.tsx";
 import { Row, Rows } from "../components/Row.tsx";
 import { Details } from "../part/Details.tsx";
-import { NotFound } from "../part/NotFound.tsx";
 import { Now } from "../part/Now.tsx";
+import { OnePart } from "../part/OnePart.tsx";
 import { OpenIt } from "../part/OpenIt.tsx";
-import { otherThanCurrent } from "../part/things.ts";
+import { OtherChanges } from "../part/OtherChanges.tsx";
 import { RetiredCard } from "../project/Retired.tsx";
 import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
-import { Column, Columns, Page, Section } from "../shell/Page.tsx";
+import { Column, Columns, Page } from "../shell/Page.tsx";
 import { changesOf, closed, iconOfType, statusOfEndpoint } from "../states.ts";
 import { isClosed, isGone, mayAdd, openedBy, whoOpens } from "../things.ts";
 import { onPlace } from "../words.ts";
@@ -105,11 +104,7 @@ function Found(props: { project: ProjectSeen; endpoint: EndpointSeen }) {
           </Rows>
         </Column>
         <Column>
-          <Show when={otherThanCurrent(changes()).length > 0}>
-            <Section title="Changes">
-              <ChangeRows changes={otherThanCurrent(changes())} />
-            </Section>
-          </Show>
+          <OtherChanges changes={changes()} />
           <Details path={props.endpoint.path} />
         </Column>
       </Columns>
@@ -121,24 +116,14 @@ const leadsTo = (component?: ProjectSeen["components"][number]) =>
   component ? `${component.typeName}, ${onPlace(component.runs)}` : "Atrium cannot read its file";
 
 export function Endpoint(props: PageProps) {
-  const { projects } = useAtrium();
-  const found = createMemo(() => {
-    const project = projects().projects.find(({ name }) => name === props.params.project);
-    const endpoint = project?.endpoints.find(({ address }) => address === props.params.address);
-    return project && endpoint && { project, endpoint };
-  });
   return (
-    <Show
-      when={found()}
-      fallback={
-        <NotFound
-          project={props.params.project ?? ""}
-          kind="endpoints"
-          name={props.params.address ?? ""}
-        />
-      }
+    <OnePart
+      project={props.params.project}
+      kind="endpoints"
+      name={props.params.address}
+      find={({ endpoints }) => endpoints.find(({ address }) => address === props.params.address)}
     >
-      {(one) => <Found project={one().project} endpoint={one().endpoint} />}
-    </Show>
+      {(one) => <Found project={one().project} endpoint={one().thing} />}
+    </OnePart>
   );
 }

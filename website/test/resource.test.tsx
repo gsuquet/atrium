@@ -1,15 +1,9 @@
 import { filesOf } from "@atrium/core";
 import { expect, it } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
-import { pressable } from "../src/testing.ts";
-import { atrium, find, see, texts } from "./atrium.tsx";
+import { atrium, find, hrefOf, noPress, see, texts } from "./atrium.tsx";
 
 const database = "/projects/shop/resources/shop-db";
-
-const hrefOf = (root: ParentNode, words: string) => pressable(root, words).getAttribute("href");
-
-const noPress = (root: ParentNode, words: string) =>
-  expect(texts(root, "a, button").filter((text) => text.trim().startsWith(words))).toEqual([]);
 
 it("says what it is, its size, its backup, its cost and who uses it", async () => {
   const root = atrium().visit(database);

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Json } from "./documents.ts";
 import { documents } from "./example.test-support.ts";
 import { change, noAnswer, pressed, tools } from "./example-tools.test-support.ts";
-import { concerns, follow, runs } from "./follow.ts";
+import { follow, runs } from "./follow.ts";
+import { concerns } from "./path-common.ts";
 import type { ChangeState, Progress } from "./ports.ts";
 
 const lea = { name: "lea", agent: false };

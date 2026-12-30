@@ -1,9 +1,9 @@
 {
   "cliCompressedKilobytes": 15000,
   "closingTimerCallsToGitHub": 14,
-  "deliveryCallsToCloudflare": 17,
+  "deliveryCallsToCloudflare": 16,
   "deliveryProcessorMilliseconds": 6,
-  "firstTimerCallsToGitHub": 10,
+  "firstTimerCallsToGitHub": 9,
   "lighthouse": {
     "accessibility": 100,
     "best-practices": 100,

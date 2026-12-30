@@ -3,7 +3,7 @@ import type { Component, Project, ResourceType } from "./description.ts";
 import { whoOwns } from "./owners.ts";
 import { type Obstacle, row } from "./path.ts";
 import type { PlaceAnswer, Where } from "./places.ts";
-import type { Row, Undo, Way } from "./ports.ts";
+import type { Pressed, Row, Undo, Way } from "./ports.ts";
 import { lower, monthly } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -59,7 +59,7 @@ export function noProject(world: World): Obstacle | undefined {
     return {
       title: `Your project ${retired.name} is retired`,
       text: "Bring it back, or start another one.",
-      way: way("Bring it back", "bring", { what: `project:${retired.name}` }),
+      way: way("Bring it back", "bring", { what: projectThing(retired.name) }),
     };
   }
   const unclear = world.uncounted(world.who);
@@ -130,14 +130,28 @@ export function askPlace(
   return possible.find(({ place }) => place.id === chosen) ?? first;
 }
 
+export const projectThing = (name: string) => `project:${name}`;
+
 const versionMark = "live:";
 
 export const versionOf = (component: string) => versionMark + component;
+
+export const concerns = ({ things }: Pick<Pressed, "things">, name: string) =>
+  things.some((thing) =>
+    (thing.startsWith(versionMark) ? thing.slice(versionMark.length) : thing)
+      .split(">")
+      .includes(name),
+  );
 
 export const componentsServed = (things: readonly string[]) =>
   things.flatMap((thing) =>
     thing.startsWith(versionMark) ? [thing.slice(versionMark.length)] : [],
   );
+
+export const movesVersion = ({ path }: { path: string }) => path === "live" || path === "back";
+
+export const startsComponents = ({ path, things }: Pick<Pressed, "path" | "things">) =>
+  (path === "component" || path === "bring") && componentsServed(things).length > 0;
 
 export const connection = (component: string, resource: string) => `${component}>${resource}`;
 

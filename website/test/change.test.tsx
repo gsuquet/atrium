@@ -1,18 +1,11 @@
 import { prepare, press as pressAs } from "@atrium/core";
-import { flush } from "solid-js";
 import { expect, it, vi } from "vitest";
-import { atrium, find, isAt, press, pressable, see } from "./atrium.tsx";
+import { atrium, find, hide, isAt, press, pressable, see } from "./atrium.tsx";
 
 const reads = () =>
   vi.mocked(fetch).mock.calls.filter(([address]) => address === "/api/v1/changes/1").length;
 
 const at = (root: HTMLElement) => find(root, ".path-steps [aria-current]").textContent;
-
-const hide = (hidden: boolean) => {
-  vi.spyOn(document, "visibilityState", "get").mockReturnValue(hidden ? "hidden" : "visible");
-  document.dispatchEvent(new Event("visibilitychange"));
-  flush();
-};
 
 const slow = { timeout: 4500 };
 

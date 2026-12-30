@@ -2,11 +2,9 @@ import { filesOf } from "@atrium/core";
 import { expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { pressable } from "../src/testing.ts";
-import { atrium, find, isAt, key, press, see, texts } from "./atrium.tsx";
+import { atrium, find, hrefOf, isAt, key, noPress, press, see, texts } from "./atrium.tsx";
 
 const storefront = "/projects/shop/components/storefront";
-
-const hrefOf = (root: ParentNode, words: string) => pressable(root, words).getAttribute("href");
 
 const rowTo = (root: ParentNode, title: string) => {
   const rows = [...root.querySelectorAll<HTMLAnchorElement>("a.row")];
@@ -14,9 +12,6 @@ const rowTo = (root: ParentNode, title: string) => {
   if (!row) throw new Error(`No row says "${title}", only ${rows.map((one) => one.textContent)}`);
   return row;
 };
-
-const noPress = (root: ParentNode, words: string) =>
-  expect(texts(root, "a, button").filter((text) => text.trim().startsWith(words))).toEqual([]);
 
 it("answers in short what it is, what is live, who opens it and what it costs", async () => {
   const root = atrium().visit(storefront);

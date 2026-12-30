@@ -2,6 +2,7 @@ import { addDays, dayInWords } from "./days.ts";
 import { latestRuns, type Run } from "./follow.ts";
 import { type Following, look } from "./look.ts";
 import type { Obstacle } from "./path.ts";
+import { movesVersion } from "./path-common.ts";
 import { keptUntil } from "./path-retire.ts";
 import type { Adapters, Way } from "./ports.ts";
 import type { World } from "./world.ts";
@@ -42,7 +43,7 @@ export function noticeOf(run: Run): Notice | undefined {
   const { by, why, stays, stillRuns } = run.stopped;
   return {
     ...about,
-    stopsLive: (run.path === "live" || run.path === "back") && !stillRuns,
+    stopsLive: movesVersion(run) && !stillRuns,
     level: by === "check" ? "your-results" : "needs-you",
     title: `Not done: ${run.summary}`,
     text: `${sentence(why)} ${sentence(stays)}`,

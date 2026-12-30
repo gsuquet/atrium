@@ -808,11 +808,12 @@ spec: { type: web-app, repository: code.example.com/lea/storefront, runs: cloud 
     };
     all.github.push(other);
     const asked: string[][] = [];
-    const readVersions = async (repositories: readonly string[]) => {
+    const versions = async (repositories: readonly string[]) => {
       asked.push([...repositories].sort());
-      return { found: new Map(), unread: [] };
+      return new Map();
     };
-    const { catchUp, refresh } = createIndexed({ ...all.setting, readVersions });
+    const source = { ...all.setting.source, versions };
+    const { catchUp, refresh } = createIndexed({ ...all.setting, source });
     await refresh();
     const at = new Date(all.github.time()).toISOString();
     const change: Change = { id: "sam.site.4", pressed: { ...pressed, at }, state: "checking" };
@@ -866,8 +867,8 @@ spec: { type: web-app, repository: code.example.com/lea/storefront, runs: cloud 
     const repository = "code.example.com/lea/storefront";
     await createIndexed({ ...all.setting, source: adapters.code }).refresh();
     const before = await all.setting.kept.versions([repository]);
-    const readVersions = async () => ({ found: new Map(), unread: [repository] });
-    await createIndexed({ ...all.setting, readVersions }).refresh();
+    const versions = async () => new Map([[repository, unreadVersions]]);
+    await createIndexed({ ...all.setting, source: { ...adapters.code, versions } }).refresh();
     expect(await all.setting.kept.versions([repository])).toEqual(before);
   });
 });
@@ -899,15 +900,19 @@ spec: { type: web-app, repository: code.example.com/lea/${name}, runs: cloud }
         unread: repositories ? [] : waiting,
       };
     };
-    const readVersions: Setting["readVersions"] = async (repositories) => {
+    const versions: Code["versions"] = async (repositories) => {
       asked.push([...repositories].sort());
       if (answer.isAway) throw new Error("away");
-      return { found: new Map(), unread: [] };
+      return new Map();
     };
     const at = new Date(all.github.time()).toISOString();
     const checking: Change = { id: "lea.two.4", pressed: { ...pressed, at }, state: "checking" };
     const merged: Change = { ...checking, state: "merged", at, revision: "r", repository: two };
-    const indexed = createIndexed({ ...all.setting, lately, readVersions });
+    const indexed = createIndexed({
+      ...all.setting,
+      source: { ...all.setting.source, versions },
+      lately,
+    });
     const isMoving = async () => ((await all.setting.kept.read()).state?.movedAt ?? 0) > 0;
     const pageLater = () => {
       all.github.wait(11_000);
@@ -1018,15 +1023,13 @@ spec: { type: web-app, repository: code.example.com/lea/${name}, runs: cloud }
   it("does not make a page say that nobody has access when nobody answered", async () => {
     const all = follow();
     await all.refresh();
-    const readVersions = vi.fn(async () => ({
-      found: new Map(),
-      unread: ["code.example.com/new"],
-    }));
-    const { code } = createIndexed({ ...all.setting, readVersions });
+    const versions = vi.fn(async () => new Map([["code.example.com/new", unreadVersions]]));
+    const source = { ...all.setting.source, versions };
+    const { code } = createIndexed({ ...all.setting, source });
     const found = await code.versions([one, "code.example.com/new"]);
     expect(found).toEqual(new Map([["code.example.com/new", unreadVersions]]));
     expect(await code.versions([one, "code.example.com/new"])).toEqual(found);
-    expect(readVersions).toHaveBeenCalledOnce();
+    expect(versions).toHaveBeenCalledOnce();
     const read = { belongsTo: { projects: [], file: "" }, previews: [], older: [] };
     const again = new Map([["code.example.com/new", read]]);
     await all.setting.kept.keepVersions(again, all.github.time());

@@ -1,4 +1,10 @@
-import { componentsServed, type Delivery, type MergedChange, type Progress } from "@atrium/core";
+import {
+  componentsServed,
+  type Delivery,
+  type MergedChange,
+  type Progress,
+  startsComponents,
+} from "@atrium/core";
 import { type Ask, type Connection, connectTo, listOf } from "./client.ts";
 
 type Reports = (revisions: readonly string[]) => Promise<ReadonlyMap<string, Progress>>;
@@ -177,12 +183,14 @@ async function answersOf(asked: readonly Promise<Told[]>[]): Promise<Told[]> {
 }
 
 const served = ({ pressed }: MergedChange) => componentsServed(pressed.things);
-const startsComponents = ({ pressed }: MergedChange) =>
-  ["component", "bring"].includes(pressed.path) && componentsServed(pressed.things).length > 0;
 
-function workersOf(ask: Ask, changes: readonly MergedChange[]) {
+function workersOf(
+  ask: Ask,
+  list: () => Promise<Script[] | undefined>,
+  changes: readonly MergedChange[],
+) {
   const read = kept(async () => {
-    const scripts = (await ask("workers", "workers/scripts", listOf<Script>)) ?? [];
+    const scripts = (await list()) ?? [];
     const known = new Map(scripts.map((one) => [one.id, one]));
     const found = [...new Set(changes.flatMap(served))].flatMap((name) => known.get(name) ?? []);
     return new Map(found.slice(0, mostWorkers).map((one) => [one.id, createWorker(ask, one)]));
@@ -213,7 +221,9 @@ async function filesProgress(
   return answersOf(
     changes.map(async (change) => {
       const applied = reports.get(change.revision);
-      if (applied?.state !== "works" || !startsComponents(change)) return toldOf(change, applied);
+      if (applied?.state !== "works" || !startsComponents(change.pressed)) {
+        return toldOf(change, applied);
+      }
       const parts = (await find(change)).map((worker) => worker?.firstProgress());
       return toldOf(change, together([applied, ...(await Promise.all(parts))]));
     }),
@@ -222,10 +232,11 @@ async function filesProgress(
 
 export function createCloudflareWorkers({ files, ...connection }: Setting): Delivery {
   const ask = connectTo(connection);
+  const list = kept(() => ask("workers", "workers/scripts", listOf<Script>));
   return {
     tool: "Cloudflare",
     async works() {
-      const found = await ask("workers", "workers/scripts", listOf<Script>);
+      const found = await list();
       if (found) return true;
       const fault = "Cloudflare does not know this account";
       connection.tell?.({ doing: "workers", milliseconds: 0, fault });
@@ -236,7 +247,10 @@ export function createCloudflareWorkers({ files, ...connection }: Setting): Deli
       const others = changes.filter(({ repository }) => repository === undefined);
       const find = workersOf(
         ask,
-        changes.filter((change) => change.repository !== undefined || startsComponents(change)),
+        list,
+        changes.filter(
+          (change) => change.repository !== undefined || startsComponents(change.pressed),
+        ),
       );
       return new Map(
         await answersOf([

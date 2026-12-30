@@ -1,4 +1,4 @@
-import type { Pressed, Version } from "@atrium/core";
+import { lower, type Pressed, type Version } from "@atrium/core";
 
 const mark = "Atrium-Change: ";
 const versionMark = "Atrium-Version: ";
@@ -39,7 +39,7 @@ function isPressed(value: unknown): value is Pressed {
 }
 
 export function titleOf({ project, summary }: Pressed): string {
-  const title = `feat(${project}): ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`;
+  const title = `feat(${project}): ${lower(summary)}`;
   return title.length > longest ? `${title.slice(0, longest - 1)}…` : title;
 }
 

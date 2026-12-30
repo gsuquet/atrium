@@ -1,5 +1,6 @@
 import type { Pressed, Saved } from "@atrium/core";
-import { type Ask, GitHubFault, isForbidden, messageOf } from "./client.ts";
+import { messageOf } from "../told.ts";
+import { type Ask, GitHubFault, isForbidden } from "./client.ts";
 import { type Place, place, placeOf, type Repository } from "./place.ts";
 import {
   branchPrefix,

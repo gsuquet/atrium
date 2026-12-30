@@ -28,7 +28,7 @@ import {
   storageSpec,
 } from "./path-storage.ts";
 import { keepsData, offerAt } from "./places.ts";
-import { agree, list, lower, typeHints, typeNames } from "./words.ts";
+import { agree, lower, namesIn, typeHints, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
 
 function freeName(world: World, project: string, type: ResourceType): string {
@@ -48,7 +48,7 @@ function connected(world: World, components: readonly Component[], resource: str
 }
 
 const restartRows = (users: readonly Component[]) => {
-  const names = list(users.map(({ name }) => name));
+  const names = namesIn(users);
   return [row("Used by", names), row("Starts again", `${names}, once`)];
 };
 
@@ -73,7 +73,7 @@ function connect(
     ask,
     all.filter(({ uses }) => !uses.includes(resource)),
   );
-  const names = list(users.map(({ name }) => name));
+  const names = namesIn(users);
   return {
     project: project.name,
     things: users.map((user) => connection(user.name, resource)),
@@ -142,7 +142,7 @@ export const resource: Path = {
     const storage = askSize(ask, keepers.beside(beside));
 
     const name = freeName(world, project.name, type);
-    const names = list(users.map((one) => one.name)) || "Nothing yet";
+    const names = namesIn(users) || "Nothing yet";
     const { offer, gigabytes } = storage;
     const { check, obstacle } = costsOf(world, project.owner, offer.cost);
     return {

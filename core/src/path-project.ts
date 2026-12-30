@@ -4,7 +4,14 @@ import { projectPath } from "./files.ts";
 import { projectsObstacle } from "./limits.ts";
 import { called, calledFirst } from "./owners.ts";
 import { isObstacle, ok, type Path, row, write } from "./path.ts";
-import { askPlace, namesOf, retireWay, runsRow, takenProject } from "./path-common.ts";
+import {
+  askPlace,
+  namesOf,
+  projectThing,
+  retireWay,
+  runsRow,
+  takenProject,
+} from "./path-common.ts";
 import { whereItRuns } from "./places.ts";
 import { euros, nameFault, onPlace, privacyNames } from "./words.ts";
 import type { World } from "./world.ts";
@@ -138,7 +145,7 @@ export const project: Path = {
     const limits = world.limitsOf(owner);
     return {
       project: name,
-      things: [`project:${name}`],
+      things: [projectThing(name)],
       summary: `Start a project called ${name}`,
       changes: [
         row("New project", name),
@@ -179,7 +186,7 @@ export const project: Path = {
         ],
       },
       stays: `Nothing of ${name} started`,
-      undo: retireWay(world, name, `project:${name}`),
+      undo: retireWay(world, name, projectThing(name)),
     };
   },
 };

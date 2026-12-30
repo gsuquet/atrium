@@ -7,6 +7,8 @@ import {
   type Versions,
 } from "@atrium/core";
 import type { Database, Statement } from "../database.ts";
+import type { Tell } from "../told.ts";
+import { openTables } from "./tables.ts";
 
 export interface State {
   triedAt: number;
@@ -127,38 +129,12 @@ function inParts(rows: readonly string[]): string[] {
   return parts.map((part) => `[${part.join(",")}]`);
 }
 
-export type Tell = (told: { doing: string; milliseconds: number; fault: string }) => void;
-
 export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
-  const ask = (query: string, ...values: unknown[]) =>
-    database.prepare(query).bind(place, ...values);
-
-  async function runOnTables(statements: Statement[]) {
-    try {
-      return await database.batch(statements);
-    } catch (error) {
-      if (!/no such table/.test(String(error))) throw error;
-      await database.batch(tables.map((table) => database.prepare(table)));
-      return database.batch(statements);
-    }
-  }
-
-  async function run(statements: Statement[]) {
-    try {
-      return await runOnTables(statements);
-    } catch (error) {
-      tell?.({ doing: "index", milliseconds: 0, fault: String(error) });
-      throw error;
-    }
-  }
+  const { ask, run, claimIn } = openTables({ database, place, tables, tell });
 
   async function rows<Row>(statement: Statement): Promise<Row[]> {
     const [found] = await run([statement]);
     return (found?.results ?? []) as Row[];
-  }
-
-  async function changed(statement: Statement): Promise<boolean> {
-    return (await run([statement]))[0]?.meta.changes === 1;
   }
 
   const isLast = (askedAt: string) =>
@@ -366,16 +342,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
       );
       return found.map(({ id, state }) => ({ id, isMerged: state === "merged" }));
     },
-    claim: (now, pause) =>
-      changed(
-        ask(
-          `INSERT INTO state_2 (place, triedAt) VALUES (?1, ?2)
-          ON CONFLICT (place) DO UPDATE SET triedAt = excluded.triedAt
-          WHERE state_2.triedAt <= ?3`,
-          now,
-          now - pause,
-        ),
-      ),
+    claim: claimIn("state_2"),
     async mayPress(person, minute, most) {
       const hour = Math.floor(minute / 60);
       const [, found] = await run([

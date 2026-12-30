@@ -5,6 +5,7 @@ import {
   answered,
   type Following,
   look,
+  refused,
   silent,
   unchanged,
   type Who,
@@ -112,25 +113,19 @@ async function unconfirmed(
   asked: Confirming,
 ): Promise<PressAnswer | undefined> {
   const found = await answered(adapters["sign-in"].confirms(asked));
-  if (!found) return { outcome: "refused", obstacle: silent(adapters, unchanged, "sign-in") };
+  if (!found) return refused(silent(adapters, unchanged, "sign-in"));
   if (found.value === "yes") return undefined;
   if (found.value === "no-passkey") {
-    return {
-      outcome: "refused",
-      obstacle: {
-        title: "Add a passkey first",
-        text: "You confirm a change like this one with a passkey. Add one on your own page, under You.",
-      },
-    };
+    return refused({
+      title: "Add a passkey first",
+      text: "You confirm a change like this one with a passkey. Add one on your own page, under You.",
+    });
   }
   if (found.value === "no") {
-    return {
-      outcome: "refused",
-      obstacle: {
-        title: "This was not confirmed",
-        text: "Nothing changed. Press again, and use a passkey that you added to Atrium.",
-      },
-    };
+    return refused({
+      title: "This was not confirmed",
+      text: "Nothing changed. Press again, and use a passkey that you added to Atrium.",
+    });
   }
   return { outcome: "confirm", ask: found.value.ask };
 }
@@ -158,20 +153,17 @@ export async function press(
   asked: Asked & { seen: string; typed?: string; proof?: string },
 ): Promise<PressAnswer> {
   if (asked.who.agent) {
-    return {
-      outcome: "refused",
-      obstacle: {
-        title: "An agent prepares, you press",
-        text: "Open what it prepared, and press yourself.",
-      },
-    };
+    return refused({
+      title: "An agent prepares, you press",
+      text: "Open what it prepared, and press yourself.",
+    });
   }
   const adapters = await toPress(shown, asked.who);
-  if ("obstacle" in adapters) return { outcome: "refused", obstacle: adapters.obstacle };
+  if ("obstacle" in adapters) return refused(adapters.obstacle);
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const { preparation, press: ready, base } = await prepared(adapters, asked);
     if (preparation.state === "blocked" && preparation.obstacle.silent) {
-      return { outcome: "refused", obstacle: preparation.obstacle };
+      return refused(preparation.obstacle);
     }
     if (!ready || preparation.state !== "ready" || preparation.seen !== asked.seen) {
       return { outcome: "look-again", preparation };
@@ -180,13 +172,10 @@ export async function press(
       ready.toType !== undefined &&
       (typeof asked.typed !== "string" || asked.typed.trim() !== ready.toType)
     ) {
-      return {
-        outcome: "refused",
-        obstacle: {
-          title: "Type the name first",
-          text: `Write ${ready.toType} to say that you are sure.`,
-        },
-      };
+      return refused({
+        title: "Type the name first",
+        text: `Write ${ready.toType} to say that you are sure.`,
+      });
     }
     if (ready.toType !== undefined) {
       const { path, seen, proof, now } = asked;
@@ -204,21 +193,15 @@ export async function press(
       return { outcome: "unsure", obstacle: silent(adapters, text) };
     }
     if (saved.value === "refused") {
-      return {
-        outcome: "refused",
-        obstacle: {
-          title: "Git refused the change",
-          text: "Nothing changed. Tell the people who run the platform.",
-        },
-      };
+      return refused({
+        title: "Git refused the change",
+        text: "Nothing changed. Tell the people who run the platform.",
+      });
     }
     if (saved.value !== "moved") return { outcome: "saved", run: saved.value.id };
   }
-  return {
-    outcome: "refused",
-    obstacle: {
-      title: "Git is busy",
-      text: "Other changes keep coming in. Try again in a moment.",
-    },
-  };
+  return refused({
+    title: "Git is busy",
+    text: "Other changes keep coming in. Try again in a moment.",
+  });
 }

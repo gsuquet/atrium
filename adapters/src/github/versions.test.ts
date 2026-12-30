@@ -69,7 +69,7 @@ function start(rules: GitHubStart = {}) {
       "write sam/other": { login: bot, rights: "merge", repositories: ["other"] },
     },
   });
-  const { code, lately, readVersions } = createGitHub({
+  const { code, lately } = createGitHub({
     token: "read",
     tokenToWrite: "write",
     components: {
@@ -90,6 +90,13 @@ function start(rules: GitHubStart = {}) {
     const [, name, number = id] = id.split(".");
     const places: Record<string, Example> = { site: place, other: another };
     (places[name ?? ""] ?? projects).finishChecks(number, failed);
+  };
+  const readVersions = async (repositories: readonly string[]) => {
+    const all = [...(await code.versions(repositories))];
+    return {
+      found: all.flatMap(([name, { isUnread }]) => (isUnread ? [] : [name])),
+      unread: all.flatMap(([name, { isUnread }]) => (isUnread ? [name] : [])),
+    };
   };
   const versions = async (repository = site) => (await code.versions([repository])).get(repository);
   const move = async (kind: "live" | "back", version = "", more: Partial<Pressed> = {}) => {
@@ -651,7 +658,7 @@ describe("A repository that is hard to read", () => {
     const strangers = Array.from({ length: 30 }, (_, index) => `github.com/sam/site-${index}`);
     place.push({ x: "1" }, "A long story. ".repeat(150_000));
     const { found, unread } = await readVersions([site, ...strangers, other]);
-    expect([...found.keys()]).toEqual([other]);
+    expect(found).toEqual([other]);
     expect(unread).toContain(site);
     expect(unread.length).toBeLessThanOrEqual(1);
   });
@@ -664,7 +671,7 @@ describe("A repository that is hard to read", () => {
     let times = 0;
     for (let round = 0; round < 10; round += 1) {
       const { found } = await readVersions([...capitals, other, ...strangers]);
-      times += found.has(other) ? 1 : 0;
+      times += found.includes(other) ? 1 : 0;
       place.wait(300_000);
     }
     expect(times).toBeGreaterThanOrEqual(5);
@@ -683,7 +690,7 @@ describe("A repository that is hard to read", () => {
     const [photos] = (await versions())?.previews ?? [];
     place.stumble();
     const { found, unread } = await readVersions([site, other]);
-    expect([...found.keys()]).toEqual([other]);
+    expect(found).toEqual([other]);
     expect(unread).toEqual([site]);
     place.stumble();
     const edit: Edit = { kind: "live", repository: site, version: photos?.id ?? "", live: "" };

@@ -54,7 +54,7 @@ export const storeTags = {
   cache: "kv_namespace",
 } as const satisfies Record<ResourceType, string>;
 
-type Tag = (typeof storeTags)[ResourceType] | "worker" | "access_application";
+export type Tag = (typeof storeTags)[ResourceType] | "worker" | "access_application";
 
 export const isOpen = (audience: string): audience is Open => Object.hasOwn(ruleNames, audience);
 
@@ -240,14 +240,21 @@ export async function findIn(
 
   const attached = new Set(domains.map(({ hostname }) => hostname));
   const elsewhere = new Set<string>();
-  for (const { address, openTo } of endpoints) {
+  const askElsewhere = async ({ address, openTo }: Wanted["endpoints"][number]) => {
     const zone = zoneOf(zones, address);
-    if (!isOpen(openTo) || attached.has(address) || !zone) continue;
+    if (!isOpen(openTo) || attached.has(address) || !zone) return;
     const records = await orUnread(address, () =>
       all(cloudflare.dns.records.list({ zone_id: zone.id, name: { exact: address } })),
     );
     if (records.some(({ type }) => ["A", "AAAA", "CNAME"].includes(type))) elsewhere.add(address);
-  }
+  };
+  const [database, files, queue, cache] = await Promise.all([
+    storesOf("database"),
+    storesOf("file-storage"),
+    storesOf("queue"),
+    storesOf("cache"),
+    Promise.all(endpoints.map(askElsewhere)),
+  ]);
 
   const ruleOf = (open: Open) => {
     const decision = open === "internet" ? "bypass" : "allow";
@@ -266,12 +273,7 @@ export async function findIn(
       hosts: hostsOf({ subdomain }),
       ...projectOf("worker", id),
     })),
-    stores: {
-      database: await storesOf("database"),
-      "file-storage": await storesOf("file-storage"),
-      queue: await storesOf("queue"),
-      cache: await storesOf("cache"),
-    },
+    stores: { database, "file-storage": files, queue, cache },
     doors: apps
       .filter(({ type }) => type !== ("bookmark" as string))
       .map((app) => doorOf(app, projectOf("access_application", app.id ?? ""))),

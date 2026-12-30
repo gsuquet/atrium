@@ -1,6 +1,8 @@
 import type { Delivery, MergedChange, Progress } from "@atrium/core";
-import type { Database, Statement } from "../database.ts";
-import type { FoundChange, Tell } from "./d1.ts";
+import type { Database } from "../database.ts";
+import type { Tell } from "../told.ts";
+import type { FoundChange } from "./d1.ts";
+import { openTables } from "./tables.ts";
 
 type Told = ReadonlyMap<string, { progress: Progress; toldAt: number }>;
 
@@ -23,25 +25,12 @@ const table = `CREATE TABLE IF NOT EXISTS delivery_1 (
 ) WITHOUT ROWID`;
 
 export function keptDeliveryInD1(database: Database, place: string, tell?: Tell): KeptDelivery {
-  const ask = (query: string, ...values: unknown[]) =>
-    database.prepare(query).bind(place, ...values);
-
-  async function run(statement: Statement) {
-    try {
-      const [found] = await database.batch([statement]).catch(async (error: unknown) => {
-        if (!/no such table: delivery_1/.test(String(error))) throw error;
-        await database.batch([database.prepare(table)]);
-        return database.batch([statement]);
-      });
-      return found;
-    } catch (error) {
-      tell?.({ doing: "index", milliseconds: 0, fault: String(error) });
-      throw error;
-    }
-  }
+  const { ask, run, claimIn } = openTables({ database, place, tables: [table], tell });
 
   async function read(): Promise<Delivered> {
-    const found = await run(ask("SELECT askedAt, works, told FROM delivery_1 WHERE place = ?1"));
+    const [found] = await run([
+      ask("SELECT askedAt, works, told FROM delivery_1 WHERE place = ?1"),
+    ]);
     const [row] = (found?.results ?? []) as { askedAt: number; works: number; told: string }[];
     return {
       told: new Map(row ? JSON.parse(row.told) : []),
@@ -53,9 +42,9 @@ export function keptDeliveryInD1(database: Database, place: string, tell?: Tell)
   return {
     read,
     async before() {
-      const [{ told }, list] = await Promise.all([
+      const [{ told }, [list]] = await Promise.all([
         read(),
-        run(ask("SELECT changes FROM lists_1 WHERE place = ?1")),
+        run([ask("SELECT changes FROM lists_1 WHERE place = ?1")]),
       ]);
       const [row] = (list?.results ?? []) as { changes: string }[];
       const listed: FoundChange[] = row ? JSON.parse(row.changes) : [];
@@ -64,20 +53,9 @@ export function keptDeliveryInD1(database: Database, place: string, tell?: Tell)
         merged: listed.flatMap(({ change }) => (change.state === "merged" ? [change] : [])),
       };
     },
-    async claim(now, pause) {
-      const found = await run(
-        ask(
-          `INSERT INTO delivery_1 (place, triedAt) VALUES (?1, ?2)
-          ON CONFLICT (place) DO UPDATE SET triedAt = excluded.triedAt
-          WHERE delivery_1.triedAt <= ?3`,
-          now,
-          now - pause,
-        ),
-      );
-      return found?.meta.changes === 1;
-    },
+    claim: claimIn("delivery_1"),
     async keep({ told, works, askedAt }) {
-      await run(
+      await run([
         ask(
           `INSERT INTO delivery_1 (place, triedAt, askedAt, works, told)
           VALUES (?1, ?2, ?2, ?3, ?4)
@@ -88,7 +66,7 @@ export function keptDeliveryInD1(database: Database, place: string, tell?: Tell)
           works ? 1 : 0,
           JSON.stringify([...told]),
         ),
-      );
+      ]);
     },
   };
 }

@@ -1,6 +1,7 @@
 import { answered, type Following, look, silent, unchanged, withVersions } from "./look.ts";
 import { withOvertaken } from "./overtaken.ts";
 import type { Obstacle } from "./path.ts";
+import { movesVersion } from "./path-common.ts";
 import type {
   Adapters,
   Change,
@@ -73,14 +74,6 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
 
 export const lastChanges = 100;
 
-export const concerns = ({ things }: Run, name: string) =>
-  things.some((thing) =>
-    thing
-      .replace(/^live:/, "")
-      .split(">")
-      .includes(name),
-  );
-
 const readsVersions = (undo: Undo) =>
   !("never" in undo) && isPath(undo.path) && "readsVersions" in paths[undo.path];
 
@@ -104,8 +97,9 @@ function undoNow(world: World, held: World | undefined, { project }: Run, undo: 
   return { never: `You cannot undo this now. ${why}` };
 }
 
-function movesOf({ path, answers, undo }: Pressed): Pick<Run, "moves"> {
-  if ((path !== "live" && path !== "back") || typeof answers.version !== "string") return {};
+function movesOf(pressed: Pressed): Pick<Run, "moves"> {
+  const { answers, undo } = pressed;
+  if (!movesVersion(pressed) || typeof answers.version !== "string") return {};
   const from = "answers" in undo ? undo.answers.version : undefined;
   return { moves: { to: answers.version, ...(typeof from === "string" ? { from } : {}) } };
 }

@@ -124,6 +124,10 @@ class Planner {
     return this.shuts.some((step) => "address" in step && step.address === address);
   }
 
+  private isNarrowing(address: string): boolean {
+    return this.narrows.some((step) => step.do === "guard address" && step.address === address);
+  }
+
   component(component: WantedComponent) {
     const { project, found } = this;
     const { name, type, source, retired, notOffered, elsewhere } = component;
@@ -176,8 +180,7 @@ class Planner {
     const leads = found.leads.filter(({ worker }) => worker === name);
     for (const { address: from } of leads) {
       const address = hostOf(from);
-      const door = this.myDoor(address);
-      if (door && door.rules.length > 0 && !this.isClosing(address)) this.shutDoor(door, address);
+      this.shutDoor(this.myDoor(address), address);
     }
     const doors = found.doors.filter(({ workers }) => workers.includes(id));
     const door = doors.find((one) => one.project === this.project);
@@ -205,9 +208,7 @@ class Planner {
   private isCovered({ address, domain }: Lead): boolean {
     return (
       domain !== undefined &&
-      (this.isClosing(address) ||
-        this.myDoor(address) !== undefined ||
-        this.narrows.some((step) => step.do === "guard address" && step.address === address))
+      (this.isClosing(address) || this.myDoor(address) !== undefined || this.isNarrowing(address))
     );
   }
 
@@ -323,7 +324,7 @@ class Planner {
         `${address} is closed on the internet: other projects reach ${to} with a service binding`,
       );
     }
-    if (door && door.rules.length > 0 && !this.isClosing(address)) this.shutDoor(door, address);
+    this.shutDoor(door, address);
     const isOpenByHand = found.doors.some(
       (one) => one !== door && one.rules.length > 0 && one.hosts.includes(address),
     );
@@ -338,8 +339,9 @@ class Planner {
     }
   }
 
-  private shutDoor({ id }: Door, address: string) {
-    this.shuts.push({ do: "guard address", address, door: id });
+  private shutDoor(door: Door | undefined, address: string) {
+    if (!door?.rules.length || this.isClosing(address)) return;
+    this.shuts.push({ do: "guard address", address, door: door.id });
   }
 
   private obstacles(
@@ -403,13 +405,10 @@ class Planner {
       this.addresses.push(at, attach, { ...at, open, rule });
       return;
     }
-    const isNarrowed = this.narrows.some(
-      (step) => step.do === "guard address" && step.address === address,
-    );
     const inFront = found.doors.find(({ workers }) => workers.includes(worker.id));
     const isPublic = !door && domain && isTooWide(inFront, open, found.rules);
     if (isPublic) this.narrows.push({ ...at, open, rule });
-    else if (!isNarrowed && !(door && isGuardedBy(door, rule))) {
+    else if (!this.isNarrowing(address) && !(door && isGuardedBy(door, rule))) {
       this.addresses.push({ ...at, open, rule });
     }
     if (!domain || domain.off) this.attaches.push(attach);
@@ -479,7 +478,7 @@ export function planOf(wanted: Wanted, found: Found): Plan {
       ? [{ name, project }]
       : [],
   );
-  const shut = [...wanted.shut.filter(({ project }) => !retired.includes(project)), ...orphans];
+  const shut = [...wanted.shut, ...orphans];
   const names = new Set(
     [...components, ...resources, ...endpoints, ...shut, ...faults].flatMap(
       ({ project }) => project ?? [],

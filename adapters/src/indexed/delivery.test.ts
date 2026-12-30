@@ -216,7 +216,7 @@ describe("The refresh of delivery", () => {
   });
 
   it("tells the log when the database does not answer", async () => {
-    const faults: string[] = [];
+    const faults: (string | undefined)[] = [];
     const away = { ...exampleDatabase().kept, batch: () => Promise.reject(new Error("Away")) };
     const kept = keptDeliveryInD1(away, place, ({ fault }) => void faults.push(fault));
     await expect(kept.read()).rejects.toThrow("Away");

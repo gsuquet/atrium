@@ -1,3 +1,4 @@
+import type { Ask } from "./ask.ts";
 import type { Component } from "./description.ts";
 import { type Obstacle, ok, type Path, row } from "./path.ts";
 import { componentNamed, mistakeIn, namesOf, noProject, versionOf, way } from "./path-common.ts";
@@ -91,6 +92,27 @@ const refusedOf = (world: World, chosen: Component[], why: (name: string) => str
       why: whyNoVersions(world, component) ?? why(component.name),
     }));
 
+const askComponent = (
+  world: World,
+  ask: Ask,
+  components: Component[],
+  why: (name: string) => string,
+) =>
+  componentNamed(
+    world,
+    ask.choice({
+      key: "what",
+      label: "Which component?",
+      choices: namesOf(components),
+      refused: refusedOf(world, components, why),
+    }),
+  );
+
+const thingsMoved = (world: World, component: Component) =>
+  served(world, component)
+    .filter(({ project }) => project === component.project)
+    .map((claim) => versionOf(claim.component));
+
 const leftToGit = (world: World) =>
   world.components
     .filter((component) => goesLive(world, component))
@@ -163,18 +185,11 @@ export const live: Path = {
   },
   plan(world, ask) {
     const components = previewed(world).filter((one) => readyOf(world, one).length > 0);
-    const component = componentNamed(
+    const component = askComponent(
       world,
-      ask.choice({
-        key: "what",
-        label: "Which component?",
-        choices: namesOf(components),
-        refused: refusedOf(
-          world,
-          components,
-          (name) => `No preview of ${name} is ready to go live.`,
-        ),
-      }),
+      ask,
+      components,
+      (name) => `No preview of ${name} is ready to go live.`,
     );
     const ready = readyOf(world, component);
     const chosen = ask.choice({
@@ -194,9 +209,7 @@ export const live: Path = {
     const { held, runs } = now;
     return {
       project: component.project,
-      things: served(world, component)
-        .filter(({ project }) => project === component.project)
-        .map((claim) => versionOf(claim.component)),
+      things: thingsMoved(world, component),
       summary: `Put ${preview.name} live on ${component.name}`,
       changes: [
         row("Goes live", preview.name),
@@ -254,18 +267,11 @@ export const back: Path = {
   },
   plan(world, ask) {
     const components = withOlderVersions(world);
-    const component = componentNamed(
+    const component = askComponent(
       world,
-      ask.choice({
-        key: "what",
-        label: "Which component?",
-        choices: namesOf(components),
-        refused: refusedOf(
-          world,
-          components,
-          (name) => `${name} has no older version to go back to.`,
-        ),
-      }),
+      ask,
+      components,
+      (name) => `${name} has no older version to go back to.`,
     );
     const { older } = versionsOf(world, component);
     const now = liveNow(world, component);
@@ -279,9 +285,7 @@ export const back: Path = {
     if (!held || !version) throw new Error(`${component.name} has no version ${chosen}`);
     return {
       project: component.project,
-      things: served(world, component)
-        .filter(({ project }) => project === component.project)
-        .map((claim) => versionOf(claim.component)),
+      things: thingsMoved(world, component),
       summary: `Take ${component.name} back to ${version.name}`,
       changes: [row("On Live", movesTo(version, runs))],
       checks: [ok(`${version.name} still exists`)],

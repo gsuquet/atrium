@@ -1,6 +1,5 @@
-import type { ProjectSeen, Run } from "@atrium/core";
+import type { ProjectSeen } from "@atrium/core";
 import { hrefs } from "../router.ts";
-import { currentOf } from "../states.ts";
 import { isComponent, isKept, isThere, mayAdd, type Part, partsOf } from "../things.ts";
 
 export interface Placed<T> {
@@ -26,6 +25,3 @@ export const usersOf = (project: ProjectSeen, name: string): Placed<Part>[] =>
     : [];
 
 export const mayChange = ({ project, thing }: Placed<Part>) => mayAdd(project) && isKept(thing);
-
-export const otherThanCurrent = (changes: readonly Run[]) =>
-  changes.filter(({ id }) => id !== currentOf(changes)?.id);

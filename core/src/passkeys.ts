@@ -1,4 +1,4 @@
-import { answered, enter, type Following, silent, unchanged } from "./look.ts";
+import { answered, enter, type Following, refused, silent, unchanged } from "./look.ts";
 import type { Obstacle } from "./path.ts";
 import type { Adapters, NewPasskeyAsk, PasskeyAsk, Passkeys } from "./ports.ts";
 
@@ -17,10 +17,7 @@ const none: Obstacle = {
   text: "It works with pretend tools, or with a key that you bring.",
 };
 
-const notAdded = (text: string): AddAnswer => ({
-  outcome: "refused",
-  obstacle: { title: "The passkey was not added", text },
-});
+const notAdded = (text: string) => refused({ title: "The passkey was not added", text });
 
 async function known(
   adapters: Adapters,
@@ -64,9 +61,9 @@ export async function addPasskey(
   { who, now, ...given }: Following & { made: string; proof?: string },
 ): Promise<AddAnswer> {
   const found = await known(adapters, { who, now });
-  if ("obstacle" in found) return { outcome: "refused", obstacle: found.obstacle };
+  if ("obstacle" in found) return refused(found.obstacle);
   const added = await answered(found.passkeys.add({ person: who.name, now, ...given }));
-  if (!added) return { outcome: "refused", obstacle: noAnswer(adapters) };
+  if (!added) return refused(noAnswer(adapters));
   if (added.value === "added") return { outcome: "added" };
   if (added.value === "too-many") return notAdded("You have as many as Atrium keeps.");
   if (added.value === "no") {

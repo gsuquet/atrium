@@ -19,30 +19,10 @@
     line-height: 2.25rem;
     letter-spacing: -0.01em;
   }
-
-  .bar {
-    height: 8px;
-    overflow: hidden;
-    border-radius: 4px;
-    background: var(--line);
-
-    span {
-      display: block;
-      height: 100%;
-      border-radius: 4px;
-      background: var(--soft);
-    }
-  }
 }
 
 @media (forced-colors: active) {
-  .spent,
-  .spent .bar {
+  .spent {
     border: 1px solid;
-  }
-
-  .spent .bar span {
-    background: CanvasText;
-    forced-color-adjust: none;
   }
 }

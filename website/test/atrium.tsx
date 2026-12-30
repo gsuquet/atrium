@@ -1,10 +1,11 @@
 import { createPretend } from "@atrium/adapters/pretend";
 import type { Answers, PathId } from "@atrium/core";
+import { flush } from "solid-js";
 import { afterEach, expect, vi } from "vitest";
 import { createApp } from "../../api/src/app.ts";
 import { App } from "../src/App.tsx";
 import { go } from "../src/router.ts";
-import { open } from "../src/testing.ts";
+import { open, pressable, texts } from "../src/testing.ts";
 
 export { find, key, press, pressable, texts } from "../src/testing.ts";
 
@@ -60,6 +61,20 @@ export const see = (root: ParentNode, ...words: string[]) =>
 
 export const isAt = (address: string) =>
   vi.waitFor(() => expect(`${location.pathname}${location.search}`).toBe(address));
+
+export const hrefOf = (root: ParentNode, words: string) =>
+  pressable(root, words).getAttribute("href");
+
+export const noPress = (root: ParentNode, words: string) =>
+  expect(texts(root, "a, button").filter((text) => text.trim().startsWith(words))).toEqual([]);
+
+export const hide = (hidden: boolean) => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(hidden ? "hidden" : "visible");
+  document.dispatchEvent(new Event("visibilitychange"));
+  flush();
+};
+
+export const refresh = () => dispatchEvent(new Event("online"));
 
 afterEach(() => {
   localStorage.clear();

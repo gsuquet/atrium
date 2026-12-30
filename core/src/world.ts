@@ -1,20 +1,21 @@
-import type {
-  Claim,
-  Component,
-  Description,
-  Endpoint,
-  Fault,
-  Limits,
-  Place,
-  Platform,
-  Project,
-  Resource,
+import {
+  type Claim,
+  type Component,
+  type Description,
+  type Endpoint,
+  endOf,
+  type Fault,
+  type Limits,
+  type Place,
+  type Platform,
+  type Project,
+  type Resource,
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
 import { holderPath, projectPath } from "./files.ts";
 import type { Run } from "./follow.ts";
 import { asGroup, called, groupIn } from "./owners.ts";
-import { costAt, keepsData } from "./places.ts";
+import { costOf, keepsData } from "./places.ts";
 import type { Held, Versions } from "./ports.ts";
 
 export interface Check {
@@ -115,15 +116,17 @@ export function worldOf({
         ? "The file of a project has a mistake, and Atrium cannot tell whose it is."
         : `A file of ${called(owner)} has a mistake.`;
   };
-  const counts = ({ project: name, type, retired }: Component | Resource) => {
-    const ends = retired ?? projects.get(name)?.retired;
-    return ends ? keepsData(type) && today <= ends.until : active(name);
+  const counts = (part: Component | Resource) => {
+    const ends = endOf(description, part);
+    return ends ? keepsData(part.type) && today <= ends.until : active(part.project);
   };
   const spent = (owner: string) =>
-    [...components.values(), ...resources.values()]
-      .filter(counts)
-      .filter((thing) => projects.get(thing.project)?.owner === owner)
-      .reduce((sum, thing) => sum + costAt(place(thing.runs), [thing.type]), 0);
+    costOf(
+      place,
+      [...components.values(), ...resources.values()].filter(
+        (thing) => counts(thing) && projects.get(thing.project)?.owner === owner,
+      ),
+    );
 
   return {
     who,

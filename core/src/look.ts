@@ -32,6 +32,8 @@ export const silent = (
   silent: true,
 });
 
+export const refused = (obstacle: Obstacle) => ({ outcome: "refused" as const, obstacle });
+
 export const unchanged = "Nothing changed. Try again in a moment.";
 
 const mistake = (path: string, text = "") => ({

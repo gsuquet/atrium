@@ -4,18 +4,14 @@ import { type RowContent, RowList } from "./Row.tsx";
 
 const shown = 3;
 
-export function WaitingChanges(props: {
-  changes: readonly RowContent[];
-  total: number;
-  allHref: string;
-}) {
+export function WaitingChanges(props: { changes: readonly RowContent[]; allHref: string }) {
   return (
     <div>
-      <Show when={props.total > 0} fallback={<p>Nothing is waiting.</p>}>
+      <Show when={props.changes.length > 0} fallback={<p>Nothing is waiting.</p>}>
         <RowList rows={props.changes.slice(0, shown)} />
       </Show>
-      <Show when={props.total > shown}>
-        <TextButton href={props.allHref}>All {props.total} changes</TextButton>
+      <Show when={props.changes.length > shown}>
+        <TextButton href={props.allHref}>All {props.changes.length} changes</TextButton>
       </Show>
     </div>
   );

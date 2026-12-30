@@ -115,6 +115,14 @@ export interface Fault {
   text: string;
 }
 
+export type FaultSeen = Pick<Fault, "path" | "project" | "text">;
+
+export const faultSeen = ({ path, project, text }: Fault): FaultSeen => ({
+  path,
+  ...(project === undefined ? {} : { project }),
+  text,
+});
+
 export interface Claim {
   project: string;
   component: string;
@@ -540,3 +548,8 @@ export function readDocuments(documents: Documents): Description {
 export const repositoriesIn = (documents: Documents): string[] => [
   ...new Set(readDocuments(documents).claims.map(({ repository }) => repository)),
 ];
+
+export const endOf = (
+  { projects }: Pick<Description, "projects">,
+  { project, retired }: Pick<Component | Resource, "project" | "retired">,
+) => retired ?? projects.get(project)?.retired;

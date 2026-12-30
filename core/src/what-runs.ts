@@ -1,5 +1,5 @@
 import type { Run } from "./follow.ts";
-import { versionOf } from "./path-common.ts";
+import { movesVersion, versionOf } from "./path-common.ts";
 import type { Held, Version } from "./ports.ts";
 
 export interface Unsettled {
@@ -20,11 +20,9 @@ const isMerged = (run: Run) =>
 
 const stateOf = (run: Run): Unsettled["state"] => (run.state === "stopped" ? "failed" : "moving");
 
-const decides = ["project", "component", "resource", "endpoint", "reach", "retire", "bring"];
-
 export function unsettled(runs: readonly Run[], thing: string): Unsettled | undefined {
   const last = runs.find(
-    (run) => isMerged(run) && decides.includes(run.path) && run.things.includes(thing),
+    (run) => isMerged(run) && !movesVersion(run) && run.things.includes(thing),
   );
   return !last || last.state === "done" || last.overtaken
     ? undefined
@@ -59,7 +57,6 @@ function idOnLive(events: readonly Run[], held: string): string | undefined {
 }
 
 const starts = ["component", "retire", "bring"];
-const moves = ["live", "back"];
 
 function neverRanIn(events: readonly Run[], { older }: Held): ReadonlySet<string> {
   const tried = events.flatMap(({ moves: move, state }) => (move ? [{ ...move, state }] : []));
@@ -82,8 +79,7 @@ export function onLive(
     (run) =>
       isMerged(run) &&
       ((starts.includes(run.path) && run.things.includes(versionOf(component))) ||
-        (moves.includes(run.path) &&
-          together.some((name) => run.things.includes(versionOf(name))))),
+        (movesVersion(run) && together.some((name) => run.things.includes(versionOf(name))))),
   );
   const neverRan = neverRanIn(events, versions);
   const [last] = events;

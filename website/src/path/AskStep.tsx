@@ -25,7 +25,7 @@ const wrong = '[aria-invalid="true"], .where-it-runs button';
 function Chosen(props: { questions: Question[]; onChange: (key: string) => void }) {
   return (
     <Section title="Already chosen for you">
-      <ul class="already-chosen">
+      <ul class="rows already-chosen">
         <For each={props.questions} keyed={(question) => question.key}>
           {(question) => (
             <li>
