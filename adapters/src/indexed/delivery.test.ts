@@ -183,6 +183,16 @@ describe("The refresh of delivery", () => {
     expect(await page()).toEqual({ "1": works });
   });
 
+  it("still asks about old files that failed, because every run applies them again", async () => {
+    const version = { ...merged("2"), repository: "example/shop" };
+    const { told, refresh, wait, asked } = await start(merged("1"), version);
+    told.set("1", failed).set("2", failed);
+    await refresh();
+    wait(8 * day);
+    await refresh();
+    expect(asked.at(-1)).toEqual(["1"]);
+  });
+
   it("never takes back that a change works", async () => {
     const { told, refresh, page } = await start(merged("1"));
     told.set("1", works);

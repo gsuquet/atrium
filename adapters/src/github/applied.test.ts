@@ -179,6 +179,29 @@ describe("What the job tells about each project", () => {
     expect(await progressOf(commit)).toEqual({ state: "starting" });
   });
 
+  it("failed when a later run names its project, though its own was cancelled", async () => {
+    const { github, progressOf, push } = start();
+    const commit = push();
+    github.runJob("cloudflare", "CANCELLED");
+    push();
+    ends(github, "FAILURE", { failed: ["shop"], waits: [] });
+    expect(await progressOf(commit)).toEqual(failed);
+    expect(await progressOf(commit, { project: "art" })).toMatchObject({ state: "works" });
+  });
+
+  it("goes by the newest hundred runs", async () => {
+    const { github, applied, push, calls } = start();
+    const commits = Array.from({ length: 40 }, () => {
+      const commit = push();
+      for (let run = 0; run < 5; run += 1) ends(github, "FAILURE", { failed: ["blog"], waits: [] });
+      return changeOf(commit);
+    });
+    const before = calls();
+    const found = await applied(commits);
+    expect([...found.values()].map(({ state }) => state)).toEqual(Array(40).fill("works"));
+    expect(calls() - before).toBe(2);
+  });
+
   it("goes by how the job ended when it told nothing that Atrium understands", async () => {
     const { github, progressOf, push } = start();
     const commit = push();

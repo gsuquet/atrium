@@ -67,7 +67,7 @@ function outcomeFor({ pressed }: MergedChange, run: Run, report: Report | undefi
 
 function progressAfter(
   outcomes: ReadonlyMap<Run, Outcome>,
-  own: readonly Run[],
+  isOver: boolean,
   whyFailed: string,
 ): Progress | undefined {
   const all = [...outcomes];
@@ -83,26 +83,20 @@ function progressAfter(
   const last = ended.sort((one, other) => (one.completedAt < other.completedAt ? 1 : -1))[0];
   if (last?.outcome === "waits") return { state: "starting" };
   if (all.some(([, outcome]) => outcome === "runs")) return { state: "building" };
-  return own.length > 0
+  return isOver
     ? { state: "failed", while: "building", error: whyFailed, stillRuns: false }
     : undefined;
 }
 
 async function reportsOf(ask: Ask, runs: readonly Run[]): Promise<ReadonlyMap<string, Report>> {
   const ids = runs.filter(({ conclusion }) => conclusion !== null).map(({ id }) => id);
-  const parts = Array.from({ length: Math.ceil(ids.length / mostAsked) }, (_, index) =>
-    ids.slice(index * mostAsked, (index + 1) * mostAsked),
-  );
-  const answers = await Promise.all(
-    parts.map((part) => ask<{ nodes: (Told | null)[] }>("applied", reports, { ids: part })),
-  );
+  if (ids.length === 0) return new Map();
+  const { nodes } = await ask<{ nodes: (Told | null)[] }>("applied", reports, { ids });
   return new Map(
-    answers
-      .flatMap(({ nodes }) => nodes)
-      .flatMap((told) => {
-        const report = told && reportIn(told.annotations?.nodes ?? []);
-        return report ? [[told.id, report] as const] : [];
-      }),
+    nodes.flatMap((told) => {
+      const report = told && reportIn(told.annotations?.nodes ?? []);
+      return report ? [[told.id, report] as const] : [];
+    }),
   );
 }
 
@@ -120,14 +114,23 @@ export function appliedBy(ask: Ask, repository: string, { name: job, whyFailed }
       return place === undefined ? [] : [{ change, place }];
     });
     const runs = commits.map(runsOf);
-    const after = (place: number) => runs.slice(0, place + 1).flat();
+    const newest = new Set(runs.flat().slice(0, mostAsked));
+    const after = (place: number) =>
+      runs
+        .slice(0, place + 1)
+        .flat()
+        .filter((run) => newest.has(run));
     const told = await reportsOf(ask, after(Math.max(-1, ...known.map(({ place }) => place))));
     return new Map(
       known.flatMap(({ change, place }) => {
         const outcomes = new Map(
           after(place).map((run) => [run, outcomeFor(change, run, told.get(run.id))]),
         );
-        const progress = progressAfter(outcomes, runs[place] ?? [], whyFailed);
+        const isNamed = [...outcomes.keys()].some(({ id }) =>
+          told.get(id)?.failed.includes(change.pressed.project),
+        );
+        const isOver = isNamed || (runs[place] ?? []).length > 0;
+        const progress = progressAfter(outcomes, isOver, whyFailed);
         return progress ? [[change.id, progress] as const] : [];
       }),
     );

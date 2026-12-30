@@ -92,11 +92,11 @@ export function createIndexedDelivery({ source, kept, behind, now = Date.now }: 
   async function refresh(): Promise<void> {
     const askedAt = now();
     const { told, merged } = await kept.before();
-    const changes = merged.filter(({ id, at }) => {
+    const changes = merged.filter(({ id, at, repository }) => {
       const progress = told.get(id)?.progress;
       if (progress?.state === "works") return false;
       const isNew = told.size === 0 || askedAt - Date.parse(at) <= askedFor;
-      return isNew || (progress !== undefined && isMoving(progress));
+      return isNew || (progress && (repository === undefined || isMoving(progress)));
     });
     const [works, found] = await Promise.all([
       source.works().catch(() => false),

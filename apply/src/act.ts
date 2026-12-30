@@ -22,7 +22,9 @@ export function actOn(
 
   const give = async (project: string, resource_type: Tag, resource_id: string | undefined) => {
     if (!resource_id) throw new Error("Cloudflare gave no ID for what it made");
-    const since = started.get(project);
+    const since = started.has(project)
+      ? started.get(project)
+      : workers.find((one) => one.project === project)?.started;
     await cloudflare.resourceTagging.accountTags.update({
       account_id,
       resource_id,

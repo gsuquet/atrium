@@ -1443,6 +1443,19 @@ describe("a project with the name of a deleted one", () => {
     expect(cloudflare.changes).toEqual([]);
   });
 
+  it("marks a new sign-in like its Worker while the start cannot be read", async () => {
+    const cloudflare = new ExampleCloudflare({
+      workers: [{ name: "storefront", project: "shop", started: now }],
+    });
+    const wrong = {
+      ...withFile(project, { started: "x" }),
+      ...withFile(storefront, { retired: { on: "2026-12-02" }, uses: [] }),
+      [address]: undefined,
+    };
+    await applied(cloudflare, wrong);
+    expect(cloudflare.startedOf("Atrium: storefront")).toBe(now);
+  });
+
   it("names the sign-in of a Worker that was not handed over with it", async () => {
     const { workers = [], databases = [], ...rest } = running;
     const cloudflare = new ExampleCloudflare({

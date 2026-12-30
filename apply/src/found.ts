@@ -14,6 +14,7 @@ export interface Thing {
   name: string;
   project?: string;
   earlier?: string;
+  started?: string;
 }
 
 export interface FoundWorker extends Thing {
@@ -109,7 +110,7 @@ function covers(one: string, other: string): boolean {
 
 export const overlap = (one: string, other: string) => covers(one, other) || covers(other, one);
 
-function doorOf(app: App, owner: Pick<Thing, "project" | "earlier">): Door {
+function doorOf(app: App, owner: Pick<Thing, "project" | "earlier" | "started">): Door {
   const { domain } = app;
   const destinations = app.destinations ?? [];
   const self_hosted_domains = app.self_hosted_domains ?? [];
@@ -203,7 +204,9 @@ export async function findIn(
     const project = tags?.[mark];
     if (project === undefined) return {};
     const isIts = !started.has(project) || started.get(project) === tags?.[startMark];
-    return isIts ? { project } : { earlier: project };
+    if (!isIts) return { earlier: project };
+    const since = tags?.[startMark];
+    return since === undefined ? { project } : { project, started: since };
   };
 
   const unread = new Map<string, string>();

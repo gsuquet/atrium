@@ -51,7 +51,8 @@ The program does not touch a Worker, a database or a bucket that it did not make
 `atrium-project` with the name of its project as the value, under **Manage Account**, then **Resource Tagging**. The
 tags that a Worker has in its own settings are something else. When `project.yaml` has `started`, also give it the tag
 `atrium-started` with that moment, written as the program shows it. Without it, the program takes it for the one of an
-older project with the same name.
+older project with the same name. So do not add or change `started` by hand while the project has something on
+Cloudflare: the program then touches nothing of it, and closes nothing either, until the tags match.
 
 From then on a sign-in stands in front of the whole Worker, except the addresses that Git opens. The program stops
 first if another address or route leads to that Worker and Git does not open it. WebSockets do not work on the addresses

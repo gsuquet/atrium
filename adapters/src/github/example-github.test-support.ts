@@ -624,7 +624,10 @@ export function exampleGitHub({
       if (place.stumbles()) throw new Error("Something went wrong");
       return place.seen(person);
     };
-    const nodes = ({ ids }: { ids: string[] }) => ids.map(runCalled);
+    const nodes = ({ ids }: { ids: string[] }) => {
+      if (ids.length > 100) throw new Fault("ARGUMENT_LIMIT", "You may not ask for so many ids");
+      return ids.map(runCalled);
+    };
     return { viewer: { login }, repository: find, nodes, ...Object.fromEntries(guarded) };
   }
 
