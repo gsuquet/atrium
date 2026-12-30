@@ -42,8 +42,8 @@ to start the code, and only the real Cloudflare can tell how long that takes.
 
 The machines that GitHub gives are not equally fast. So the check also times a reference before each run: a fixed piece
 of work that uses no code of Atrium. A machine that needs twice as long for the reference counts for half. In
-`limits.json`, `referenceProcessorMilliseconds` is what the reference takes on the usual machine of GitHub. Measure it
-again when Node.js changes, because the reference then changes speed too.
+`limits.json`, `referenceProcessorMilliseconds` is what the reference takes on a machine of GitHub of middling speed.
+Measure it again when Node.js changes, because the reference then changes speed too.
 
 After a merge, the new version goes live. If it does not answer within three minutes, Atrium goes back to the one
 before.

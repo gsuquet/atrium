@@ -1,6 +1,7 @@
 import limits from "../../limits.json" with { type: "json" };
 
 const runs = 31;
+const runsToWarmUp = 20;
 
 const rows = Array.from({ length: 4000 }, (_, row) => ({
   name: `row-${row}`,
@@ -43,6 +44,7 @@ export const onTheUsualMachine = ({ work, reference }: Times, usual: number): nu
 
 export async function processorTimeOf(prepare: () => Promise<() => Promise<void>>) {
   const times = { work: [] as number[], reference: [] as number[] };
+  for (let run = 0; run < runsToWarmUp; run += 1) reference();
   for (let run = 0; run < runs; run += 1) {
     const work = await prepare();
     times.reference.push(await timeOf(reference));
