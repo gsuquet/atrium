@@ -199,7 +199,7 @@ docs/          how-to guides, explanations, and one page for each big decision
 
 ## Additional documentation
 
-* [How to put Atrium online](docs/how-to/how-to-put-atrium-online.md): connect Cloudflare, and time a real commit.
+* [How to put Atrium online](docs/how-to/how-to-put-atrium-online.md): let GitHub deploy, preview a branch, and time a real commit.
 * [How to let Atrium write alone](docs/how-to/how-to-let-atrium-write-alone.md): the sign-in, the passkeys and the
   GitHub App.
 * [How to put a component live](docs/how-to/how-to-put-a-component-live.md): the small file, the rules and the check of
