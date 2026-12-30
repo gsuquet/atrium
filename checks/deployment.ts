@@ -13,11 +13,9 @@ export function passOf({
   return id && secret ? { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret } : {};
 }
 
-export function deploymentIn(report: string): { address: string; version: string } {
-  const lines = report.split("\n").filter(Boolean);
-  const deployed = lines.map((line) => JSON.parse(line)).find(({ type }) => type === "deploy");
-  const address = /[\w.-]+\.workers\.dev/.exec(deployed?.targets?.join(" ") ?? "")?.[0];
-  const version = deployed?.version_id;
+export function deploymentIn(said: string): { address: string; version: string } {
+  const address = /[\w.-]+\.workers\.dev/.exec(said)?.[0];
+  const version = /Current Version ID: ([\w-]+)/.exec(said)?.[1];
   if (!address || !version) throw new Error("Wrangler gave no version or no workers.dev address");
   return { address: `https://${address}`, version };
 }

@@ -1,7 +1,7 @@
 # How to put Atrium online
 
-Cloudflare builds Atrium from Git: what is on `main` is live. You connect it once, in about ten minutes. After that, a
-merge is a deployment.
+GitHub Actions puts Atrium on Cloudflare, with [the action that Cloudflare makes](https://github.com/cloudflare/wrangler-action):
+what is on `main` is live. You connect it once, in about ten minutes. After that, a merge is a deployment.
 
 Until you [let Atrium write alone](how-to-let-atrium-write-alone.md), nobody can sign in. Everybody who opens this Atrium sees the made-up projects of the pretend tools, and shares
 them: what one visitor starts, another may see, until Cloudflare restarts the Worker or 200 changes are made. Only a
@@ -13,38 +13,31 @@ You need a Cloudflare account with a `workers.dev` address: the
 [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page shows it, or offers to choose one.
 The free plan is enough.
 
-1. Create a [custom token](https://dash.cloudflare.com/profile/api-tokens) for the builds, for this account only and for
-   no zone. The one that Cloudflare makes by itself can also change the addresses of all your domains.
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), create a Worker from the
+   **Hello World** example, and name it `atrium`, as in [`api/wrangler.jsonc`](../../api/wrangler.jsonc). Do not connect
+   it to GitHub: two ways to deploy would replace each other's versions.
+2. Create a [custom token](https://dash.cloudflare.com/profile/api-tokens) with the role **Editor** on the Worker
+   `atrium` alone, for no zone. If the first deployment says that the token may not do something, use the permission
+   **Account, Workers Scripts, Edit** for this account only. It can change every Worker of the account.
+3. In the settings of this repository on GitHub, under **Environments**, create `production`. Under **Deployment branches
+   and tags**, choose **Selected branches and tags**, and add `main` alone. Do this before you add the token: without the
+   rule, the code of any branch can use it.
+4. Under **Rules**, make sure that a ruleset for `main` requires a pull request and the checks of the CI: whatever gets
+   into `main` can use the token.
+5. Add the token to the environment `production` as the secret `CLOUDFLARE_API_TOKEN`. Never add it to the repository
+   itself, where every branch can read it.
+6. Under **Secrets and variables**, then **Actions**, add two variables to the repository: `CLOUDFLARE_ACCOUNT_ID`, with
+   the ID of your account, and `CLOUDFLARE_DEPLOY`, with the value `true`.
+7. Merge a change, or run the last run of [**deploy**](https://github.com/gsuquet/atrium/actions/workflows/deploy.yml) again.
 
-    | Permission | Access |
-    |---|---|
-    | Account, Workers Scripts | Edit |
-    | Account, Account Settings | Read |
-    | User, User Details | Read |
-    | User, Memberships | Read |
+The deployment waits until the new version answers. If it does not within three minutes, Atrium goes back to the version
+before, and the run is red. One deployment runs at a time. When Cloudflare itself stops a deployment halfway, the run is
+red too, but nothing goes back: look at **Deployments** of the Worker, and go back there if you need to.
 
-2. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open **Workers & Pages**,
-   select **Create application**, then **GitHub**, and choose this repository.
-3. Name the Worker `atrium`, as in [`api/wrangler.jsonc`](../../api/wrangler.jsonc). With another name,
-   Cloudflare opens a pull request that changes the name in that file.
-4. Fill in the build. The root directory stays `/`.
+To stop the deployments, delete `CLOUDFLARE_DEPLOY`.
 
-    | Setting | Value |
-    |---|---|
-    | Build command | `npx vite build website` |
-    | Deploy command | `.mise/tasks/deploy` |
-    | API token | The one of step 1 |
-    | Builds for other branches | Off |
-
-    A build runs the code of its branch, with the token of the live Atrium. So only `main` may build.
-
-5. Select **Save and Deploy**. Then open **Settings** > **Build** of the Worker, and check that **Enable Preview
-   Builds** is off and that the token is yours. Look in the log of the first build that it uses the Node.js version of
-   [`.node-version`](../../.node-version).
-
-The deploy command waits until the new version answers. If it does not within three minutes, Atrium goes back to the
-version before and the build is red. The very first version has none before it, so it stays. Let one build run at a
-time, as the free plan does: two at once could take each other back.
+If Cloudflare was connected to this repository before, disconnect it in the settings of the Worker, under **Build**, and
+delete the token of those builds.
 
 ## See a branch before it is merged
 
@@ -53,24 +46,24 @@ Worker, `atrium-previews`, and their token can change that Worker only. So a bra
 read its secrets.
 
 One risk stays: Cloudflare lets a Worker use everything that its account stores, and call its other Workers. So the code
-of a branch could read and change the passkeys of the live Atrium. Let only people you trust push to this repository. A pull request from a fork or from a
-bot, such as an update of a package, gets no preview.
+of a branch could read and change the passkeys of the live Atrium. Let only people you trust push to this repository. A
+pull request from a fork or from a bot, such as an update of a package, gets no preview.
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), create a Worker from the
    **Hello World** example, and name it `atrium-previews`. Give it no variable and no secret, and do not connect it to
    GitHub.
 2. Create a second [custom token](https://dash.cloudflare.com/profile/api-tokens), with the role **Editor** on the Worker
-   `atrium-previews` alone. Do not use the token of the live Atrium. If Cloudflare refuses the preview with this token, do
+   `atrium-previews` alone. Never use the token of the live Atrium here. If Cloudflare refuses the preview with this token, do
    not widen it: a token for all Workers could replace the live Atrium.
 3. In the settings of this repository on GitHub, under **Environments**, create `preview`, and add the token to it as the
-   secret `PREVIEWS_API_TOKEN`. To allow each preview by hand, add yourself there under **Required reviewers**.
-4. Under **Secrets and variables**, then **Actions**, add the variable `PREVIEWS_ACCOUNT_ID` to the repository, with the
-   ID of your Cloudflare account. This switches the previews on.
+   secret `CLOUDFLARE_API_TOKEN`. To allow each preview by hand, add yourself there under **Required reviewers**.
+4. Under **Secrets and variables**, then **Actions**, add the variable `CLOUDFLARE_PREVIEWS` to the repository, with the
+   value `true`. The previews also use `CLOUDFLARE_ACCOUNT_ID`, from the steps above.
 
 The next push to a pull request makes its preview, and the pull request links to it. Everybody who has the address can
 open it, also after the merge: Cloudflare keeps 100 previews, and deletes the oldest by itself.
 
-To stop the previews, delete the variable, the secret, the token and the Worker `atrium-previews`. While the Worker is
+To stop the previews, delete `CLOUDFLARE_PREVIEWS`, the secret, the token and the Worker `atrium-previews`. While the Worker is
 there, the old previews still run.
 
 ## Time a real commit
