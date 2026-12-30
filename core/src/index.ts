@@ -5,12 +5,11 @@ export {
   type FaultSeen,
   type Holder,
   type Privacy,
-  type ResourceType,
   repositoriesIn,
   type Type,
 } from "./description.ts";
-export type { Document, Documents, Json } from "./documents.ts";
-export { apiVersion, describedAt, filesOf, specIn } from "./files.ts";
+export type { Document, Json } from "./documents.ts";
+export { describedAt, filesOf, specIn } from "./files.ts";
 export {
   follow,
   lastChanges,

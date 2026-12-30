@@ -74,7 +74,7 @@ const isFree = (world: World, address: string, component: Component) =>
 const isShared = ({ domains }: Platform, address: string) =>
   domains.some((domain) => `.${atHome(domain)}`.endsWith(`.${address}`));
 
-export function isKept(platform: Platform, address: string): boolean {
+function isKept(platform: Platform, address: string): boolean {
   return (
     platform.domains.some((domain) => address === atHome(domain)) ||
     platform.reserved.some(
@@ -83,7 +83,7 @@ export function isKept(platform: Platform, address: string): boolean {
   );
 }
 
-export function takenAbove(
+function takenAbove(
   {
     endpoints,
     mistaken,
@@ -117,7 +117,7 @@ function freeAddress(world: World, component: Component, end: string): string {
   return address;
 }
 
-export const underDomain = ({ domains }: Platform, address: string) =>
+const underDomain = ({ domains }: Platform, address: string) =>
   domains.some((domain) => address === domain || address.endsWith(`.${domain}`));
 
 const canOpenAgain = (world: World, address: string, to: string) =>

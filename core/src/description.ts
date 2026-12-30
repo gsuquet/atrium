@@ -17,7 +17,7 @@ import { lower, typeNames } from "./words.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
-export const privacies = ["home", "private", "public"] as const;
+const privacies = ["home", "private", "public"] as const;
 const audiences = ["projects", "platform", "sign-in", "internet", "nobody"] as const;
 
 export type ComponentType = (typeof componentTypes)[number];

@@ -19,4 +19,5 @@ first code of their component. Without it, Atrium goes by how the job ended.
 
 **The price.** The rules for an address are now written twice: in the core, which tells a person before the press, and
 in the Terraform, which refuses a mistake that was written by hand. A mistake in one project stops the changes of all of
-them until it is corrected. The checks of the pull request make that rare.
+them until it is corrected. The checks of the pull request make that rare. The program could make databases, buckets,
+queues and caches. Terraform learns each of them when the platform first offers one.
