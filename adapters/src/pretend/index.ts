@@ -47,9 +47,26 @@ export function createPretend({
 }
 
 const watchable = 3000;
+const mostChanges = 200;
 
 export function openPretend(name = "sam") {
-  const { adapters } = createPretend({ pace: { step: watchable, clock: Date.now } });
   const who: Who = { name, agent: false };
-  return () => ({ adapters, who });
+  let saves = 0;
+  const fresh = (): Adapters => {
+    const { adapters } = createPretend({ pace: { step: watchable, clock: Date.now } });
+    const { code } = adapters;
+    const save: typeof code.save = (proposal) => {
+      saves += 1;
+      return code.save(proposal);
+    };
+    return { ...adapters, code: { ...code, save } };
+  };
+  let adapters = fresh();
+  return () => {
+    if (saves >= mostChanges) {
+      adapters = fresh();
+      saves = 0;
+    }
+    return { adapters, who };
+  };
 }

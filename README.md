@@ -20,9 +20,10 @@ Unlike a portal that acts on your clusters, Atrium has no key to them. When Atri
 and you can still change Git yourself.
 
 > [!NOTE]
-> Atrium is at its first step. The website shows your projects and walks the first eight paths, from Start a project to
-> Retire something, with pretend tools: nothing real is read or changed. The CLI shows which tool is behind each part of
-> Atrium, and whether it works.
+> Atrium is at its second step. The website shows your projects and walks the first eight paths, from Start a project to
+> Retire something, with pretend tools. The API can make a real commit on GitHub for a request that brings its own
+> GitHub key. Nothing is built or deployed for a project yet. The CLI shows which tool is behind each part of Atrium,
+> and whether it works.
 
 ```mermaid
 flowchart LR
@@ -85,7 +86,9 @@ Get started with Atrium by running it on your computer.
     export ATRIUM_URL=https://atrium.example.com
     ```
 
-2. Set `PORT` to have the container listen on another port than 8787.
+2. Set `PORT` to have the container listen on another port than 8787, and `GITHUB_REPOSITORY`, such as
+   `sam/projects`, to let requests with a GitHub key change that repository. It listens to your computer only: set
+   `ATRIUM_HOST` to `0.0.0.0` to let others reach it.
 
 3. Set `ATRIUM_PRETEND_PERSON` to see the pretend projects as somebody else: `sam` runs the platform, `lea` owns a shop,
    and `ana` has nothing yet. Without it, you are `sam`.
@@ -143,8 +146,8 @@ api/           the API in Hono, with one entry for the Worker and one for the co
 website/       the website in Solid, served as static files
 cli/           the CLI in Go
 assets/        the logo, the logos of the tools, and the licences of what others made, served by the website
-checks/        the checks of a build: its sizes, its speed and its journeys
-docs/          explanations, and one page for each big decision
+checks/        the checks of a build: its sizes, its speed and its journeys, a new deployment, and the time of a commit
+docs/          how-to guides, explanations, and one page for each big decision
 ```
 
 1. Write the test first, then the least code that passes it.
@@ -159,6 +162,7 @@ docs/          explanations, and one page for each big decision
     pre-commit run --all-files
     mise run build
     mise run check:sizes
+    mise run check:routes
     mise run check:lighthouse
     mise run check:journeys
     mise run check:packages
@@ -170,6 +174,7 @@ docs/          explanations, and one page for each big decision
 
 ## Additional documentation
 
+* [How to put Atrium online](docs/how-to/how-to-put-atrium-online.md): connect Cloudflare, and time a real commit.
 * [About the architecture](docs/explanation/about-architecture.md): the core, its ports, and the words Atrium uses.
 * [About the checks](docs/explanation/about-checks.md): what every change must pass.
 * [Decisions](docs/decisions/): one short page for each big choice.

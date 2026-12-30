@@ -54,13 +54,17 @@ export function createApp(open: Open) {
     c.header("Cache-Control", "no-store");
   });
 
-  app.use("/api/v1/paths/*", bodyLimit({ maxSize: 64 * 1024 }), async (c, next) => {
-    const type = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
-    if (c.req.method === "POST" && type !== "application/json") {
-      return c.json({ error: "Send JSON" }, 415);
-    }
-    await next();
-  });
+  app.use(
+    "/api/v1/paths/*",
+    bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "Send less" }, 413) }),
+    async (c, next) => {
+      const type = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
+      if (c.req.method === "POST" && type !== "application/json") {
+        return c.json({ error: "Send JSON" }, 415);
+      }
+      await next();
+    },
+  );
 
   app.get("/api/v1/status", async (c) => {
     const found = await status(c.var.adapters, c.var);

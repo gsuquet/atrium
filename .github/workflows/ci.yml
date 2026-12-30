@@ -273,6 +273,9 @@ jobs:
       - name: Run every test
         run: mise run test
 
+      - name: Compare the routes of the API with limits.json
+        run: mise run check:routes
+
   website:
     name: website
     needs: changes

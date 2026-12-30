@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "commitBodyTable": true,
   "configMigration": true,
-  "description": "Renovate config for the atrium repo. Every dependency is pinned exactly (npm packages with package-lock.json, Go modules, mise tools with their lock files, GitHub Actions by commit SHA with a version comment). mise alone writes .mise/locks/, so Renovate ignores it. Only patch and minor dev tools updates merge themselves once the required checks pass; a person merges every other PR.",
+  "description": "Renovate config for the atrium repo. Every dependency is pinned exactly (npm packages with package-lock.json, Go modules, mise tools with their lock files, .node-version for the builds of Cloudflare, GitHub Actions by commit SHA with a version comment). mise alone writes .mise/locks/, so Renovate ignores it. Only patch and minor dev tools updates merge themselves once the required checks pass; a person merges every other PR.",
   "extends": [
     "config:best-practices",
     "helpers:pinGitHubActionDigestsToSemver",
@@ -39,6 +39,7 @@
       "groupSlug": "dev-tools",
       "matchManagers": [
         "mise",
+        "nodenv",
         "github-actions"
       ],
       "semanticCommitScope": "tools"
@@ -49,6 +50,7 @@
       "description": "Dev tools automerge: patch and minor only. A grouped PR automerges only if every update in it does, and majors get their own PR",
       "matchManagers": [
         "mise",
+        "nodenv",
         "github-actions"
       ],
       "matchUpdateTypes": [

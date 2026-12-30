@@ -9,5 +9,19 @@
   },
   "compatibility_date": "2026-12-15",
   "main": "src/worker.ts",
-  "name": "atrium"
+  "name": "atrium",
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "invocation_logs": false
+    }
+  },
+  "previews": {},
+  "vars": {
+    "GITHUB_REPOSITORY": "gsuquet/atrium-test"
+  },
+  "version_metadata": {
+    "binding": "VERSION"
+  },
+  "workers_dev": true
 }

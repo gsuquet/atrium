@@ -1,0 +1,44 @@
+import type { Json } from "@atrium/core";
+import { CORE_SCHEMA, dump, load } from "js-yaml";
+
+export interface Blob {
+  text: string | null;
+  isTruncated: boolean;
+}
+
+export interface Entry {
+  name: string;
+  object: (Partial<Blob> & { entries?: Entry[] }) | null;
+}
+
+const described = /^(platform|people\/.+|projects\/.+)\.yaml$/;
+
+const mayBeTooLong = /[\da-f_]{14}/i;
+
+function isExact(value: Json): boolean {
+  if (typeof value === "number") return !Number.isInteger(value) || Number.isSafeInteger(value);
+  return typeof value !== "object" || value === null || Object.values(value).every(isExact);
+}
+
+function documentOf({ text, isTruncated }: Partial<Blob>): Json {
+  if (!text || isTruncated) return text ?? "";
+  try {
+    const document = load(text, { schema: CORE_SCHEMA, maxAliases: 0 }) as Json;
+    return mayBeTooLong.test(text) && !isExact(document) ? text : document;
+  } catch {
+    return text;
+  }
+}
+
+export function* documentsIn(entries: Entry[], folder = ""): Generator<[string, Json]> {
+  for (const { name, object } of entries) {
+    const path = folder + name;
+    if (object?.entries) yield* documentsIn(object.entries, `${path}/`);
+    else if (object && described.test(path)) yield [path, documentOf(object)];
+  }
+}
+
+export const fileOf = (document: Json) =>
+  new TextEncoder()
+    .encode(dump(document, { schema: CORE_SCHEMA, lineWidth: -1, noRefs: true }))
+    .toBase64();

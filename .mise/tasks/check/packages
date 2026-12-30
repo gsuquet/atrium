@@ -22,7 +22,7 @@ fi
 
 other_licences="$(jq -r '.packages | to_entries[]
   | select((.key | contains("node_modules/")) and (.value | (.dev or .link) | not))
-  | select(.value.license | IN("0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT") | not)
+  | select(.value.license | IN("0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "PSF-2.0") | not)
   | "\(.key): \(.value.license)"' package-lock.json)"
 if [ -n "$other_licences" ]; then
   log_error "Shipped packages with a licence that is not allowed: $other_licences"

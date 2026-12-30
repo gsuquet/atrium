@@ -5,6 +5,8 @@
     "best-practices": 100,
     "performance": 95
   },
+  "routeCallsToGitHub": 7,
+  "routeProcessorMilliseconds": 10,
   "websiteEveryPageCompressedKilobytes": 200,
   "websiteFirstVisitCompressedKilobytes": 132,
   "websiteMainContentMilliseconds": 2000,

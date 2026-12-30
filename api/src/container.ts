@@ -1,10 +1,18 @@
 import { openPretend } from "@atrium/adapters/pretend";
 import { serve } from "@hono/node-server";
-import { createApp } from "./app.ts";
+import { createAtrium } from "./atrium.ts";
 import { withWebsite } from "./website.ts";
 
-const app = withWebsite(createApp(openPretend(process.env.ATRIUM_PRETEND_PERSON)), "website/dist");
+const {
+  ATRIUM_PRETEND_PERSON: person,
+  GITHUB_REPOSITORY: repository,
+  ATRIUM_HOST,
+  PORT = 8787,
+} = process.env;
+const hostname = ATRIUM_HOST || "127.0.0.1";
+const atrium = createAtrium({ pretend: openPretend(person), repository });
+const site = withWebsite(atrium, "website/dist");
 
-serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 8787) }, ({ port }) => {
+serve({ fetch: site.fetch, hostname, port: Number(PORT) }, ({ port }) => {
   console.log(`Atrium listens on http://localhost:${port}`);
 });

@@ -120,5 +120,5 @@ repos:
         name: Biome, tsc, gofmt and go vet (code)
         entry: mise run lint:code
         language: unsupported
-        files: ^((core|adapters|api|website|cli|checks)/|(package(-lock)?|tsconfig|biome|limits)\.json$|vitest\.config\.ts$)
+        files: ^((core|adapters|api|website|cli|checks)/|(package(-lock)?|tsconfig|biome|limits)\.json$|vitest\.config\.ts$|\.node-version$|\.mise/config\.toml$)
         pass_filenames: false

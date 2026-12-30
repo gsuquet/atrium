@@ -8,5 +8,5 @@ source .mise/tasks/_lib/common.sh
 
 require go npx
 
-npx vitest run
+npx vitest run --project '!limits'
 go -C cli test ./...

@@ -97,6 +97,33 @@
     },
     {
       "includes": [
+        "adapters/src/**/*.test-support.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@atrium/**",
+                      "!@atrium/core",
+                      "../../**",
+                      "!../../../node_modules/@octokit/graphql-schema/**"
+                    ],
+                    "message": "An adapter knows the core and its own tool only"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
         "website/src/**"
       ],
       "linter": {

@@ -8,6 +8,9 @@ source .mise/tasks/_lib/common.sh
 
 require go gofmt npx
 
+node="$(sed -n 's/^node = "\(.*\)"$/\1/p' .mise/config.toml)"
+[ "$node" = "$(cat .node-version)" ] || fail ".node-version must hold $node, as .mise/config.toml"
+
 npx biome check --error-on-warnings .
 npx tsc
 npx tsc --project core

@@ -4,7 +4,7 @@ import { createApp } from "../../src/app.ts";
 import { withWebsite } from "../../src/website.ts";
 
 const { adapters } = createPretend();
-const api = createApp(() => ({ adapters, who: { name: "lea", agent: false } }));
+const { fetch: api } = createApp(() => ({ adapters, who: { name: "lea", agent: false } }));
 
 it("sends every page, file and answer with the headers that the website has on Cloudflare", async () => {
   const app = withWebsite(api, "assets");
