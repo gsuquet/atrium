@@ -32,6 +32,7 @@ export interface WantedResource {
   name: string;
   project: string;
   type: Resource["type"];
+  speaks?: string;
   notOffered?: true;
   retired?: Ended;
 }
@@ -52,6 +53,7 @@ export interface Wanted {
   endpoints: WantedEndpoint[];
   shut: { name: string; project: string }[];
   retired: string[];
+  started: ReadonlyMap<string, string | undefined>;
   faults: FaultSeen[];
 }
 
@@ -64,7 +66,14 @@ function endpointFault(platform: Platform, component: Component, address: string
     : `${address} is not under ${platform.domains.join(" or ")}`;
 }
 
-const nothing = { components: [], resources: [], endpoints: [], shut: [], retired: [] };
+const nothing = {
+  components: [],
+  resources: [],
+  endpoints: [],
+  shut: [],
+  retired: [],
+  started: new Map(),
+};
 
 export function wantedOn(documents: Documents, place: string, today: string): Wanted {
   const description = readDocuments(documents);
@@ -158,11 +167,14 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     }),
     resources: resources.map((resource) => {
       const { name, project, type } = resource;
-      return { name, project, type, ...offered(resource), ...ended(resource) };
+      const speaks = found.offers.get(type)?.speaks;
+      const language = speaks === undefined ? {} : { speaks };
+      return { name, project, type, ...language, ...offered(resource), ...ended(resource) };
     }),
     endpoints,
     shut,
     retired,
+    started: new Map([...projects.values()].map(({ name, started }) => [name, started])),
     faults,
   };
 }

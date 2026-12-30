@@ -17,6 +17,8 @@ interface Commit {
 }
 
 interface Run {
+  id: string;
+  annotations: { title: string; message: string }[];
   name: string;
   app: number;
   status: "IN_PROGRESS" | "COMPLETED";
@@ -308,11 +310,22 @@ export function exampleGitHub({
       : null;
   };
 
+  const runOf = ({ annotations, ...run }: Run) => ({
+    __typename: "CheckRun",
+    ...run,
+    annotations: ({ first }: { first: number }) => ({ nodes: annotations.slice(0, first) }),
+  });
+
+  const runCalled = (id: string) => {
+    const found = [...commits.values()].flatMap(({ runs }) => runs).find((run) => run.id === id);
+    return found ? runOf(found) : null;
+  };
+
   function suitesOf(runs: Run[], { checkName, appId }: CheckFilter["filterBy"]) {
     if (hides === "checks") throw notAllowed();
     return runs
       .filter(({ name, app }) => name === checkName && app === appId)
-      .map((run) => ({ checkRuns: () => ({ nodes: [run] }) }));
+      .map((run) => ({ checkRuns: () => ({ nodes: [runOf(run)] }) }));
   }
 
   const refOf = (name: string) => ({
@@ -611,7 +624,8 @@ export function exampleGitHub({
       if (place.stumbles()) throw new Error("Something went wrong");
       return place.seen(person);
     };
-    return { viewer: { login }, repository: find, ...Object.fromEntries(guarded) };
+    const nodes = ({ ids }: { ids: string[] }) => ids.map(runCalled);
+    return { viewer: { login }, repository: find, nodes, ...Object.fromEntries(guarded) };
   }
 
   const asNeighbour: Neighbour = {
@@ -770,11 +784,18 @@ export function exampleGitHub({
     mergeWhatIsReady();
   }
 
-  function runJob(name: string, conclusion: string | null, app = 15368) {
+  let lastRun = 0;
+  function runJob(name: string, conclusion: string | null, app = 15368, line = "") {
     const startedAt = now();
     const completedAt = conclusion === null ? null : now();
     const status = conclusion === null ? "IN_PROGRESS" : "COMPLETED";
-    commits.get(mainHead())?.runs.push({ name, app, status, conclusion, startedAt, completedAt });
+    const [, title = "", message = ""] = /^::notice title=(\w+)::(.*)$/.exec(line) ?? [];
+    const annotations = line ? [{ title, message: message.replaceAll("%25", "%") }] : [];
+    lastRun += 1;
+    const id = `run-${lastRun}`;
+    commits
+      .get(mainHead())
+      ?.runs.push({ id, annotations, name, app, status, conclusion, startedAt, completedAt });
     return completedAt;
   }
 

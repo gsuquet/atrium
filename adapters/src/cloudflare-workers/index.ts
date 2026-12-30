@@ -7,7 +7,7 @@ import {
 } from "@atrium/core";
 import { type Ask, type Connection, connectTo, listOf } from "./client.ts";
 
-type Reports = (revisions: readonly string[]) => Promise<ReadonlyMap<string, Progress>>;
+type Reports = (changes: readonly MergedChange[]) => Promise<ReadonlyMap<string, Progress>>;
 
 export interface Setting extends Connection {
   files: Reports;
@@ -213,10 +213,10 @@ async function filesProgress(
   files: Reports,
   changes: readonly MergedChange[],
 ): Promise<Told[]> {
-  const reports = await files(changes.map(({ revision }) => revision));
+  const reports = await files(changes);
   return answersOf(
     changes.map(async (change) => {
-      const applied = reports.get(change.revision);
+      const applied = reports.get(change.id);
       if (applied?.state !== "works" || !startsComponents(change.pressed)) {
         return toldOf(change, applied);
       }

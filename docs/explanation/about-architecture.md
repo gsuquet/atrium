@@ -57,10 +57,11 @@ because the files in Git are public and an address is not. The groups come from 
 service behind Access gives one.
 
 The first `delivery` adapter only reads. For a change of the files, it follows the job called `cloudflare` in the
-repository of the projects, and for a new component also its first deployment. For a version, it follows the build of
-its commit on `main` in Workers Builds, or else the version of the Worker that has the commit as its tag, which
-`wrangler deploy --tag` writes. The Worker has the name of the component. When nothing says anything about one
-of the components of a change, and none failed, Atrium says that it has no report, never that it works.
+repository of the projects and what it told about the project, and for a new component also its first deployment. For
+a version, it follows the build of its commit on `main` in Workers Builds, or else the version of the Worker that has
+the commit as its tag, which `wrangler deploy --tag` writes. The Worker has the name of the component. When nothing
+says anything about one of the components of a change, and none failed, Atrium says that it has no report, never that
+it works.
 
 What the files ask for is made by a program of its own, [`apply/`](../../apply/src/main.ts), which GitHub Actions will
 run in `gitops-tenants`. The core tells it what Git wants on Cloudflare, and it alone holds the key that changes

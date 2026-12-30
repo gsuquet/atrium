@@ -14,13 +14,14 @@ const base = "https://api.cloudflare.com/client/v4";
 const page = 2;
 
 export interface Start {
-  workers?: { name: string; project?: string; hasCode?: boolean }[];
-  databases?: { name: string; project?: string }[];
+  workers?: { name: string; project?: string; started?: string; hasCode?: boolean }[];
+  databases?: { name: string; project?: string; started?: string }[];
   buckets?: { name: string; project?: string }[];
   domains?: { address: string; worker: string; off?: boolean }[];
   apps?: {
     name: string;
     project?: string;
+    started?: string;
     worker?: string;
     others?: string[];
     previews?: boolean;
@@ -70,13 +71,13 @@ export class ExampleCloudflare {
     this.start = start;
     this.refuses = start.refuses;
     this.policies = (start.policies ?? usual).map((policy) => ({ ...policy, id: this.id() }));
-    for (const { name, project, hasCode = true } of start.workers ?? []) {
+    for (const { name, project, started, hasCode = true } of start.workers ?? []) {
       const { id } = this.makeWorker({ name });
       if (hasCode) this.deploy(name);
-      this.mark("worker", id, name, project);
+      this.mark("worker", id, name, project, started);
     }
-    for (const { name, project } of start.databases ?? []) {
-      this.mark("d1_database", this.makeDatabase({ name }).uuid ?? "", name, project);
+    for (const { name, project, started } of start.databases ?? []) {
+      this.mark("d1_database", this.makeDatabase({ name }).uuid ?? "", name, project, started);
     }
     for (const { name, project } of start.buckets ?? []) {
       this.buckets.push({ name });
@@ -110,7 +111,7 @@ export class ExampleCloudflare {
             }),
         policies: rules.map((rule) => ({ id: this.policy(rule) })),
       });
-      this.mark("access_application", app.id ?? "", name, project);
+      this.mark("access_application", app.id ?? "", name, project, one.started);
     }
   }
 
@@ -158,6 +159,10 @@ export class ExampleCloudflare {
     return this.tags.find((one) => one.name === name)?.tags["atrium-project"];
   }
 
+  startedOf(name: string): string | undefined {
+    return this.tags.find((one) => one.name === name)?.tags["atrium-started"];
+  }
+
   private rulesOf({ policies = [] }: App): string[] {
     const names = policies.map(({ id }) => this.policies.find((one) => one.id === id)?.name ?? "");
     return names.length > 0 ? names : ["nobody"];
@@ -174,9 +179,11 @@ export class ExampleCloudflare {
     return found;
   }
 
-  private mark(type: string, id: string, name: string, project: string | undefined) {
+  private mark(type: string, id: string, name: string, project?: string, started?: string) {
     if (project !== undefined) {
-      this.tags.push({ type, id, name, tags: { "atrium-project": project } });
+      const tags: Record<string, string> = { "atrium-project": project };
+      if (started !== undefined) tags["atrium-started"] = started;
+      this.tags.push({ type, id, name, tags });
     }
   }
 

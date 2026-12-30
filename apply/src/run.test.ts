@@ -80,14 +80,14 @@ async function applied(
   change = true,
 ) {
   const lines: string[] = [];
-  const isFine = await run({
+  const { isFine, report } = await run({
     documents: filesWith(changes),
     today,
     account: { id: account, cloudflare: cloudflare.client() },
     change,
     say: (line) => lines.push(line),
   });
-  return { isFine, text: lines.join("\n") };
+  return { isFine, report, text: lines.join("\n") };
 }
 
 const withFile = (path: string, more: Document) => ({ [path]: { ...git[path], ...more } });
@@ -114,12 +114,18 @@ describe("from nothing", () => {
 
   it("opens the address once the code is there, and then has nothing left to change", async () => {
     const cloudflare = new ExampleCloudflare();
-    expect(await applied(cloudflare)).toMatchObject({ isFine: false });
+    expect(await applied(cloudflare)).toMatchObject({
+      isFine: true,
+      report: { failed: [], waits: ["shop.example.com"] },
+    });
     expect(cloudflare.whoReaches("storefront")).toEqual(["Atrium: platform"]);
     expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
 
     cloudflare.deploy("storefront");
-    expect(await applied(cloudflare)).toMatchObject({ isFine: true });
+    expect(await applied(cloudflare)).toMatchObject({
+      isFine: true,
+      report: { failed: [], waits: [] },
+    });
     expect(cloudflare.whoOpens("shop.example.com")).toEqual(["Atrium: internet"]);
     expect(cloudflare.projectOf("shop-db")).toBe("shop");
 
@@ -304,7 +310,9 @@ describe("an address that moves to another component", () => {
   it("closes to others at once, also when the new component has no code yet", async () => {
     const cloudflare = new ExampleCloudflare(both("internet", false));
     const changes = { ...files, ...withFile(address, { to: "admin", openTo: "platform" }) };
-    expect(await applied(cloudflare, changes)).toMatchObject({ isFine: false });
+    expect(await applied(cloudflare, changes)).toMatchObject({
+      report: { failed: [], waits: ["shop.example.com"] },
+    });
     expect(now(cloudflare)).toBe("storefront: Atrium: platform");
   });
 
@@ -450,15 +458,36 @@ describe("a Worker that is handed over", () => {
 });
 
 describe("what is next to the project", () => {
-  it("is not done while another project waits", async () => {
+  it("is fine while another project waits for its code", async () => {
     const blog = {
       "projects/blog/project.yaml": { ...git[project] },
       "projects/blog/components/blog.yaml": { ...git[storefront], uses: [] },
     };
-    const { isFine, text } = await applied(new ExampleCloudflare(running), blog);
-    expect(isFine).toBe(false);
+    const { isFine, report, text } = await applied(new ExampleCloudflare(running), blog);
+    expect({ isFine, report }).toEqual({ isFine: true, report: { failed: [], waits: [] } });
     expect(text).toContain("Waits: blog has no code yet");
-    expect(text).not.toContain("Failed");
+  });
+
+  it("tells which project is stopped, which one failed, and which one is fine", async () => {
+    const other = (name: string, resource: Document) => ({
+      [`projects/${name}/project.yaml`]: { ...git[project] },
+      [`projects/${name}/resources/${name}-more.yaml`]: resource,
+    });
+    const cloudflare = new ExampleCloudflare({ ...running, refuses: "POST /queues" });
+    const { isFine, report } = await applied(cloudflare, {
+      ...other("art", { type: "databases" }),
+      ...other("blog", { type: "queue", runs: "cloudflare" }),
+    });
+    expect({ isFine, report }).toEqual({
+      isFine: false,
+      report: { failed: ["art", "blog"], waits: [] },
+    });
+  });
+
+  it("tells nothing about the projects when the platform has a mistake", async () => {
+    const files = withFile("platform.yaml", { retiredDays: "x" });
+    const { isFine, report } = await applied(new ExampleCloudflare(running), files);
+    expect({ isFine, report }).toEqual({ isFine: false, report: undefined });
   });
 
   it("does not mind a route on another address of the same domain", async () => {
@@ -848,7 +877,7 @@ describe("what cannot be done", () => {
 it("says what Git asks for when it has no key", async () => {
   const lines: string[] = [];
   const say = (line: string) => lines.push(line);
-  const isFine = await run({ documents: filesWith({}), today, change: false, say });
+  const { isFine } = await run({ documents: filesWith({}), today, change: false, say });
   expect(isFine).toBe(true);
   expect(lines).toEqual([
     "What Git asks for. There is no key, so nothing was compared with Cloudflare.",
@@ -1362,6 +1391,105 @@ describe("a retired project", () => {
     const files = withFile(path, { retired: null });
     expect(await applied(cloudflare, files)).toMatchObject({ isFine: true });
     expect(cloudflare.changes).toEqual([]);
+  });
+});
+
+describe("a project with the name of a deleted one", () => {
+  const before = "2026-01-02T10:00:00.000Z";
+  const now = "2026-12-01T10:00:00.000Z";
+  const again = withFile(project, { started: now });
+  const ofBefore = (start: Start): Start => ({
+    workers: (start.workers ?? []).map((one) => ({ ...one, started: before })),
+    databases: (start.databases ?? []).map((one) => ({ ...one, started: before })),
+    domains: start.domains ?? [],
+    apps: (start.apps ?? []).map((one) => ({ ...one, started: before })),
+  });
+
+  it.each<[string, Start]>([
+    ["marked with when it started", ofBefore(running)],
+    ["marked with its name only", running],
+  ])("gets nothing of the old one, which was %s", async (_, start) => {
+    const cloudflare = new ExampleCloudflare(start);
+    const { isFine, text } = await applied(cloudflare, again);
+    expect(isFine).toBe(false);
+    for (const what of ["The database shop-db", "The Worker storefront", "The sign-in two"]) {
+      expect(text).toContain(`Stopped: ${what} belongs to an earlier project called shop`);
+    }
+    expect(text).toContain(`atrium-started with the value ${now}`);
+    expect(cloudflare.changes).toEqual([]);
+  });
+
+  it("does not give a project without a start what a later one made", async () => {
+    const cloudflare = new ExampleCloudflare(ofBefore(running));
+    const { text } = await applied(cloudflare);
+    expect(text).toContain("The database shop-db belongs to an earlier project called shop");
+    expect(text).toContain("without the tag atrium-started");
+    expect(cloudflare.changes).toEqual([]);
+  });
+
+  it("knows what it made itself", async () => {
+    const cloudflare = new ExampleCloudflare();
+    await applied(cloudflare, again);
+    expect(cloudflare.startedOf("shop-db")).toBe(now);
+    cloudflare.deploy("storefront");
+    expect(await applied(cloudflare, again)).toMatchObject({ isFine: true });
+    expect((await applied(cloudflare, again)).text).toContain("Nothing to change");
+  });
+
+  it("still closes when the file that says when it started has a mistake", async () => {
+    const cloudflare = new ExampleCloudflare(ofBefore(running));
+    await applied(cloudflare, {
+      ...withFile(project, { started: "x" }),
+      ...withFile(address, { openTo: "nobody" }),
+    });
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["nobody"]);
+  });
+
+  it("names what is left of the old one", async () => {
+    const files = {
+      ...again,
+      [database]: undefined,
+      [storefront]: { ...git[storefront], uses: [] },
+    };
+    const { text } = await applied(new ExampleCloudflare(ofBefore(running)), files);
+    expect(text).toContain("Left alone: shop-db is of an earlier project called shop");
+  });
+});
+
+describe("the language that the platform promises", () => {
+  const speaking = (type: string, speaks: string) => {
+    const platform = git["platform.yaml"] as {
+      places: { cloudflare: { offers: Document } };
+    };
+    const { cloudflare: place } = platform.places;
+    const offers = { ...place.offers, [type]: { cost: 0, speaks } };
+    const places = { ...platform.places, cloudflare: { ...place, offers } };
+    return withFile("platform.yaml", { places: places as Document });
+  };
+
+  it("stops a database that would speak another one", async () => {
+    const cloudflare = new ExampleCloudflare({ ...running, databases: [] });
+    const { isFine, text } = await applied(cloudflare, speaking("database", "PostgreSQL"));
+    expect(isFine).toBe(false);
+    expect(text).toContain("promises a database that speaks PostgreSQL");
+    expect(cloudflare.databases).toEqual([]);
+  });
+
+  it.each([
+    ["database", "sqlite"],
+    ["file-storage", "S3"],
+  ])("makes a %s that speaks %s", async (type, speaks) => {
+    const cloudflare = new ExampleCloudflare({ ...running, databases: [] });
+    const more = { "projects/shop/resources/shop-more.yaml": { type, runs: "cloudflare" } };
+    expect(await applied(cloudflare, { ...speaking(type, speaks), ...more })).toMatchObject({
+      isFine: true,
+    });
+    expect(cloudflare.projectOf("shop-more")).toBe("shop");
+  });
+
+  it("does not hold up a project whose database is there", async () => {
+    const files = speaking("database", "PostgreSQL");
+    expect(await applied(new ExampleCloudflare(running), files)).toMatchObject({ isFine: true });
   });
 });
 

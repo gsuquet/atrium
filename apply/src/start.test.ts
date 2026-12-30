@@ -64,6 +64,16 @@ it.each<[string, Record<string, unknown>]>([
   expect(lines.join("\n")).toContain("Stopped:");
 });
 
+it("tells Atrium how each project ended, in GitHub Actions and with --change only", async () => {
+  const inActions = { ...settings, GITHUB_ACTIONS: "true" };
+  const reported = () => lines.filter((line) => line.startsWith("::"));
+  await started([folder], inActions, new ExampleCloudflare());
+  await started([folder, "--change"], settings, new ExampleCloudflare());
+  expect(reported()).toEqual([]);
+  await started([folder, "--change"], inActions, new ExampleCloudflare());
+  expect(reported()).toEqual([`::notice title=atrium::{"failed":[],"waits":[]}`]);
+});
+
 it("changes nothing unless it is told to", async () => {
   const cloudflare = new ExampleCloudflare();
   expect(await started([folder], settings, cloudflare)).toBe(true);

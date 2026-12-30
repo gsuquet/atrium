@@ -1,6 +1,6 @@
-import type { ResourceType } from "@atrium/core";
+import type { ResourceType, Wanted } from "@atrium/core";
 import type { Cloudflare } from "cloudflare";
-import { type Found, mark, storeTags, type Tag } from "./found.ts";
+import { type Found, mark, startMark, storeTags, type Tag } from "./found.ts";
 import type { Step } from "./plan.ts";
 
 type App = Cloudflare.ZeroTrust.Access.ApplicationCreateParams;
@@ -10,18 +10,24 @@ const location = "weur";
 
 export type Act = (project: string, step: Step) => Promise<void>;
 
-export function actOn(cloudflare: Cloudflare, account_id: string, { workers }: Found): Act {
+export function actOn(
+  cloudflare: Cloudflare,
+  account_id: string,
+  { workers }: Found,
+  { started }: Wanted,
+): Act {
   const { access } = cloudflare.zeroTrust;
   const workerIds = new Map(workers.map(({ name, id }) => [name, id]));
   const doorIds = new Map<string, string>();
 
   const give = async (project: string, resource_type: Tag, resource_id: string | undefined) => {
     if (!resource_id) throw new Error("Cloudflare gave no ID for what it made");
+    const since = started.get(project);
     await cloudflare.resourceTagging.accountTags.update({
       account_id,
       resource_id,
       resource_type,
-      tags: { [mark]: project },
+      tags: { [mark]: project, ...(since === undefined ? {} : { [startMark]: since }) },
     });
     return resource_id;
   };

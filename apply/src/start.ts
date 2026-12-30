@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { reportLine } from "@atrium/adapters/github/report";
 import { Cloudflare } from "cloudflare";
 import { documentsAt } from "./folder.ts";
 import { type Asked, run } from "./run.ts";
@@ -29,7 +30,7 @@ function accountOf(settings: Settings, change: boolean, connectWith: Connect) {
   return { account: { id, cloudflare: connectWith(apiToken) } };
 }
 
-export function start(
+export async function start(
   args: string[],
   settings: Settings,
   { today, say }: Pick<Asked, "today" | "say">,
@@ -42,11 +43,15 @@ export function start(
   });
   const [folder] = positionals;
   if (!folder) throw new Error("Say which folder holds platform.yaml and projects/");
-  return run({
+  const { isFine, report } = await run({
     documents: documentsAt(folder),
     today,
     ...accountOf(settings, values.change, connectWith),
     change: values.change,
     say,
   });
+  if (!report || settings.GITHUB_ACTIONS !== "true") return isFine;
+  const line = reportLine(report);
+  if (line !== undefined) say(line);
+  return isFine && (line !== undefined || report.waits.length === 0);
 }

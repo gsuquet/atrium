@@ -1,3 +1,4 @@
+import type { Report } from "@atrium/adapters/github/report";
 import { type Documents, wantedOn } from "@atrium/core";
 import type { Cloudflare } from "cloudflare";
 import { type Act, actOn } from "./act.ts";
@@ -15,12 +16,15 @@ export interface Asked {
   say(line: string): void;
 }
 
+export interface Ended {
+  isFine: boolean;
+  report?: Report;
+}
+
 const isStopped = ({ projects, stops }: Plan) =>
   stops.length > 0 || projects.some((one) => one.stops.length > 0);
 
-const isWaiting = ({ projects }: Plan) => projects.some(({ waits }) => waits.length > 0);
-
-async function changeAll({ projects }: Plan, act: Act, say: Asked["say"]): Promise<boolean> {
+async function changeAll({ projects }: Plan, act: Act, say: Asked["say"]) {
   const failed = new Set<string>();
   const take = async (project: string, step: Step) => {
     const words = clean(`${project}: ${wordsFor(step)}`);
@@ -41,16 +45,16 @@ async function changeAll({ projects }: Plan, act: Act, say: Asked["say"]): Promi
     for (const step of steps) if (!(await take(project, step))) break;
   }
   for (const project of failed) say(clean(`The rest of ${project} is not done. Run this again.`));
-  return failed.size === 0;
+  return failed;
 }
 
-export async function run({ documents, today, account, change, say }: Asked): Promise<boolean> {
+export async function run({ documents, today, account, change, say }: Asked): Promise<Ended> {
   const wanted = wantedOn(documents, place, today);
   if (!account) {
     say("What Git asks for. There is no key, so nothing was compared with Cloudflare.");
     const plan = planOf(wanted, foundNothing(wanted));
     linesOfWanted(wanted, plan).forEach(say);
-    return !isStopped(plan);
+    return { isFine: !isStopped(plan) };
   }
 
   const { cloudflare, id } = account;
@@ -60,7 +64,17 @@ export async function run({ documents, today, account, change, say }: Asked): Pr
     change ? "What changes on Cloudflare:" : "What would change on Cloudflare. Nothing is changed.",
   );
   linesOfPlan(plan).forEach(say);
-  if (!change) return !isStopped(plan);
-  const isDone = await changeAll(plan, actOn(cloudflare, id, found), say);
-  return isDone && !isStopped(plan) && !isWaiting(plan);
+  if (!change) return { isFine: !isStopped(plan) };
+  const failed = await changeAll(plan, actOn(cloudflare, id, found, wanted), say);
+  const isFine = failed.size === 0 && !isStopped(plan);
+  if (plan.stops.length > 0) return { isFine };
+  const { projects } = plan;
+  const stopped = projects.filter(({ stops }) => stops.length > 0).map(({ project }) => project);
+  return {
+    isFine,
+    report: {
+      failed: [...new Set([...stopped, ...failed])].sort(),
+      waits: projects.flatMap(({ project, notOpen }) => (failed.has(project) ? [] : notOpen)),
+    },
+  };
 }
