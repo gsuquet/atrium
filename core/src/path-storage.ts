@@ -3,7 +3,7 @@ import type { Component, Offer, Place, Project, ResourceType } from "./descripti
 import type { Document } from "./documents.ts";
 import { type Obstacle, row } from "./path.ts";
 import { askPlatform } from "./path-common.ts";
-import { keepsData, offerAt, whereItRuns } from "./places.ts";
+import { keepsData, lossOf, offerAt, whereItRuns } from "./places.ts";
 import type { Row } from "./ports.ts";
 import { lower, monthly, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
@@ -124,8 +124,11 @@ export function besideOf(project: Project, users: readonly Component[]): string 
 export const speaksRows = ({ speaks }: Offer): Row[] =>
   speaks === undefined ? [] : [row("Your code must speak", speaks)];
 
-export const backupOf = ({ backups }: Offer) =>
-  backups ? "Backed up every night" : "No backup yet";
+export function backupOf(type: ResourceType, { backups }: Offer): string {
+  const loss = lossOf(type);
+  if (loss !== undefined) return `None. ${loss}`;
+  return backups ? "Backed up every night" : "No backup yet";
+}
 
 export const storageSpec = ({ type, gigabytes, place }: Storage): Document => ({
   type,

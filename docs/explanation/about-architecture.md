@@ -63,7 +63,7 @@ its commit on `main` in Workers Builds, or else the version of the Worker that h
 components of a change, and none failed, Atrium says that it has no report, never that it works.
 
 What the files ask for is made without Atrium, by the Terraform of
-[`gitops-tenants`](https://github.com/gsuquet/gitops-tenants): Workers, databases, addresses and sign-ins. That
+[`gitops-tenants`](https://github.com/gsuquet/gitops-tenants): Workers, storage, addresses and sign-ins. That
 repository holds the key that changes Cloudflare, and its job makes changes only while the variable
 `CLOUDFLARE_CHANGES` is `true`.
 [Decision 15](../decisions/0015-the-platform-works-without-atrium.md) says why.
@@ -73,7 +73,8 @@ and what it costs are written in `platform.yaml`, in Git.
 
 ## Who keeps the data
 
-A project asks for a database, file storage, a queue or a cache, and never for a provider.
+A project asks for a database, file storage, a queue, a cache, an event stream, analytics or Git storage, and never for
+a provider.
 [Decision 9](../decisions/0009-the-platform-chooses-the-provider.md) says why. Atrium takes the place in this order:
 
 1. At home, when the project stays at home.
@@ -109,6 +110,12 @@ spec:
 
 `resources` counts for new storage only. What exists stays where its file says, in `runs`, because its data is there. To
 stop new storage at a place, name another one and leave the offer: storage whose offer is gone counts as free.
+
+What only one provider needs is in the file of a resource, under `provider` and the name of that provider. Atrium keeps
+it as it is and never reads it. For example, a database that runs elsewhere says there how Cloudflare reaches it. Atrium
+cannot write that. So when a place offers databases that are only made by hand, name another place in
+`resources.database`, and Atrium never chooses it.
+[Decision 16](../decisions/0016-a-type-for-each-need-not-for-each-product.md) says why.
 
 ## The life of a path
 
@@ -238,7 +245,7 @@ through Atrium once, to the secret store, and are never written to a commit or a
 | `people/<person>.yaml` | An exception: limits of their own, or that they run the platform |
 | `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs, when it started |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
-| `projects/<project>/resources/<resource>.yaml` | The type, the size, and who keeps it (`runs`), written by Atrium |
+| `projects/<project>/resources/<resource>.yaml` | The type, the size, and who keeps it (`runs`), written by Atrium. What only one provider needs (`provider`), written by hand |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
 
 A project is a domain, in the sense of domain-driven design: what belongs together because it serves one purpose. It
@@ -294,8 +301,9 @@ leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-ou
 * A limit belongs to an owner. A person has one for the projects of their own, and a group has one for all of its
   projects together. A person without a file, and a group whose file names no limits, have the limits in
   `platform.yaml`.
-* A database or file storage counts in the limit until its data is deleted, so also while it is retired, alone or with
-  its project. Everything else stops counting when it is retired.
+* Storage that keeps data counts in the limit until its data is deleted, so also while it is retired, alone or with its
+  project. Every type keeps data, except a queue, a cache and an event stream. Everything else stops counting when it is
+  retired.
 * A group needs a file before it can own a project. Many tools let anybody make a group, and each one would bring a new
   limit.
 * Who runs the platform has no limit when their own file says so. When the file of a group says so, the projects of the

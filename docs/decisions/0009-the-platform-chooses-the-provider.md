@@ -2,7 +2,7 @@
 
 Agreed in December 2026.
 
-**Decision.** A project asks for a kind of storage: a database, file storage, a queue or a cache. It never chooses the
+**Decision.** A project asks for a kind of storage, such as a database, file storage or a queue. It never chooses the
 provider, and Atrium does not show it on the pages of the project. The people who run the platform choose it for each
 kind in `platform.yaml`, or leave it to Atrium, and see on the Platform page who keeps what. Where a component runs
 stays a choice of the project.

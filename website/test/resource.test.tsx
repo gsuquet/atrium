@@ -36,6 +36,16 @@ it("does not promise a backup of what waits in a queue, nor a size it does not k
   expect(root.textContent).not.toContain("GB");
 });
 
+it("does not promise a backup of an event stream either", async () => {
+  const events = filesOf({
+    "projects/shop/resources/shop-events.yaml": { type: "event-stream", runs: "cloudflare" },
+  });
+  const root = atrium({ documents: { ...documents, ...events } }).visit(
+    "/projects/shop/resources/shop-events",
+  );
+  await see(root, "Event stream in shop", "None. Its events can be lost");
+});
+
 it("shows its changes, and those of who was connected to it", async () => {
   const { visit, walk } = atrium();
   await walk("resource", { project: "shop", what: "database", how: "shop-db", use: ["mailer"] });

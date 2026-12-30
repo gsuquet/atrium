@@ -92,8 +92,26 @@ describe("Retire something", () => {
       [`${shop}/resources/shop-queue.yaml`]: { type: "queue", runs: "cloud" },
     };
     expect(prepareAs("lea", "retire", { what: "project:shop" }, held).row("Its data")).toBe(
-      "shop-db is retired already, and kept until 31 December 2026. What waits in a queue can be lost",
+      "shop-db is retired already, and kept until 31 December 2026. What shop-queue holds can be lost",
     );
+  });
+
+  it.each(["queue", "cache", "event-stream"])("says that what a %s holds can be lost", (type) => {
+    const held = { [`${shop}/resources/shop-news.yaml`]: { type, runs: "cloud" } };
+    expect(prepareAs("lea", "retire", { what: "shop-news" }, held).row("Its data")).toBe(
+      "What shop-news holds can be lost",
+    );
+  });
+
+  it("keeps the settings that only one provider has", () => {
+    const path = `${shop}/resources/shop-db.yaml`;
+    const provider = { cloud: { door: { host: "db.example.com" } } };
+    const held = { [path]: { ...documentOf(path), provider } };
+    const { written } = prepareAs("lea", "retire", { what: "shop-db" }, held);
+    const gone = written?.[path] ?? {};
+    expect(gone).toMatchObject({ provider, retired: { by: "lea" } });
+    const back = prepareAs("lea", "bring", { what: "shop-db" }, { [path]: gone });
+    expect(back.written?.[path]).toMatchObject({ provider });
   });
 
   it("warns that the limit may stand in the way back", () => {

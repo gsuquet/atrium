@@ -1,4 +1,4 @@
-import type { ProjectSeen, ResourceSeen } from "@atrium/core";
+import { lossOf, type ProjectSeen, type ResourceSeen } from "@atrium/core";
 import { createMemo, For, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { TextButton } from "../components/Button.tsx";
@@ -19,8 +19,8 @@ import { isGone } from "../things.ts";
 import { aMonth } from "../words.ts";
 
 function backupOf({ type, backups }: ResourceSeen): string {
-  if (type === "queue") return "None. What waits in it can be lost";
-  if (type === "cache") return "None. It can be lost";
+  const loss = lossOf(type);
+  if (loss !== undefined) return `None. ${loss}`;
   return backups ? "Every night" : "No backup yet";
 }
 

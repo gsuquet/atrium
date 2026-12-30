@@ -67,6 +67,24 @@ it("wants to know who uses it, unless nothing runs yet", () => {
   ]);
 });
 
+it.each([
+  ["event-stream", "shop-events", undefined, "None. Its events can be lost"],
+  ["analytics", "shop-analytics", 1, "Backed up every night"],
+  ["git-storage", "shop-git", 1, "Backed up every night"],
+])("adds %s", (what, name, gigabytes, backup) => {
+  const { written, row } = prepareAs("lea", "resource", {
+    project: "shop",
+    what,
+    use: ["storefront"],
+  });
+  expect(written?.[`${shop}/resources/${name}.yaml`]).toEqual({
+    type: what,
+    ...(gigabytes === undefined ? {} : { gigabytes }),
+    runs: "cloud",
+  });
+  expect(row("Backup")).toBe(backup);
+});
+
 const platformFile = "platform.yaml";
 const asked = { project: "shop", what: "database", how: "new", use: ["orders"] };
 const databaseOf = (id: string, offer: Json) => {

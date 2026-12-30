@@ -3,7 +3,7 @@ import type { PathAnswer, PathId } from "@atrium/core";
 const otherWords: Record<PathId, string> = {
   project: "create new begin",
   component: "create new web site page app program service background job scheduled task",
-  resource: "create new database file photos queue cache",
+  resource: "create new database file photos queue cache event stream analytics git",
   endpoint: "create new domain url web address publish",
   live: "deploy release publish promote version",
   back: "undo rollback revert previous older",

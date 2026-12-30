@@ -165,6 +165,9 @@ export const suffixes: Record<ResourceType, string> = {
   "file-storage": "files",
   queue: "queue",
   cache: "cache",
+  "event-stream": "events",
+  analytics: "analytics",
+  "git-storage": "git",
 };
 
 const previewsEnd = "-previews";

@@ -27,7 +27,7 @@ import {
   speaksRows,
   storageSpec,
 } from "./path-storage.ts";
-import { keepsData, offerAt } from "./places.ts";
+import { offerAt } from "./places.ts";
 import { agree, lower, namesIn, typeHints, typeNames } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -154,14 +154,7 @@ export const resource: Path = {
         ...speaksRows(offer),
         ...(users.length > 0 ? restartRows(users) : [row("Used by", names)]),
         row(world.place(beside).previews ? "Previews and Live" : "Test and Live", "Separate data"),
-        row(
-          "Backup",
-          keepsData(type)
-            ? backupOf(offer)
-            : type === "queue"
-              ? "None. What waits in it can be lost"
-              : "None. It can be lost",
-        ),
+        row("Backup", backupOf(type, offer)),
         costRow(offer.cost),
       ],
       checks: [check],
