@@ -1,13 +1,17 @@
 import type { Run } from "./follow.ts";
-import { projectThing } from "./path-common.ts";
+import { componentsServed, projectThing, startsComponents } from "./path-common.ts";
 
 const reachedGit = (run: Run) => run.state !== "stopped" || run.stopped.by === "delivery";
+
+const endsWhatStarts = (later: Run, run: Run) =>
+  startsComponents(run) &&
+  componentsServed(run.things).every((name) => componentsServed(later.things).includes(name));
 
 const isAbout = (later: Run, run: Run) =>
   run.things.every((thing) => later.things.includes(thing)) ||
   (later.path === "retire" &&
     later.state === "done" &&
-    later.things.includes(projectThing(run.project)));
+    (later.things.includes(projectThing(run.project)) || endsWhatStarts(later, run)));
 
 function overtakes(later: Run, run: Run): boolean {
   if (!isAbout(later, run) || (reachedGit(run) && !reachedGit(later))) return false;

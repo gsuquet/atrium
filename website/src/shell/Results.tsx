@@ -23,7 +23,8 @@ export function Results() {
   let box!: HTMLDivElement;
   const moving = new Set<string>();
 
-  const isNews = (run: Run) => moving.has(run.id) && !isMoving(run) && !isOpen(run);
+  const isNews = (run: Run) =>
+    moving.has(run.id) && !isMoving(run) && !run.overtaken && !isOpen(run);
 
   createEffect(
     () => {
