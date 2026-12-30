@@ -11,8 +11,8 @@ what Atrium runs on, from the files of the projects. GitHub Actions then brings 
 | [`api/wrangler.jsonc`](../../api/wrangler.jsonc) | The code, the timer, the logs and the settings that are not secret |
 | You | The keys of the deployments, the environments of GitHub and the secrets of Atrium |
 
-Never write an address in `api/wrangler.jsonc`, and never switch `workers_dev` or `preview_urls` on there: each deployment would then
-change what Terraform made.
+Never write an address in `api/wrangler.jsonc`, and never switch `workers_dev` or `preview_urls` on there: each
+deployment would then change what Terraform made.
 
 Until you [let Atrium write alone](how-to-let-atrium-write-alone.md), Atrium itself knows nobody. Whoever passes the
 sign-in in front of it sees the made-up projects of the pretend tools, and shares them: what one visitor starts, another
@@ -41,6 +41,9 @@ Cloudflare: two ways to deploy would replace each other's versions.
     | `CLOUDFLARE_API_TOKEN` | The token of step 1 |
     | `ACCESS_CLIENT_ID` | The ID of the service token, from the Terraform of `infra` |
     | `ACCESS_CLIENT_SECRET` | The secret of the service token, from the same place |
+
+    In `infra`, `mise run tf output -json deployment_client_ids` shows the ID, and
+    `mise run tf output -json deployment_client_secrets` shows the secret.
 
 5. Under **Secrets and variables**, then **Actions**, add two variables to the repository: `CLOUDFLARE_ACCOUNT_ID`, with
    the ID of your account, and `CLOUDFLARE_DEPLOY`, with the value `true`.

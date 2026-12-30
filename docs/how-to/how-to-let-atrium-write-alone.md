@@ -136,8 +136,8 @@ To put the versions of a component live as well, go on with
 
 This is a choice: without it, everything works in a browser, and `atrium` in a terminal cannot sign in. Cloudflare
 calls it Managed OAuth, and it is in beta. No terminal has signed in to a real Atrium yet, so try it before you count
-on it. Terraform owns this sign-in, and may undo what you change by hand. After the next run of `gitops-tenants`, look
-whether the settings below are still there.
+on it. Terraform makes this sign-in, and leaves the settings below as you set them. If the address ever leads
+to another component, Terraform makes a new sign-in, and you set them again.
 
 1. Ask everybody who signs in to add a passkey first, under **You**. Until then, whoever has their session, from a
    browser or a terminal, can add their own.
