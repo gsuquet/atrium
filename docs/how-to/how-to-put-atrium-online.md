@@ -1,18 +1,18 @@
 # How to put Atrium online
 
-Two tools put Atrium on Cloudflare. The Terraform of [`gitops-tenants`](https://github.com/gsuquet/gitops-tenants) makes
+Two tools put Atrium on Cloudflare. OpenTofu in [`gitops-tenants`](https://github.com/gsuquet/gitops-tenants) makes
 what Atrium runs on, from the files of the projects. GitHub Actions then brings the code, with
 [the action that Cloudflare makes](https://github.com/cloudflare/wrangler-action): what is on `main` is live.
 
 | Who | Makes |
 |---|---|
-| Terraform, in `gitops-tenants` | The Workers `atrium` and `atrium-previews`, the address, the sign-in in front of them, and the databases `atrium-passkeys` and `atrium-index` |
-| Terraform, in `infra` | The service token that lets the deployment through the sign-in |
+| OpenTofu, in `gitops-tenants` | The Workers `atrium` and `atrium-previews`, the address, the sign-in in front of them, and the databases `atrium-passkeys` and `atrium-index` |
+| OpenTofu, in `infra` | The service token that lets the deployment through the sign-in |
 | [`api/wrangler.jsonc`](../../api/wrangler.jsonc) | The code, the timer, the logs and the settings that are not secret |
 | You | The keys of the deployments, the environments of GitHub and the secrets of Atrium |
 
 Never write an address in `api/wrangler.jsonc`, and never switch `workers_dev` or `preview_urls` on there: each
-deployment would then change what Terraform made.
+deployment would then change what OpenTofu made.
 
 Until you [let Atrium write alone](how-to-let-atrium-write-alone.md), Atrium itself knows nobody. Whoever passes the
 sign-in in front of it sees the made-up projects of the pretend tools, and shares them: what one visitor starts, another
@@ -21,7 +21,7 @@ reaches GitHub, with the rights of that key. Atrium does not keep the key.
 
 ## Let GitHub deploy
 
-First run the Terraform of `infra`, which makes the service token, then the one of `gitops-tenants`, which makes the
+First run OpenTofu in `infra`, which makes the service token, then in `gitops-tenants`, which makes the
 Worker `atrium` and lets the token through its sign-in. Do not connect the Worker to GitHub on
 Cloudflare: two ways to deploy would replace each other's versions.
 
@@ -39,7 +39,7 @@ Cloudflare: two ways to deploy would replace each other's versions.
     | Secret | Value |
     |---|---|
     | `CLOUDFLARE_API_TOKEN` | The token of step 1 |
-    | `ACCESS_CLIENT_ID` | The ID of the service token, from the Terraform of `infra` |
+    | `ACCESS_CLIENT_ID` | The ID of the service token, from OpenTofu in `infra` |
     | `ACCESS_CLIENT_SECRET` | The secret of the service token, from the same place |
 
     In `infra`, `mise run tf output -json deployment_client_ids` shows the ID, and
@@ -49,7 +49,7 @@ Cloudflare: two ways to deploy would replace each other's versions.
    the ID of your account, and `CLOUDFLARE_DEPLOY`, with the value `true`.
 6. Run the workflow [**deploy**](https://github.com/gsuquet/atrium/actions/workflows/deploy.yml): merge a change, or run
    its last run again. This first run warns that nobody looked at the new version.
-7. If the address of Atrium does not open, run the Terraform of `gitops-tenants` again: Cloudflare may refuse an address
+7. If the address of Atrium does not open, run OpenTofu in `gitops-tenants` again: Cloudflare may refuse an address
    while the Worker has no code.
 8. Add the variable `ATRIUM_URL`, with the address of Atrium, such as `https://atrium.example.com`. Then run **deploy**
    again: from now on, each deployment looks at the new version.
@@ -73,7 +73,7 @@ One risk stays: Cloudflare lets a Worker use everything that its account stores,
 of a branch could read and change the passkeys of the live Atrium. Let only people you trust push to this repository. A
 pull request from a fork or from a bot, such as an update of a package, gets no preview.
 
-1. Run the Terraform of `gitops-tenants`, which makes the Worker `atrium-previews`. Give it no variable and no secret. The
+1. Run OpenTofu in `gitops-tenants`, which makes the Worker `atrium-previews`. Give it no variable and no secret. The
    previews have an address on `workers.dev`, so your account needs one: the
    [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) page shows it, or offers to choose one.
 2. Create a second [custom token](https://dash.cloudflare.com/profile/api-tokens), with the role **Editor** on the Worker
