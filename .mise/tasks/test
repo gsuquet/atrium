@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run every test (core, adapters, API on the Worker and the container, website, CLI)"
+#MISE description="Run every test (core, adapters, apply, API on the Worker and the container, website, CLI)"
 #MISE dir="{{config_root}}"
 set -euo pipefail
 
@@ -9,4 +9,4 @@ source .mise/tasks/_lib/common.sh
 require go npx
 
 npx vitest run --project '!limits'
-go -C cli test ./...
+go -C cli test -count=1 ./...

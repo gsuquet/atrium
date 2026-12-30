@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@atrium/adapters": "*",
+    "@atrium/core": "*",
+    "cloudflare": "7.5.0"
+  },
+  "name": "@atrium/apply",
+  "private": true,
+  "type": "module"
+}

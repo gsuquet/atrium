@@ -1,4 +1,4 @@
-import type { Json } from "@atrium/core";
+import { describedAt, type Json } from "@atrium/core";
 import { CORE_SCHEMA, dump, load } from "js-yaml";
 
 export interface Blob {
@@ -40,10 +40,7 @@ export function* documentsIn(entries: Entry[], folder = ""): Generator<[string, 
   }
 }
 
-const written =
-  /^(platform|(people|groups)\/[^/]+|projects\/[^/]+\/(project|(components|resources|endpoints)\/[^/]+))\.yaml$/;
-
-export const isWritten = (path: string) => written.test(path) && !path.includes("..");
+export const isWritten = (path: string) => describedAt(path) !== undefined && !path.includes("..");
 
 export const fileOf = (document: Json) =>
   new TextEncoder()

@@ -1,0 +1,24 @@
+.bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--soft);
+  }
+}
+
+@media (forced-colors: active) {
+  .bar {
+    border: 1px solid;
+
+    span {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+  }
+}

@@ -1,4 +1,5 @@
-import { GitHubFault, type Told } from "./client.ts";
+import { type Tell, timed } from "../told.ts";
+import { GitHubFault } from "./client.ts";
 
 export interface App {
   id: string;
@@ -14,7 +15,7 @@ export interface KeysSetting {
   app: App;
   kept: KeptKeys;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
-  tell?: (told: Told) => void;
+  tell?: Tell;
   now?: () => number;
   patience?: number;
 }
@@ -100,19 +101,6 @@ export function keysOf({
     return token;
   }
 
-  async function timed(asked: object): Promise<string> {
-    const start = performance.now();
-    const passed = () => Math.round(performance.now() - start);
-    try {
-      const token = await made(asked);
-      tell?.({ doing: "key", milliseconds: passed() });
-      return token;
-    } catch (error) {
-      tell?.({ doing: "key", milliseconds: passed(), fault: String((error as Error).message) });
-      throw error;
-    }
-  }
-
   return (may, repository) => {
     const place = `${app.id} ${app.installation} ${repository ?? "*"}`;
     const asked =
@@ -124,7 +112,7 @@ export function keysOf({
       if (own) return own;
       const known = may === "read" ? kept.get(place) : undefined;
       if (known && known.until > now()) return known.token;
-      own = await timed(asked);
+      own = await timed(tell, "key", () => made(asked));
       if (may === "read") kept.set(place, { token: own, until: now() + keptFor });
       return own;
     };

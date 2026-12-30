@@ -1,9 +1,10 @@
 import { called, type Me, type ProjectSeen } from "@atrium/core";
 import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
+import { Bar } from "../components/Bar.tsx";
 import { Facts } from "../components/Facts.tsx";
 import { Column, Columns, Section } from "../shell/Page.tsx";
-import { costs, isCounted, isGone, partsOf } from "../things.ts";
+import { byCost, costs, isGone } from "../things.ts";
 import { aMonth, euros } from "../words.ts";
 import "./Cost.css";
 
@@ -21,7 +22,7 @@ function counted({ cost, limits }: Me) {
   return {
     title: `${euros(cost)} of ${euros(limits.cost)}`,
     left: left < 0 ? `${euros(-left)} too much` : `${euros(left)} left`,
-    percent: limits.cost > 0 ? Math.min((cost / limits.cost) * 100, 100) : 100,
+    percent: limits.cost > 0 ? (cost / limits.cost) * 100 : 100,
     text: covers,
   };
 }
@@ -37,9 +38,7 @@ function MyLimit() {
           <small>{now().left}</small>
         </div>
         <Show when={now().percent !== undefined}>
-          <div class="bar" aria-hidden="true">
-            <span style={{ width: `${now().percent}%` }} />
-          </div>
+          <Bar percent={now().percent ?? 0} />
         </Show>
         <small>{now().text}</small>
       </div>
@@ -48,13 +47,10 @@ function MyLimit() {
 }
 
 const goesTo = (project: ProjectSeen) =>
-  partsOf(project)
-    .filter(isCounted)
-    .toSorted((one, other) => other.cost - one.cost)
-    .map((part) => ({
-      name: part.name,
-      value: `${euros(part.cost)}${isGone(project) || isGone(part) ? ", until its data is deleted" : ""}`,
-    }));
+  byCost(project).map((part) => ({
+    name: part.name,
+    value: `${euros(part.cost)}${isGone(project) || isGone(part) ? ", until its data is deleted" : ""}`,
+  }));
 
 function retiredWords({ resources, partlyRead }: ProjectSeen) {
   if (resources.some(({ countsInLimit, cost }) => countsInLimit && cost > 0)) {

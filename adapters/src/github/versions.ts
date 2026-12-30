@@ -133,10 +133,12 @@ const working = ["SUCCESS"];
 const broken = ["FAILURE", "ERROR"];
 const starting = ["PENDING", "QUEUED", "IN_PROGRESS", "WAITING"];
 
-const isShown = (address: string | null | undefined): address is string =>
-  typeof address === "string" &&
-  address.length <= 2000 &&
-  URL.parse(address)?.protocol === "https:";
+function shownAt(address = ""): string | undefined {
+  const url = address.length <= 2000 ? URL.parse(address) : null;
+  if (url?.protocol !== "https:" || url.username || url.password) return undefined;
+  const shown = url.href.slice("https://".length);
+  return shown === `${url.host}/` ? url.host : shown;
+}
 
 function previewOf(found: Waiting, main: Place): Preview {
   const { title, headRefName, headRefOid, mergeable, potentialMergeCommit } = found;
@@ -145,6 +147,7 @@ function previewOf(found: Waiting, main: Place): Preview {
     ({ latestStatus }) => latestStatus && latestStatus.state !== "INACTIVE",
   )?.latestStatus;
   const state = deployed?.state ?? "";
+  const address = shownAt(deployed?.environmentUrl ?? undefined);
   const isTried = mergeable !== "UNKNOWN" && potentialMergeCommit !== null;
   const isWaiting = starting.includes(state) || (mergeable !== "CONFLICTING" && !isTried);
   const checks = checksOf(found, main.mustPass);
@@ -160,7 +163,7 @@ function previewOf(found: Waiting, main: Place): Preview {
     ...(checks === "passed" && found.mergeStateStatus === "BLOCKED" ? { asksMore: true } : {}),
     ...(working.includes(state) ? { works: true } : {}),
     ...(broken.includes(state) ? { works: false } : {}),
-    ...(isShown(deployed?.environmentUrl) ? { address: deployed.environmentUrl } : {}),
+    ...(address ? { address } : {}),
   };
 }
 

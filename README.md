@@ -22,9 +22,9 @@ and you can still change Git yourself.
 > [!NOTE]
 > Atrium is at its second step. The website shows your projects and walks the first eight paths, from Start a project to
 > Retire something, with pretend tools. The API can make a real commit on GitHub for a request that brings its own
-> GitHub key, or for a person who signs in, with a GitHub App of its own. It can put a
-> version of a component live there, and bring an older one back. Nothing is built or deployed for a project yet. The
-> CLI shows which tool is behind each part of Atrium, and whether it works.
+> GitHub key, or for a person who signs in, with a GitHub App of its own. It can put a version of a component live
+> there, and bring an older one back. Nothing is built or deployed for a project yet. The CLI walks the same paths in a
+> terminal, with the pretend tools: it cannot sign in to a real Atrium yet.
 
 ```mermaid
 flowchart LR
@@ -104,22 +104,33 @@ Get started with Atrium by running it on your computer.
 
     <http://localhost:5173/components.html> shows every component of the website, with made-up projects.
 
-2. Ask the same from a terminal, while Atrium runs.
+2. Do the same in a terminal, while Atrium runs. The first command lists what you can do, the second one starts a
+   project.
 
     ```sh
     mise run build
-    cli/atrium status
+    export PATH="$PWD/cli:$PATH"
+    atrium paths
+    atrium paths project
     ```
 
-    ```text
-    code      pretend  Works
-    runtime   pretend  Works
-    delivery  pretend  Works
-    sign-in   pretend  Works
-    secrets   pretend  Works
-    signals   pretend  Works
-    cost      pretend  Works
+    It asks only what it needs, shows what will change, and waits for your `yes`. To retire something, or to open it to
+    the internet, you type its name instead. You can also give the answers at once, here for a project called `garden`.
+    Separate several answers to one question with a comma.
+
+    ```sh
+    atrium paths component project=garden name=garden-site source=code.example.com/sam/garden
     ```
+
+    In a script, it only shows what would change, and gives the command and the page where a person presses. The last
+    changes, and how far one of them is:
+
+    ```sh
+    atrium changes
+    atrium changes 1
+    ```
+
+    `atrium status` tells which tool is behind each part of Atrium, and whether it works.
 
 3. Run what was built, as the container will: one process that serves the website and the API on
    <http://localhost:8787>.
@@ -135,6 +146,7 @@ Get started with Atrium by running it on your computer.
 | A command is not found | Run `mise install`, then [activate mise](https://mise.jdx.dev/getting-started.html) in your shell. |
 | `Cannot find package` | Run `mise run install`. |
 | The website says "Atrium does not answer" | The API is not running on port 8787: run `mise run dev`. |
+| `atrium` says "Atrium does not answer" | The API is not running where `ATRIUM_URL` says: run `mise run dev`, and `unset ATRIUM_URL` to ask the one on your computer. |
 | `node api/src/container.ts` answers 404 on `/` | Run `mise run build` first, from the root of the repository. |
 | A check in a browser finds no Chrome | Set `CHROME_PATH` to the path of your browser. |
 
@@ -143,6 +155,7 @@ Get started with Atrium by running it on your computer.
 ```text
 core/          every rule, in TypeScript that imports nothing, and the ports it needs
 adapters/      one folder for each tool behind a port, and the contract tests they all pass
+apply/         the program that makes what the projects ask for on Cloudflare, run by GitHub Actions and never by the API
 api/           the API in Hono, with one entry for the Worker and one for the container
 website/       the website in Solid, served as static files
 cli/           the CLI in Go
@@ -180,6 +193,8 @@ docs/          how-to guides, explanations, and one page for each big decision
   GitHub App.
 * [How to put a component live](docs/how-to/how-to-put-a-component-live.md): the small file, the rules and the check of
   its repository.
+* [How to apply the projects to Cloudflare](docs/how-to/how-to-apply-the-projects-to-cloudflare.md): what the files
+  in Git make there, and how to look at it first.
 * [About the architecture](docs/explanation/about-architecture.md): the core, its ports, and the words Atrium uses.
 * [About the checks](docs/explanation/about-checks.md): what every change must pass.
 * [Decisions](docs/decisions/): one short page for each big choice.

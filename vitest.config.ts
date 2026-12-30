@@ -7,6 +7,7 @@ export default defineConfig({
     projects: [
       { test: { name: "core", include: ["core/src/**/*.test.ts"] } },
       { test: { name: "adapters", include: ["adapters/src/**/*.test.ts"] } },
+      { test: { name: "apply", include: ["apply/src/**/*.test.ts"] } },
       {
         test: {
           name: "api-container",

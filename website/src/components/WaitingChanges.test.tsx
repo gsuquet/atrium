@@ -13,7 +13,7 @@ const changes = (count: number) =>
   }));
 
 it("shows three, and where the others are", () => {
-  const root = open(() => <WaitingChanges changes={changes(5)} total={7} allHref="/activity" />);
+  const root = open(() => <WaitingChanges changes={changes(7)} allHref="/activity" />);
   expect(texts(root, "li")).toEqual([
     "change-1storefront, by LeaReady",
     "change-2storefront, by LeaReady",
@@ -23,19 +23,19 @@ it("shows three, and where the others are", () => {
 });
 
 it("sends nobody elsewhere when all are here", () => {
-  const root = open(() => <WaitingChanges changes={changes(3)} total={3} allHref="/activity" />);
+  const root = open(() => <WaitingChanges changes={changes(3)} allHref="/activity" />);
   expect(root.textContent).not.toContain("All 3");
 });
 
 it("says so when nothing waits", () => {
-  const root = open(() => <WaitingChanges changes={[]} total={0} allHref="/activity" />);
+  const root = open(() => <WaitingChanges changes={[]} allHref="/activity" />);
   expect(root.textContent).toBe("Nothing is waiting.");
   expect(root.querySelector("ul")).toBeNull();
 });
 
 it("keeps the focus on the same change when another one arrives", () => {
   const [all, setAll] = createSignal(changes(2));
-  const root = open(() => <WaitingChanges changes={all()} total={2} allHref="/activity" />);
+  const root = open(() => <WaitingChanges changes={all()} allHref="/activity" />);
   const second = find(root, "li:nth-child(2) a");
   const words = second.textContent;
   second.focus();
@@ -48,7 +48,7 @@ it("keeps the focus on the same change when another one arrives", () => {
 it("keeps apart two changes that lead to the same page", () => {
   const same = changes(2).map((change) => ({ ...change, href: "/versions" }));
   const [all, setAll] = createSignal(same);
-  const root = open(() => <WaitingChanges changes={all()} total={2} allHref="/activity" />);
+  const root = open(() => <WaitingChanges changes={all()} allHref="/activity" />);
   const second = find(root, "li:nth-child(2) a");
   setAll((now) => now.slice(1));
   flush();

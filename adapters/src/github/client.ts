@@ -1,13 +1,9 @@
-export interface Told {
-  doing: string;
-  milliseconds: number;
-  fault?: string;
-}
+import { type Tell, timed } from "../told.ts";
 
 export interface Connection {
   token: string | (() => Promise<string>);
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
-  tell?: (told: Told) => void;
+  tell?: Tell;
   patience?: number;
 }
 
@@ -49,9 +45,6 @@ const isClosed = (type?: string) => type === "NOT_FOUND" || type === "FORBIDDEN"
 export const isMissing = (error: unknown, about: string) =>
   error instanceof GitHubFault && error.type === "NOT_FOUND" && error.about === about;
 
-export const messageOf = (fault: unknown) =>
-  fault instanceof Error ? fault.message : String(fault);
-
 export const pullName = "pull_";
 
 const isOneMissing = (path: (string | number)[], type?: string) =>
@@ -68,25 +61,6 @@ async function answerOf(response: Response): Promise<Answer> {
   await response.body?.cancel();
   const type = response.status === 401 ? "UNAUTHORIZED" : undefined;
   throw new GitHubFault(`GitHub answered ${response.status}`, type);
-}
-
-function timed<Data>(
-  { tell }: Pick<Connection, "tell">,
-  doing: string,
-  work: () => Promise<Data>,
-): Promise<Data> {
-  const start = performance.now();
-  const passed = () => Math.round(performance.now() - start);
-  return work().then(
-    (data) => {
-      tell?.({ doing, milliseconds: passed() });
-      return data;
-    },
-    (error: unknown) => {
-      tell?.({ doing, milliseconds: passed(), fault: messageOf(error) });
-      throw error;
-    },
-  );
 }
 
 async function send(
@@ -117,7 +91,7 @@ export function connectTo(connection: Connection): Ask {
     return data as Data;
   }
   return (doing, query, variables = {}) =>
-    timed(connection, doing, () => ask<never>(query, variables));
+    timed(connection.tell, doing, () => ask<never>(query, variables));
 }
 
 const longestAnswer = 2_000_000;
@@ -150,7 +124,8 @@ export function connectToMany(connection: Connection): AskMany {
     }
     return { found, unread };
   }
-  return (doing, query, variables) => timed(connection, doing, () => ask<never>(query, variables));
+  return (doing, query, variables) =>
+    timed(connection.tell, doing, () => ask<never>(query, variables));
 }
 
 const isRefusal = ({ status, headers }: Response) =>
@@ -164,5 +139,5 @@ export function postTo(connection: Connection): Post {
     const type = isRefusal(response) ? "FORBIDDEN" : undefined;
     throw new GitHubFault(`GitHub answered ${response.status}`, type);
   }
-  return (doing, path, body) => timed(connection, doing, () => post<never>(path, body));
+  return (doing, path, body) => timed(connection.tell, doing, () => post<never>(path, body));
 }

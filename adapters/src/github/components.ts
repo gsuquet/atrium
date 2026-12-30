@@ -1,15 +1,15 @@
-import type { Change, Edit, Pressed, Saved, Versions } from "@atrium/core";
-import { type Belonging, belongingIn, file } from "./belonging.ts";
 import {
-  type Ask,
-  type AskMany,
-  GitHubFault,
-  isForbidden,
-  messageOf,
-  type Post,
-  pullName,
-  type Told,
-} from "./client.ts";
+  type Change,
+  type Edit,
+  movesVersion,
+  type Pressed,
+  type Saved,
+  type Version,
+  type Versions,
+} from "@atrium/core";
+import { messageOf, type Tell } from "../told.ts";
+import { type Belonging, belongingIn, file } from "./belonging.ts";
+import { type Ask, type AskMany, GitHubFault, isForbidden, type Post, pullName } from "./client.ts";
 import { mergeNow, mergingIn, type Newest, newest, pauses } from "./merging.ts";
 import { notOneByOne, type Place, place, placeOf, type Repository } from "./place.ts";
 import {
@@ -61,7 +61,7 @@ export interface ComponentsSetting {
   except: string;
   pause: (milliseconds: number) => Promise<void>;
   now: () => number;
-  tell?: ((told: Told) => void) | undefined;
+  tell?: Tell | undefined;
   alone: boolean;
 }
 
@@ -119,7 +119,8 @@ const listed = `${place} nameWithOwner
     first: 20, states: [MERGED, CLOSED], orderBy: { field: UPDATED_AT, direction: DESC }
   ) { ${glimpse} }`;
 
-const numbered = (numbers: readonly number[]) => pullsNumbered(numbers, `${pull} ${merged}`);
+const numbered = (numbers: readonly number[]) =>
+  `${place} nameWithOwner ${belonging} ${newest} ${pullsNumbered(numbers, `${pull} ${merged}`)}`;
 
 const most = 20;
 const mostMore = 10;
@@ -129,7 +130,8 @@ const isId = /^([\w-]+)\.([\w.-]+)\.(\d{1,9})$/;
 
 const longestRecord = 20_000;
 const longestAhead = 60_000;
-const paths = ["live", "back"];
+const bodyOf = (pressed: Pressed, version: Version) =>
+  `${recordOf(pressed)}\n${versionLine(version)}`;
 
 const addressIn = (repository: string) => {
   const [, host, address = ""] = /^([^/]+)\/(.*)$/.exec(repository) ?? [];
@@ -232,53 +234,51 @@ export function createComponents({
   }
 
   const isBelievable = ({ pressed }: Change, projects: readonly string[]) =>
-    paths.includes(pressed.path) &&
+    movesVersion(pressed) &&
     projects.includes(pressed.project) &&
     Date.parse(pressed.at) < now() + longestAhead &&
     recordOf(pressed).length < longestRecord;
 
-  function changeOf(
-    pull: Moved,
-    {
-      main,
-      viewer,
-      found: { nameWithOwner: address, belonging, newest },
-    }: {
-      main: Place;
-      viewer: string;
-      found: Named & Newest & Pick<Seen, "belonging">;
-    },
-  ): Change | undefined {
+  function changesOf({
+    main,
+    viewer,
+    found: { nameWithOwner: address, belonging, newest },
+  }: {
+    main: Place;
+    viewer: string;
+    found: Named & Newest & Pick<Seen, "belonging">;
+  }) {
     const repository = `github.com/${address}`;
-    const id = idOf(address, pull.number);
-    if (isOfAtrium(pull)) {
-      const change = changeIn(withItsCommit(pull, newest.target.history.nodes), main, now());
-      const projects = belongingIn(belonging, address);
-      if (!change || !pull.viewerDidAuthor || !isBelievable(change, projects)) return undefined;
-      return change.state === "merged" ? { ...change, id, repository } : { ...change, id };
-    }
-    const { state, mergedAt, mergeCommit } = pull;
-    if (state !== "MERGED" || !mergedAt || !mergeCommit || !isMergedBy(pull, viewer)) {
-      return undefined;
-    }
-    const pressed = pressedIn(mergeCommit.message);
-    return (
-      pressed && {
-        id,
-        pressed,
-        state: "merged",
-        at: mergedAt,
-        revision: mergeCommit.oid,
-        repository,
+    const projects = belongingIn(belonging, address);
+    return (pull: Moved): Change | undefined => {
+      const id = idOf(address, pull.number);
+      if (isOfAtrium(pull)) {
+        const change = changeIn(withItsCommit(pull, newest.target.history.nodes), main, now());
+        if (!change || !pull.viewerDidAuthor || !isBelievable(change, projects)) return undefined;
+        return change.state === "merged" ? { ...change, id, repository } : { ...change, id };
       }
-    );
+      const { state, mergedAt, mergeCommit } = pull;
+      if (state !== "MERGED" || !mergedAt || !mergeCommit || !isMergedBy(pull, viewer)) {
+        return undefined;
+      }
+      const pressed = pressedIn(mergeCommit.message);
+      return (
+        pressed && {
+          id,
+          pressed,
+          state: "merged",
+          at: mergedAt,
+          revision: mergeCommit.oid,
+          repository,
+        }
+      );
+    };
   }
 
   async function changeAt(address: string, number: number): Promise<Change | undefined> {
-    const fields = `${place} nameWithOwner ${belonging} ${newest} ${numbered([number])}`;
-    const read = await readOne<Numbered>("follow", fields, `github.com/${address}`);
+    const read = await readOne<Numbered>("follow", numbered([number]), `github.com/${address}`);
     const pull = read?.found[`${pullName}${number}`];
-    return read && pull && changeOf(pull, read);
+    return read && pull && changesOf(read)(pull);
   }
 
   const bringingInto = (address: string, writing: Writing) =>
@@ -310,7 +310,7 @@ export function createComponents({
       expectedHeadOid: headRefOid,
       mergeMethod: "SQUASH",
       commitHeadline: `${harmless(title)} (#${number})`,
-      commitBody: `${recordOf(pressed)}\n${versionLine(version)}`,
+      commitBody: bodyOf(pressed, version),
     };
     const saved = { id: idOf(address, number) };
     const writing = writingIn(address);
@@ -348,7 +348,7 @@ export function createComponents({
     pressed: Pressed,
   ): Promise<Saved> {
     const writing = writingIn(address);
-    const body = `${recordOf(pressed)}\n${versionLine(version)}`;
+    const body = bodyOf(pressed, version);
     const kept = { path: ".github", mode: "040000", type: "tree", sha: folder?.oid ?? null };
     try {
       const tree = await writing.post<{ sha: string }>("tree", `repos/${address}/git/trees`, {
@@ -405,16 +405,16 @@ export function createComponents({
       }
       const { read } = await readAll<Numbered>(
         "follow versions",
-        (address) =>
-          `${place} nameWithOwner ${belonging} ${newest} ${numbered([...(numbers.get(address) ?? [])])}`,
+        (address) => numbered([...(numbers.get(address) ?? [])]),
         [...numbers.keys()].map((address) => `github.com/${address}`),
       );
       const found = read.flatMap((one) => {
         const { address: asked, found, main } = one;
         const address = found.nameWithOwner;
+        const changeOf = changesOf(one);
         return [...(numbers.get(asked) ?? [])].flatMap((number): Last[] => {
           const pull = found[`${pullName}${number}`];
-          const change = pull && changeOf(pull, one);
+          const change = pull && changeOf(pull);
           if (!change) return [];
           const takeBack = (why: string) =>
             bringingInto(address, writingIn(address)).takeBack(main, pull, change.pressed, why);

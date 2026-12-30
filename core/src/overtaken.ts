@@ -1,4 +1,5 @@
 import type { Run } from "./follow.ts";
+import { projectThing } from "./path-common.ts";
 
 const reachedGit = (run: Run) => run.state !== "stopped" || run.stopped.by === "delivery";
 
@@ -6,7 +7,7 @@ const isAbout = (later: Run, run: Run) =>
   run.things.every((thing) => later.things.includes(thing)) ||
   (later.path === "retire" &&
     later.state === "done" &&
-    later.things.includes(`project:${run.project}`));
+    later.things.includes(projectThing(run.project)));
 
 function overtakes(later: Run, run: Run): boolean {
   if (!isAbout(later, run) || (reachedGit(run) && !reachedGit(later))) return false;

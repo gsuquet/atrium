@@ -32,9 +32,6 @@ export interface Setting {
     settled(ids: readonly string[]): Promise<readonly { id: string; isMerged: boolean }[]>;
     repositories?: readonly string[];
   }): Promise<Lately>;
-  readVersions?(
-    repositories: readonly string[],
-  ): Promise<{ found: ReadonlyMap<string, Versions>; unread: readonly string[] }>;
   kept: Kept;
   behind(by: "page" | "press"): void;
   now?: () => number;
@@ -80,7 +77,6 @@ type Only = "all" | "moving" | "files";
 export function createIndexed({
   source,
   lately,
-  readVersions = async (asked) => ({ found: await source.versions(asked), unread: [] }),
   kept,
   behind,
   now = Date.now,
@@ -95,8 +91,8 @@ export function createIndexed({
   }
 
   async function versionsOf(repositories: readonly string[]) {
-    const { found, unread } = await readVersions(repositories);
-    const read = repositories.filter((repository) => !unread.includes(repository));
+    const found = await source.versions(repositories);
+    const read = repositories.filter((repository) => !found.get(repository)?.isUnread);
     return new Map<string, Versions | undefined>(
       read.map((repository) => [repository, found.get(repository)]),
     );
@@ -138,7 +134,7 @@ export function createIndexed({
       ...(isWhole ? { repositories } : {}),
     });
     const last = first?.revision ?? revision;
-    const files = !readsFiles && found.revision === last ? first : await readFiles();
+    const files = (first || !readsFiles) && found.revision === last ? first : await readFiles();
     const changes = newIn(found.changes, known);
     const isAll = isWhole && (only !== "moving" || isFirst || waiting.length === 0);
     const moving = [...waiting, ...changes].map(({ repository }) => repository?.toLowerCase());

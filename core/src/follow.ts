@@ -1,6 +1,7 @@
 import { answered, type Following, look, silent, unchanged, withVersions } from "./look.ts";
 import { withOvertaken } from "./overtaken.ts";
 import type { Obstacle } from "./path.ts";
+import { movesVersion } from "./path-common.ts";
 import type {
   Adapters,
   Change,
@@ -73,14 +74,6 @@ function stepsOf({ steps }: Pressed, at: number, state: "now" | "failed" = "now"
 
 export const lastChanges = 100;
 
-export const concerns = ({ things }: Run, name: string) =>
-  things.some((thing) =>
-    thing
-      .replace(/^live:/, "")
-      .split(">")
-      .includes(name),
-  );
-
 const readsVersions = (undo: Undo) =>
   !("never" in undo) && isPath(undo.path) && "readsVersions" in paths[undo.path];
 
@@ -90,7 +83,7 @@ function whyNotReady({ questions }: Preparation): string {
   return !wrong?.fault || isGone ? "Something else changed since." : wrong.fault;
 }
 
-function undoNow(world: World, held: World | undefined, { undo, project }: Pressed): Undo {
+function undoNow(world: World, held: World | undefined, { project }: Run, undo: Undo): Undo {
   if ("never" in undo || !isPath(undo.path)) return undo;
   if (world.description.projects.has(project) && !world.mayChange(project)) {
     return { never: `Only people who may change ${project} can undo it.` };
@@ -104,18 +97,14 @@ function undoNow(world: World, held: World | undefined, { undo, project }: Press
   return { never: `You cannot undo this now. ${why}` };
 }
 
-function movesOf({ path, answers, undo }: Pressed): Pick<Run, "moves"> {
-  if ((path !== "live" && path !== "back") || typeof answers.version !== "string") return {};
+function movesOf(pressed: Pressed): Pick<Run, "moves"> {
+  const { answers, undo } = pressed;
+  if (!movesVersion(pressed) || typeof answers.version !== "string") return {};
   const from = "answers" in undo ? undo.answers.version : undefined;
   return { moves: { to: answers.version, ...(typeof from === "string" ? { from } : {}) } };
 }
 
-function runOf(
-  change: Change,
-  progress: Progress | undefined,
-  world: World,
-  held: World | undefined,
-): Run {
+function runOf(change: Change, progress: Progress | undefined, world: World): Run {
   const { id, pressed } = change;
   const { path, answers, project, things, summary, by, at, done, stays } = pressed;
   const run = { id, path, project, things, summary, by, at, ...movesOf(pressed) };
@@ -137,7 +126,7 @@ function runOf(
         finishedAt: progress.at,
         steps: stepsOf(pressed, finished),
         done,
-        undo: undoNow(world, held, pressed),
+        undo: pressed.undo,
       };
     case "failed":
       return {
@@ -152,7 +141,7 @@ function runOf(
             ? `It is saved in Git, but it did not happen. ${stays}`
             : "It is saved in Git, but it is not finished. Look at what runs now",
         },
-        undo: undoNow(world, held, pressed),
+        undo: pressed.undo,
       };
     case "starting":
       return { ...run, state: "running", steps: stepsOf(pressed, 2) };
@@ -197,12 +186,18 @@ async function runsIn(
   const merged = changes.filter(isMerged);
   const progress =
     merged.length > 0 ? await answered(adapters.delivery.progress(merged)) : undefined;
-  const held = merged.some(({ pressed }) => readsVersions(pressed.undo))
-    ? world.versions.size > 0
-      ? world
-      : await withVersions(adapters, world)
-    : world;
-  return changes.map((change) => runOf(change, progress?.value.get(change.id), world, held));
+  return changes.map((change) => runOf(change, progress?.value.get(change.id), world));
+}
+
+const undoOf = (run: Run) => ("undo" in run ? run.undo : undefined);
+
+async function withUndoNow(adapters: Adapters, world: World, runs: readonly Run[]): Promise<Run[]> {
+  const isAsked = runs.map(undoOf).some((undo) => undo && readsVersions(undo));
+  const held = isAsked ? await withVersions(adapters, world) : world;
+  return runs.map((run) => {
+    const undo = undoOf(run);
+    return undo ? { ...run, undo: undoNow(world, held, run, undo) } : run;
+  });
 }
 
 export async function latestRuns(adapters: Adapters, world: World, last: number) {
@@ -224,7 +219,9 @@ export async function runs(
   { last, ...following }: Following & { last: number },
 ): Promise<Run[] | Obstacle> {
   const looked = await look(adapters, following);
-  return "obstacle" in looked ? looked.obstacle : latestRuns(adapters, looked.world, last);
+  if ("obstacle" in looked) return looked.obstacle;
+  const found = await latestRuns(adapters, looked.world, last);
+  return Array.isArray(found) ? withUndoNow(adapters, looked.world, found) : found;
 }
 
 export async function follow(
@@ -235,5 +232,5 @@ export async function follow(
   if ("obstacle" in looked) return looked.obstacle;
   const change = adapters.code.change(id).then((found) => (found ? [found] : []));
   const found = await runsIn(adapters, looked.world, change);
-  return Array.isArray(found) ? found[0] : found;
+  return Array.isArray(found) ? (await withUndoNow(adapters, looked.world, found))[0] : found;
 }

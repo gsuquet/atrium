@@ -17,7 +17,7 @@ import { lower, typeNames } from "./words.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
-const privacies = ["home", "private", "public"] as const;
+export const privacies = ["home", "private", "public"] as const;
 const audiences = ["projects", "platform", "sign-in", "internet", "nobody"] as const;
 
 export type ComponentType = (typeof componentTypes)[number];
@@ -115,6 +115,14 @@ export interface Fault {
   text: string;
 }
 
+export type FaultSeen = Pick<Fault, "path" | "project" | "text">;
+
+export const faultSeen = ({ path, project, text }: Fault): FaultSeen => ({
+  path,
+  ...(project === undefined ? {} : { project }),
+  text,
+});
+
 export interface Claim {
   project: string;
   component: string;
@@ -131,6 +139,7 @@ export interface Description {
   components: ReadonlyMap<string, Component>;
   resources: ReadonlyMap<string, Resource>;
   endpoints: ReadonlyMap<string, Endpoint>;
+  mistaken: readonly Endpoint[];
   taken: ReadonlySet<string>;
   faults: Fault[];
   claims: Claim[];
@@ -385,6 +394,7 @@ export function readDocuments(documents: Documents): Description {
   const components = new Map<string, Component>();
   const resources = new Map<string, Resource>();
   const endpoints = new Map<string, Endpoint>();
+  const mistaken: Endpoint[] = [];
   const taken = new Set<string>();
   const claims: Claim[] = [];
   const mentioned = new Set<string>();
@@ -466,6 +476,11 @@ export function readDocuments(documents: Documents): Description {
           openTo: fields.oneOf("openTo", audiences),
         };
       });
+      const { to, openTo } = specIn(documents.get(path));
+      const audience = audiences.find((one) => one === openTo);
+      if (endpoints.get(name)?.path !== path && isAddress(name) && audience) {
+        mistaken.push({ ...part, to: typeof to === "string" ? to : "", openTo: audience });
+      }
     }
   }
 
@@ -523,6 +538,7 @@ export function readDocuments(documents: Documents): Description {
     components,
     resources,
     endpoints,
+    mistaken,
     taken,
     faults,
     claims,
@@ -532,3 +548,8 @@ export function readDocuments(documents: Documents): Description {
 export const repositoriesIn = (documents: Documents): string[] => [
   ...new Set(readDocuments(documents).claims.map(({ repository }) => repository)),
 ];
+
+export const endOf = (
+  { projects }: Pick<Description, "projects">,
+  { project, retired }: Pick<Component | Resource, "project" | "retired">,
+) => retired ?? projects.get(project)?.retired;

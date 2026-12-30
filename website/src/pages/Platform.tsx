@@ -1,4 +1,4 @@
-import type { FaultSeen, HolderSeen, PlaceSeen, PlatformSeen } from "@atrium/core";
+import type { FaultSeen, Holder, PlaceSeen, PlatformSeen } from "@atrium/core";
 import { createMemo, type Element, For, Match, Show, Switch } from "solid-js";
 import { api } from "../api.ts";
 import { useAtrium } from "../atrium.ts";
@@ -132,18 +132,18 @@ function Rules(props: { seen: PlatformSeen }) {
   );
 }
 
-const rowOf = ({ name, runsPlatform, limits }: HolderSeen) => ({
+const rowOf = ({ name, runsPlatform, limits }: Holder) => ({
   title: name,
   detail: limitsInWords(limits),
   end: runsPlatform ? "Runs the platform" : undefined,
 });
 
 function Holders(props: {
-  holders: readonly HolderSeen[];
+  holders: readonly Holder[];
   folder: string;
   faults: readonly FaultSeen[];
   none: string;
-  children: (holder: HolderSeen) => Element;
+  children: (holder: Holder) => Element;
 }) {
   const isBroken = () => props.faults.some(({ path }) => path.startsWith(`${props.folder}/`));
   return (

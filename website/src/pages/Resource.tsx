@@ -2,14 +2,14 @@ import type { ProjectSeen, ResourceSeen } from "@atrium/core";
 import { createMemo, For, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { TextButton } from "../components/Button.tsx";
-import { ChangeRows } from "../components/ChangeRows.tsx";
 import { Facts } from "../components/Facts.tsx";
 import { Rows } from "../components/Row.tsx";
 import { Details } from "../part/Details.tsx";
-import { NotFound } from "../part/NotFound.tsx";
 import { Now } from "../part/Now.tsx";
+import { OnePart } from "../part/OnePart.tsx";
+import { OtherChanges } from "../part/OtherChanges.tsx";
 import { PartRow } from "../part/PartRow.tsx";
-import { mayChange, otherThanCurrent, usersOf } from "../part/things.ts";
+import { mayChange, usersOf } from "../part/things.ts";
 import { RetiredCard } from "../project/Retired.tsx";
 import { hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
@@ -101,11 +101,7 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
           </Section>
         </Column>
         <Column>
-          <Show when={otherThanCurrent(changes()).length > 0}>
-            <Section title="Changes">
-              <ChangeRows changes={otherThanCurrent(changes())} />
-            </Section>
-          </Show>
+          <OtherChanges changes={changes()} />
           <Details
             path={props.thing.path}
             retire={mayChange(props) ? props.thing.name : undefined}
@@ -117,24 +113,14 @@ function Found(props: { project: ProjectSeen; thing: ResourceSeen }) {
 }
 
 export function Resource(props: PageProps) {
-  const { projects } = useAtrium();
-  const found = createMemo(() => {
-    const project = projects().projects.find(({ name }) => name === props.params.project);
-    const thing = project?.resources.find(({ name }) => name === props.params.name);
-    return project && thing && { project, thing };
-  });
   return (
-    <Show
-      when={found()}
-      fallback={
-        <NotFound
-          project={props.params.project ?? ""}
-          kind="resources"
-          name={props.params.name ?? ""}
-        />
-      }
+    <OnePart
+      project={props.params.project}
+      kind="resources"
+      name={props.params.name}
+      find={({ resources }) => resources.find(({ name }) => name === props.params.name)}
     >
       {(one) => <Found project={one().project} thing={one().thing} />}
-    </Show>
+    </OnePart>
   );
 }

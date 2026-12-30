@@ -1,4 +1,10 @@
-import { called, type ProjectSeen, type RetiredSeen, type Unsettled } from "@atrium/core";
+import {
+  called,
+  type ProjectSeen,
+  projectThing,
+  type RetiredSeen,
+  type Unsettled,
+} from "@atrium/core";
 import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button } from "../components/Button.tsx";
@@ -15,14 +21,17 @@ interface Gone extends RetiredSeen {
   who: string;
 }
 
-export function goneOf(
-  project: ProjectSeen,
-  part?: { name: string; retired?: RetiredSeen; unsettled?: Unsettled },
-): Gone | undefined {
+interface Part {
+  name: string;
+  retired?: RetiredSeen;
+  unsettled?: Unsettled;
+}
+
+export function goneOf(project: ProjectSeen, part?: Part): Gone | undefined {
   const { name, owner, may } = project;
   if (project.retired) {
     if (!isGone(project)) return undefined;
-    const what = `project:${name}`;
+    const what = projectThing(name);
     return { ...project.retired, name, what, may: may === "own", who: called(owner) };
   }
   if (!part?.retired || !isGone(part)) return undefined;
@@ -46,11 +55,7 @@ export function howLong({ comesBack, until, may, who }: Gone): string {
     : `Only ${who} can bring it back, until ${day(until)}.`;
 }
 
-export function RetiredCard(props: {
-  project: ProjectSeen;
-  part?: { name: string; retired?: RetiredSeen; unsettled?: Unsettled };
-  now?: string;
-}) {
+export function RetiredCard(props: { project: ProjectSeen; part?: Part; now?: string }) {
   const { me } = useAtrium();
   return (
     <Show when={goneOf(props.project, props.part)}>

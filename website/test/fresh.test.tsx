@@ -1,18 +1,9 @@
 import type { Run } from "@atrium/core";
-import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
-import { atrium, find, see, texts } from "./atrium.tsx";
+import { atrium, find, hide, refresh, see, texts } from "./atrium.tsx";
 
 const asked = (word = "") =>
   vi.mocked(fetch).mock.calls.filter(([address]) => `${address}`.includes(word)).length;
-
-const hide = (hidden: boolean) => {
-  vi.spyOn(document, "visibilityState", "get").mockReturnValue(hidden ? "hidden" : "visible");
-  document.dispatchEvent(new Event("visibilitychange"));
-  flush();
-};
-
-const refresh = () => dispatchEvent(new Event("online"));
 
 const fakeTimeouts = () =>
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });

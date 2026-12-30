@@ -1,10 +1,10 @@
 import type { ComponentSeen, ProjectSeen } from "@atrium/core";
-import { createMemo, Match, Show, Switch } from "solid-js";
+import { createMemo, Match, Switch } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Tabs } from "../components/Tabs.tsx";
 import { Changes } from "../part/Changes.tsx";
 import { Connections } from "../part/Connections.tsx";
-import { NotFound } from "../part/NotFound.tsx";
+import { OnePart } from "../part/OnePart.tsx";
 import { Overview } from "../part/Overview.tsx";
 import { Versions } from "../part/Versions.tsx";
 import { go, hrefs } from "../router.ts";
@@ -70,25 +70,14 @@ function Found(props: { project: ProjectSeen; thing: ComponentSeen; tab?: string
 }
 
 export function ComponentPage(props: PageProps) {
-  const { projects } = useAtrium();
-  const project = () => projects().projects.find(({ name }) => name === props.params.project);
-  const found = createMemo(() => {
-    const inside = project();
-    const thing = inside?.components.find(({ name }) => name === props.params.name);
-    return inside && thing && { project: inside, thing };
-  });
   return (
-    <Show
-      when={found()}
-      fallback={
-        <NotFound
-          project={props.params.project ?? ""}
-          kind="components"
-          name={props.params.name ?? ""}
-        />
-      }
+    <OnePart
+      project={props.params.project}
+      kind="components"
+      name={props.params.name}
+      find={({ components }) => components.find(({ name }) => name === props.params.name)}
     >
       {(one) => <Found project={one().project} thing={one().thing} tab={props.tab} />}
-    </Show>
+    </OnePart>
   );
 }

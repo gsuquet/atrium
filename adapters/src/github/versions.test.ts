@@ -69,7 +69,7 @@ function start(rules: GitHubStart = {}) {
       "write sam/other": { login: bot, rights: "merge", repositories: ["other"] },
     },
   });
-  const { code, lately, readVersions } = createGitHub({
+  const { code, lately } = createGitHub({
     token: "read",
     tokenToWrite: "write",
     components: {
@@ -90,6 +90,13 @@ function start(rules: GitHubStart = {}) {
     const [, name, number = id] = id.split(".");
     const places: Record<string, Example> = { site: place, other: another };
     (places[name ?? ""] ?? projects).finishChecks(number, failed);
+  };
+  const readVersions = async (repositories: readonly string[]) => {
+    const all = [...(await code.versions(repositories))];
+    return {
+      found: all.flatMap(([name, { isUnread }]) => (isUnread ? [] : [name])),
+      unread: all.flatMap(([name, { isUnread }]) => (isUnread ? [name] : [])),
+    };
   };
   const versions = async (repository = site) => (await code.versions([repository])).get(repository);
   const move = async (kind: "live" | "back", version = "", more: Partial<Pressed> = {}) => {
@@ -252,13 +259,19 @@ describe("The versions of a repository on GitHub", () => {
       (state: string, ...address: (string | null)[]) =>
       (place: Example) =>
         place.deploy("photos", state, ...address);
-    const address = "https://photos.example.com";
     expect(await previewAfter(() => {})).not.toHaveProperty("works");
-    expect(await previewAfter(deployed("SUCCESS", address))).toMatchObject({
-      works: true,
-      address,
-    });
-    for (const wrong of ["javascript:alert(1)", "http://photos.example.com", "photos", null]) {
+    for (const [given, address] of [
+      ["https://photos.example.com", "photos.example.com"],
+      ["https://photos.example.com/", "photos.example.com"],
+      ["https://photos.example.com/docs/?next=/", "photos.example.com/docs/?next=/"],
+    ] as const) {
+      expect(await previewAfter(deployed("SUCCESS", given))).toMatchObject({
+        works: true,
+        address,
+      });
+    }
+    const misleading = "https://photos.example.com@example.org";
+    for (const wrong of ["javascript:x", "http://photos.example.com", misleading, "photos", null]) {
       expect(await previewAfter(deployed("SUCCESS", wrong))).not.toHaveProperty("address");
     }
     expect(await previewAfter(deployed("FAILURE"))).toMatchObject({ works: false });
@@ -650,7 +663,7 @@ describe("A repository that is hard to read", () => {
     const strangers = Array.from({ length: 30 }, (_, index) => `github.com/sam/site-${index}`);
     place.push({ x: "1" }, "A long story. ".repeat(150_000));
     const { found, unread } = await readVersions([site, ...strangers, other]);
-    expect([...found.keys()]).toEqual([other]);
+    expect(found).toEqual([other]);
     expect(unread).toContain(site);
     expect(unread.length).toBeLessThanOrEqual(1);
   });
@@ -663,7 +676,7 @@ describe("A repository that is hard to read", () => {
     let times = 0;
     for (let round = 0; round < 10; round += 1) {
       const { found } = await readVersions([...capitals, other, ...strangers]);
-      times += found.has(other) ? 1 : 0;
+      times += found.includes(other) ? 1 : 0;
       place.wait(300_000);
     }
     expect(times).toBeGreaterThanOrEqual(5);
@@ -682,7 +695,7 @@ describe("A repository that is hard to read", () => {
     const [photos] = (await versions())?.previews ?? [];
     place.stumble();
     const { found, unread } = await readVersions([site, other]);
-    expect([...found.keys()]).toEqual([other]);
+    expect(found).toEqual([other]);
     expect(unread).toEqual([site]);
     place.stumble();
     const edit: Edit = { kind: "live", repository: site, version: photos?.id ?? "", live: "" };

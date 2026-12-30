@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Json } from "./documents.ts";
 import { documents } from "./example.test-support.ts";
 import { change, noAnswer, pressed, tools } from "./example-tools.test-support.ts";
-import { concerns, follow, runs } from "./follow.ts";
-import type { ChangeState, Progress } from "./ports.ts";
+import { follow, runs } from "./follow.ts";
+import { concerns } from "./path-common.ts";
+import type { Adapters, ChangeState, Progress } from "./ports.ts";
 
 const lea = { name: "lea", agent: false };
 const now = "2026-12-29T12:00:00Z";
@@ -16,6 +17,13 @@ const retiredNow = documents({
   },
 });
 const merged = { state: "merged", at: now, revision: "r2" } as const;
+
+async function seenBy(name: string, adapters: Adapters) {
+  const asked = { who: { name, agent: false }, now };
+  const found = await follow(adapters, { ...asked, id: "1" });
+  expect(await runs(adapters, { ...asked, last: 1 })).toEqual([found]);
+  return found;
+}
 
 describe("the life of a run", () => {
   const followed = (state: ChangeState, progress: Record<string, Progress> = {}) =>
@@ -164,7 +172,7 @@ describe("who can see a run", () => {
         changes: [change(merged, more)],
         progress: { 1: { state: "works", at: now } },
       });
-      return follow(tooled, { who: { name, agent: false }, id: "1", now });
+      return seenBy(name, tooled);
     };
     const gone = { ...document, retired };
     expect(await undoFor("sam", gone)).toMatchObject({ undo: { path: "bring" } });
@@ -194,7 +202,7 @@ describe("who can see a run", () => {
       };
       const versions = async () => new Map([["code.example.com/lea/storefront", held]]);
       const adapters = { ...tooled, code: { ...tooled.code, versions } };
-      return follow(adapters, { who: { name, agent: false }, id: "1", now });
+      return seenBy(name, adapters);
     };
     expect(await undoWith(["r2"])).toMatchObject({ undo });
     expect(await undoWith(["r1"])).toMatchObject({

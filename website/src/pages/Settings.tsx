@@ -1,4 +1,4 @@
-import { calledFirst, groupIn, type ProjectSeen } from "@atrium/core";
+import { calledFirst, groupIn, type ProjectSeen, projectThing } from "@atrium/core";
 import { Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Button } from "../components/Button.tsx";
@@ -97,7 +97,7 @@ function Retire(props: { project: string }) {
       <div>
         <Button
           kind="danger"
-          href={hrefs.path({ path: "retire", answers: { what: `project:${props.project}` } })}
+          href={hrefs.path({ path: "retire", answers: { what: projectThing(props.project) } })}
         >
           Retire {props.project}
         </Button>

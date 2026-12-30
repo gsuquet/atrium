@@ -1,5 +1,6 @@
-import type { Database } from "@atrium/adapters/indexed";
+import { type Database, keptDeliveryInD1, keptInD1 } from "@atrium/adapters/indexed";
 import { openPretend } from "@atrium/adapters/pretend";
+import { type MergedChange, type Progress, versionOf } from "@atrium/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   audience,
@@ -235,8 +236,13 @@ interface Prepared {
   questions: { key: string; value?: string }[];
 }
 
-async function measured(wayIn: WayIn, address: string, asked?: Record<string, string>) {
-  const { fetch, database, forget, replayed, calls } = recordedBy(await busyGitHub(wayIn));
+async function measured(
+  wayIn: WayIn,
+  address: string,
+  asked?: Record<string, string>,
+  busy = busyGitHub(wayIn),
+) {
+  const { fetch, database, forget, replayed, calls } = recordedBy(await busy);
   const atrium = () => waysIn[wayIn](fetch, database);
   const body = asked && { answers: asked, seen: "" };
   if (body && address.endsWith("press")) {
@@ -292,6 +298,54 @@ describe.each([
     expect(calls).toBeLessThanOrEqual(isPage ? 0 : limits.routeCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
   });
+});
+
+const putLive = 100;
+
+function putLiveAt(at: string, made: number): MergedChange {
+  const project = `project-${made % projects}`;
+  const what = `web-${made % projects}-${made % componentsOfEach}`;
+  const version = String(made);
+  return {
+    ...{ id: `sam.web-${made % projects}.${1000 + made}`, state: "merged", at, revision: version },
+    repository: `github.com/sam/web-${made % projects}`,
+    pressed: {
+      ...{ path: "live", answers: { what, version }, project, things: [versionOf(what)] },
+      ...{ summary: `Put page-${made} live on ${what}`, by: "sam", at, steps: ["Built", "Runs"] },
+      ...{ done: { title: `page-${made} is live`, rows: [] }, stays: "It went on running" },
+      undo: { text: "Go back", path: "back", answers: { what, version: String(made - 1) } },
+    },
+  };
+}
+
+async function manyVersions() {
+  const busy = await busyGitHub("its own key");
+  const now = Date.now();
+  const changes = Array.from({ length: putLive }, (_, made) =>
+    putLiveAt(new Date(now + made).toISOString(), made),
+  );
+  await keptInD1(busy.index, repository).keep({
+    ...{ askedAt: now, isWhole: true, works: true, isMoving: false, gone: [] },
+    changes: changes.map((change) => ({ change, isOpen: false })),
+  });
+  const told = changes.map(({ id, at }) => {
+    const progress: Progress = { state: "works", at };
+    return [id, { progress, toldAt: now }] as const;
+  });
+  const works = { askedAt: now, works: true };
+  await keptDeliveryInD1(busy.index, repository).keep({ told: new Map(told), ...works });
+  return busy;
+}
+
+describe("After many versions went live", () => {
+  it.each(["projects", "paths", "changes", "notices"])(
+    "%s stays under the limits",
+    async (address) => {
+      const { milliseconds } = await measured("its own key", address, undefined, manyVersions());
+      console.log(`After many versions, ${address}: ${milliseconds.toFixed(1)} ms`);
+      expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
+    },
+  );
 });
 
 describe("A page with the refresh behind it", () => {

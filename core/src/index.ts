@@ -1,9 +1,17 @@
 export type { Choice, Question, Refused } from "./ask.ts";
-export { type Audience, type Privacy, repositoriesIn, type Type } from "./description.ts";
-export type { Document, Documents, Json } from "./documents.ts";
-export { apiVersion, filesOf, specIn } from "./files.ts";
 export {
-  concerns,
+  type Audience,
+  type Fault,
+  type FaultSeen,
+  type Holder,
+  type Privacy,
+  type ResourceType,
+  repositoriesIn,
+  type Type,
+} from "./description.ts";
+export type { Document, Documents, Json } from "./documents.ts";
+export { apiVersion, describedAt, filesOf, specIn } from "./files.ts";
+export {
   follow,
   lastChanges,
   type Run,
@@ -22,7 +30,14 @@ export {
   passkeysOf,
 } from "./passkeys.ts";
 export { isObstacle, type Obstacle } from "./path.ts";
-export { componentsServed, versionOf } from "./path-common.ts";
+export {
+  componentsServed,
+  concerns,
+  movesVersion,
+  projectThing,
+  startsComponents,
+  versionOf,
+} from "./path-common.ts";
 export { isReady } from "./path-versions.ts";
 export { keepsData } from "./places.ts";
 export * from "./ports.ts";
@@ -30,8 +45,6 @@ export { isPath, type PathId, type Preparation, type Shown } from "./prepare.ts"
 export {
   type ComponentSeen,
   type EndpointSeen,
-  type FaultSeen,
-  type HolderSeen,
   type KeptSeen,
   type Me,
   me,
@@ -56,6 +69,14 @@ export {
   press,
 } from "./run.ts";
 export * from "./status.ts";
+export {
+  type Ended,
+  type Wanted,
+  type WantedComponent,
+  type WantedEndpoint,
+  type WantedResource,
+  wantedOn,
+} from "./wanted.ts";
 export type { Next, Unsettled } from "./what-runs.ts";
 export { euros, list, lower, onPlace, peopleOf, privacyNames, upper } from "./words.ts";
 export { type Check, unreadVersions } from "./world.ts";

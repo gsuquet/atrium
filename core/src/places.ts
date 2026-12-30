@@ -26,7 +26,7 @@ export interface Where {
 export const offerAt = (place: Place, type: Type): Offer =>
   place.offers.get(type) ?? { cost: 0, backups: place.backups };
 
-export const costAt = (place: Place, types: readonly Type[]) =>
+const costAt = (place: Place, types: readonly Type[]) =>
   types.reduce((sum, type) => sum + offerAt(place, type).cost, 0);
 
 export const keepsData = (type: Type) => type === "database" || type === "file-storage";
@@ -81,3 +81,8 @@ export function whereItRuns(platform: Platform, needs: Needs): Where {
   });
   return { possible, impossible };
 }
+
+export const costOf = (
+  place: (id: string) => Place,
+  parts: readonly { runs: string; type: Type }[],
+) => parts.reduce((sum, { runs, type }) => sum + costAt(place(runs), [type]), 0);

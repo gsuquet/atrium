@@ -444,7 +444,6 @@ function Changes() {
             href: here,
           },
         ]}
-        total={4}
       />
     </Component>
   );

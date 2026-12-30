@@ -20,7 +20,6 @@ export function WaitingSection(props: {
       <Show when={waiting().length > 0 || !unread()}>
         <WaitingChanges
           changes={waiting().map((one) => rowOfWaiting(one, props.from))}
-          total={waiting().length}
           allHref={props.allHref}
         />
       </Show>

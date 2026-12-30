@@ -1,16 +1,10 @@
 import { filesOf } from "@atrium/core";
 import { afterEach, expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
-import { pressable } from "../src/testing.ts";
-import { atrium, find, press, see, texts } from "./atrium.tsx";
+import { atrium, find, hrefOf, noPress, press, see } from "./atrium.tsx";
 
 const address = "/projects/shop/endpoints/shop.example.com";
 const file = "projects/shop/endpoints/shop.example.com.yaml";
-
-const hrefOf = (root: ParentNode, words: string) => pressable(root, words).getAttribute("href");
-
-const noPress = (root: ParentNode, words: string) =>
-  expect(texts(root, "a, button").filter((text) => text.trim().startsWith(words))).toEqual([]);
 
 afterEach(() => vi.restoreAllMocks());
 

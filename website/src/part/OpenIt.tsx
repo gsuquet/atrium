@@ -1,18 +1,10 @@
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 import { Actions, Button } from "../components/Button.tsx";
+import { createCopy } from "../copy.ts";
 import { linkTo } from "../outside.ts";
 
 export function OpenIt(props: { address: string }) {
-  const [result, setResult] = createSignal<"" | "Copied" | "Not copied">("");
-  const copy = async () => {
-    setResult("");
-    try {
-      await navigator.clipboard.writeText(`https://${props.address}`);
-      setResult("Copied");
-    } catch {
-      setResult("Not copied");
-    }
-  };
+  const { result, copy } = createCopy(() => `https://${props.address}`);
   return (
     <div>
       <Actions>

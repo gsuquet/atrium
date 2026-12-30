@@ -62,6 +62,11 @@ its commit on `main` in Workers Builds, or else the version of the Worker that h
 `wrangler deploy --tag` writes. The Worker has the name of the component. When nothing says anything about one
 of the components of a change, and none failed, Atrium says that it has no report, never that it works.
 
+What the files ask for is made by a program of its own, [`apply/`](../../apply/src/main.ts), which GitHub Actions will
+run in `gitops-tenants`. The core tells it what Git wants on Cloudflare, and it alone holds the key that changes
+Cloudflare. No workflow runs it yet.
+[Decision 12](../decisions/0012-a-program-applies-the-files-to-cloudflare.md) says what it does and what it never does.
+
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
 
@@ -136,6 +141,11 @@ flowchart LR
   not another try. Delivery tells whether what ran before still runs.
 * **Git says what is wanted, delivery says what runs.** While a change moves, or when it did not work, the core gives
   the version that still runs, and marks what the change touches as not settled. The website shows only that.
+
+The CLI shows these states in words, and holds no rule: it learns every question from `prepare`, so a new path needs no
+new CLI. It counts as a person only when it reads from a terminal and writes to one. Otherwise it stops after `prepare`,
+and gives the command and the page where a person can press. A terminal cannot use a passkey, so when a
+change needs one, the CLI gives the page instead of saving it.
 
 Eight paths exist: Start a project, Add a component, Add a resource, Open an endpoint, Put it live, Go back a version,
 Change who can reach it and Retire something. Bring it back is the undo of the last one, and is listed only when

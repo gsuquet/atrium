@@ -8,7 +8,7 @@ import { WaitingSection } from "../components/WaitingSection.tsx";
 import { hrefs } from "../router.ts";
 import { Column, Columns } from "../shell/Page.tsx";
 import { cannotRead, isUnread, waitingIn, waitingInWords } from "../states.ts";
-import { costs, holds, isCounted, isGone, isThere, partsOf } from "../things.ts";
+import { byCost, costs, holds, isGone, isThere } from "../things.ts";
 import { count, list, onPlace } from "../words.ts";
 import { openAddresses } from "./addresses.ts";
 import { Empty, isEmpty } from "./Empty.tsx";
@@ -48,9 +48,7 @@ function costliest(project: ProjectSeen) {
   if (project.cost === 0) {
     return project.partlyRead ? "It can cost more" : "Nothing of it costs anything";
   }
-  const [first] = partsOf(project)
-    .filter(isCounted)
-    .toSorted((one, other) => other.cost - one.cost);
+  const [first] = byCost(project);
   return first ? `Most goes to ${first.name}` : "";
 }
 

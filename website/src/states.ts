@@ -49,8 +49,7 @@ export const currentOf = (changes: readonly Run[]): Run | undefined =>
   changes.find((run) => isStanding(run) && run.stopped.by === "delivery") ??
   changes.find(isStanding);
 
-export const statusOfUnsettled = ({ state }: Unsettled) =>
-  state === "moving" ? changing : changeStopped;
+const statusOfUnsettled = ({ state }: Unsettled) => (state === "moving" ? changing : changeStopped);
 
 const statusOf = (change: Run | undefined, unsettled: Unsettled | undefined) => {
   if (change && isMoving(change)) return changing;

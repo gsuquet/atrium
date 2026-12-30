@@ -2,7 +2,7 @@ import { filesOf, prepare, press as pressPath } from "@atrium/core";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
-import { atrium, find, isAt, press, pressable, see, texts } from "./atrium.tsx";
+import { atrium, find, isAt, press, pressable, refresh, see, texts } from "./atrium.tsx";
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -28,8 +28,6 @@ async function openPanel(root: HTMLElement) {
   flush();
   return find(root, "dialog");
 }
-
-const refresh = () => dispatchEvent(new Event("online"));
 
 it("says when nothing needs you", async () => {
   const panel = await openPanel(atrium({ person: "ana" }).visit("/projects"));

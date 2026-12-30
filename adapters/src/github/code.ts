@@ -1,12 +1,6 @@
-import {
-  type Change,
-  type Code,
-  type Proposal,
-  type Saved,
-  unreadVersions,
-  type Versions,
-} from "@atrium/core";
-import { type Ask, isMissing, pullName, type Told } from "./client.ts";
+import { type Change, type Code, type Proposal, type Saved, unreadVersions } from "@atrium/core";
+import type { Tell } from "../told.ts";
+import { type Ask, isMissing, pullName } from "./client.ts";
 import type { Components } from "./components.ts";
 import { documentsIn, type Entry, fileOf, isWritten } from "./files.ts";
 import { mergingIn, type Newest, newest } from "./merging.ts";
@@ -89,8 +83,8 @@ export interface Setting {
   repository: string;
   pause: (milliseconds: number) => Promise<void>;
   now: () => number;
-  tell?: ((told: Told) => void) | undefined;
-  alone?: boolean;
+  tell?: Tell | undefined;
+  alone: boolean;
   components?: Components | undefined;
 }
 
@@ -101,7 +95,7 @@ export function createCode({
   pause,
   now,
   tell,
-  alone = false,
+  alone,
   components,
 }: Setting) {
   const main = mergingIn({ ask, askToWrite, address: repository, pause, alone });
@@ -235,12 +229,6 @@ export function createCode({
     };
   }
 
-  const readVersions = async (repositories: readonly string[]) =>
-    (await components?.versions(repositories)) ?? {
-      found: new Map<string, Versions>(),
-      unread: [],
-    };
-
   const code: Code = {
     tool: "GitHub",
     works: async () => (await main.look()).oneByOne,
@@ -252,7 +240,7 @@ export function createCode({
       return { revision: place.head, documents: new Map(documentsIn(entries)) };
     },
     async versions(repositories) {
-      const { found, unread } = await readVersions(repositories);
+      const { found = [], unread = [] } = (await components?.versions(repositories)) ?? {};
       return new Map([...found, ...unread.map((one) => [one, unreadVersions] as const)]);
     },
     save,
@@ -282,5 +270,5 @@ export function createCode({
         .slice(0, last);
     },
   };
-  return { code, lately, readVersions };
+  return { code, lately };
 }

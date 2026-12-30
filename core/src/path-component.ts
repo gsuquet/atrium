@@ -19,6 +19,7 @@ import {
   takenName,
   versionOf,
 } from "./path-common.ts";
+import { canHaveEndpoint } from "./path-endpoint.ts";
 import { askKeepers, backupOf, speaksRows, storageSpec, usualOf } from "./path-storage.ts";
 import { whereItRuns } from "./places.ts";
 import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
@@ -152,7 +153,7 @@ export const component: Path = {
     const store = stored && `${name}-${suffixes[stored]}`;
     const { check, obstacle } = costsOf(world, project.owner, cost);
     const storeTaken = store && takenName(world, store);
-    const answers = type === "web-app" || type === "service";
+    const answers = canHaveEndpoint({ type });
     const live = place.previews && from === "repository";
     return {
       project: project.name,
@@ -184,7 +185,7 @@ export const component: Path = {
       obstacle: storeTaken
         ? {
             title: "The name of its storage is not free",
-            text: `${storeTaken}`,
+            text: storeTaken,
           }
         : obstacle,
       edit: write({

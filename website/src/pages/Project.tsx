@@ -9,24 +9,24 @@ import { Cost } from "../project/Cost.tsx";
 import { OneProject } from "../project/OneProject.tsx";
 import { Overview } from "../project/Overview.tsx";
 import { stateOf, stoppedIn } from "../project/state.ts";
-import { go, hrefs, type ProjectTab } from "../router.ts";
+import { go, hrefs } from "../router.ts";
 import type { PageProps } from "../routes.ts";
 import { Page } from "../shell/Page.tsx";
 import { waitingIn } from "../states.ts";
 import { tabTitle } from "../words.ts";
 
-const tabs = ["Overview", "Components", "Cost", "Changes"] as const;
-type Tab = (typeof tabs)[number];
-
-const addresses: Record<Tab, ProjectTab | undefined> = {
+const tabs = {
   Overview: undefined,
   Components: "components",
   Cost: "cost",
   Changes: "changes",
-};
+} as const;
 
-const tabAt = (address?: string): Tab =>
-  tabs.find((tab) => addresses[tab] === address) ?? "Overview";
+type Tab = keyof typeof tabs;
+
+const names = Object.keys(tabs) as Tab[];
+
+const tabAt = (address?: string): Tab => names.find((tab) => tabs[tab] === address) ?? "Overview";
 
 const hasStoppedPreview = (project: ProjectSeen) =>
   waitingIn([project]).some(({ preview }) => preview.state === "stopped");
@@ -55,9 +55,9 @@ function Found(props: { project: ProjectSeen; tab?: string }) {
     >
       <Tabs
         label={`What to see of ${name()}`}
-        tabs={tabs.map((tab) => ({ name: tab, needsALook: looks()[tab] ?? false }))}
+        tabs={names.map((tab) => ({ name: tab, needsALook: looks()[tab] ?? false }))}
         chosen={tabAt(props.tab)}
-        onChoose={(tab) => go(hrefs.project(name(), addresses[tab]), { stay: true })}
+        onChoose={(tab) => go(hrefs.project(name(), tabs[tab]), { stay: true })}
       >
         <Switch fallback={<Overview project={props.project} />}>
           <Match when={props.tab === "components"}>

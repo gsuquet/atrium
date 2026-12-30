@@ -13,14 +13,14 @@ import type {
   Retired,
   Type,
 } from "./description.ts";
-import { resourceTypes } from "./description.ts";
+import { endOf, type FaultSeen, faultSeen, resourceTypes } from "./description.ts";
 import { lastChanges, latestRuns } from "./follow.ts";
 import { type Following, look, readVersions } from "./look.ts";
 import { isObstacle, type Obstacle, specAt } from "./path.ts";
-import { canComeBack, versionOf } from "./path-common.ts";
+import { canComeBack, projectThing, versionOf } from "./path-common.ts";
 import { canHaveEndpoint } from "./path-endpoint.ts";
 import { notReady, previewed } from "./path-versions.ts";
-import { costAt, keepsData, offerAt } from "./places.ts";
+import { costOf, keepsData, offerAt } from "./places.ts";
 import type { Adapters, Preview, Version } from "./ports.ts";
 import { type Next, onLive, type Unsettled, unsettled } from "./what-runs.ts";
 import { cents, typeNames } from "./words.ts";
@@ -111,24 +111,12 @@ export interface ProjectSeen {
   unsettled?: Unsettled;
 }
 
-export interface FaultSeen {
-  path: string;
-  text: string;
-  project?: string;
-}
-
 export interface ProjectsSeen {
   projects: ProjectSeen[];
   faults: FaultSeen[];
 }
 
-export interface HolderSeen {
-  name: string;
-  runsPlatform: boolean;
-  limits?: Limits;
-}
-
-export interface Me extends HolderSeen {
+export interface Me extends Holder {
   groups: readonly string[];
   projects: number;
   cost?: number;
@@ -164,8 +152,8 @@ export interface PlatformSeen {
   storage: StorageSeen[];
   resources: KeptSeen[];
   signIn: string;
-  people: HolderSeen[];
-  groups: HolderSeen[];
+  people: Holder[];
+  groups: Holder[];
   domains: string[];
   first: "cheapest" | "home";
   limits: Limits;
@@ -176,12 +164,6 @@ export interface PlatformSeen {
 const byName = (one: { name: string }, other: { name: string }) => (one.name < other.name ? -1 : 1);
 
 const runsOf = ({ id, name, home }: Place): Runs => ({ id, name, home });
-
-const faultSeen = ({ path, text, project }: FaultSeen): FaultSeen => ({
-  path,
-  text,
-  ...(project === undefined ? {} : { project }),
-});
 
 const retiredSeen = (world: World, thing: { retired?: Retired }) =>
   thing.retired ? { retired: { ...thing.retired, comesBack: canComeBack(world, thing) } } : {};
@@ -197,13 +179,10 @@ const nameInRuns = (part: Component | Resource) =>
 const isGone = ({ runs }: World, { retired }: { retired?: Retired }, thing: string) =>
   retired !== undefined && !unsettled(runs, thing);
 
-const costOf = (world: World, { runs, type }: Component | Resource) =>
-  costAt(world.place(runs), [type]);
-
 function counts(world: World, part: Component | Resource): boolean {
   const project = world.description.projects.get(part.project);
   const stopped =
-    (project && isGone(world, project, `project:${part.project}`)) ||
+    (project && isGone(world, project, projectThing(part.project))) ||
     isGone(world, part, nameInRuns(part));
   return !stopped || world.counts(part);
 }
@@ -213,7 +192,7 @@ function partSeen(world: World, part: Component | Resource): PartSeen {
     name: part.name,
     path: part.path,
     typeName: typeNames[part.type],
-    cost: cents(costOf(world, part)),
+    cost: cents(costOf(world.place, [part])),
     counts: counts(world, part),
     countsInLimit: world.counts(part),
     ...retiredSeen(world, part),
@@ -286,17 +265,16 @@ function gigabytesOf(world: World, { path }: Resource): { gigabytes?: number } {
 }
 
 function keptSeen(world: World, resource: Resource): KeptSeen {
-  const { name, project, type, runs, retired } = resource;
-  const stops = retired ?? world.description.projects.get(project)?.retired;
+  const { name, project, type, runs } = resource;
   return {
     name,
     project,
     type,
     typeName: typeNames[type],
     ...gigabytesOf(world, resource),
-    cost: cents(costOf(world, resource)),
+    cost: cents(costOf(world.place, [resource])),
     runs: runsOf(world.place(runs)),
-    ...(stops ? { retired: true } : {}),
+    ...(endOf(world.description, resource) ? { retired: true } : {}),
   };
 }
 
@@ -324,9 +302,10 @@ function projectSeen(
     privacy,
     runs: runsOf(world.place(runs)),
     cost: cents(
-      [...components, ...resources]
-        .filter((part) => counts(world, part))
-        .reduce((sum, part) => sum + costOf(world, part), 0),
+      costOf(
+        world.place,
+        [...components, ...resources].filter((part) => counts(world, part)),
+      ),
     ),
     partlyRead: world.description.faults.some((fault) => fault.project === name),
     components: components.map((component) => {
@@ -362,7 +341,7 @@ function projectSeen(
       ...unsettledSeen(world, endpoint.name),
     })),
     ...retiredSeen(world, project),
-    ...unsettledSeen(world, `project:${name}`),
+    ...unsettledSeen(world, projectThing(name)),
   };
 }
 
@@ -404,14 +383,7 @@ export async function me(adapters: Adapters, following: Following): Promise<Me |
   };
 }
 
-const holdersSeen = (holders: ReadonlyMap<string, Holder>): HolderSeen[] =>
-  [...holders.values()]
-    .map(({ name, runsPlatform, limits }) => ({
-      name,
-      runsPlatform,
-      ...(limits ? { limits } : {}),
-    }))
-    .sort(byName);
+const holdersSeen = (holders: ReadonlyMap<string, Holder>) => [...holders.values()].sort(byName);
 
 export async function platform(
   adapters: Adapters,
@@ -422,7 +394,6 @@ export async function platform(
   const {
     people,
     groups,
-    projects: all,
     components,
     resources,
     faults,
@@ -436,7 +407,7 @@ export async function platform(
   }
   const counted = (parts: ReadonlyMap<string, Component | Resource>, place: string) =>
     [...parts.values()].filter(
-      ({ runs, retired, project }) => runs === place && !retired && !all.get(project)?.retired,
+      (part) => part.runs === place && !endOf(looked.world.description, part),
     ).length;
   const { domains, first, limits, retiredDays, places } = file;
   return {

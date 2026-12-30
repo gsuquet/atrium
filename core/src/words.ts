@@ -77,3 +77,6 @@ export function nameFault(
   if (name.length > longestName) return `Use ${longestName} characters or fewer.`;
   return taken(name);
 }
+
+export const namesIn = (things: readonly { name: string }[]) =>
+  list(things.map(({ name }) => name));

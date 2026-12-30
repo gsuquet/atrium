@@ -2,6 +2,7 @@ import type { Choice, Refused } from "./ask.ts";
 import {
   type Audience,
   type Component,
+  type Description,
   isAddress,
   type Platform,
   type Project,
@@ -24,7 +25,10 @@ const reaches: Record<Audience, number> = {
 
 const inGit = "Its owner can change the privacy in Git.";
 
-export function closedTo({ name, privacy }: Project, audience: Audience): string | undefined {
+export function closedTo(
+  { name, privacy }: Pick<Project, "name" | "privacy">,
+  audience: Audience,
+): string | undefined {
   if (audience === "internet" && privacy !== "public") {
     return `${name} is not public, so it cannot open to everyone. ${inGit}`;
   }
@@ -70,8 +74,7 @@ const isFree = (world: World, address: string, component: Component) =>
 const isShared = ({ domains }: Platform, address: string) =>
   domains.some((domain) => `.${atHome(domain)}`.endsWith(`.${address}`));
 
-function isKept(world: World, address: string): boolean {
-  const { platform } = world.description;
+export function isKept(platform: Platform, address: string): boolean {
   return (
     platform.domains.some((domain) => address === atHome(domain)) ||
     platform.reserved.some(
@@ -80,9 +83,16 @@ function isKept(world: World, address: string): boolean {
   );
 }
 
-function takenAbove(world: World, address: string, project: string): string | undefined {
-  const { endpoints, taken, platform } = world.description;
-  if (endpoints.get(address)?.project === project) return undefined;
+export function takenAbove(
+  {
+    endpoints,
+    mistaken,
+    taken,
+    platform,
+  }: Pick<Description, "endpoints" | "mistaken" | "taken"> & { platform: Platform },
+  address: string,
+  project: string,
+): string | undefined {
   return address
     .split(".")
     .map((_, start, labels) => labels.slice(start).join("."))
@@ -91,7 +101,8 @@ function takenAbove(world: World, address: string, project: string): string | un
       (above) =>
         !isShared(platform, above) &&
         taken.has(`endpoint ${above}`) &&
-        endpoints.get(above)?.project !== project,
+        endpoints.get(above)?.project !== project &&
+        !mistaken.some((one) => one.name === above && one.project === project),
     );
 }
 
@@ -106,15 +117,13 @@ function freeAddress(world: World, component: Component, end: string): string {
   return address;
 }
 
-const underDomain = (world: World, address: string) =>
-  world.description.platform.domains.some(
-    (domain) => address === domain || address.endsWith(`.${domain}`),
-  );
+export const underDomain = ({ domains }: Platform, address: string) =>
+  domains.some((domain) => address === domain || address.endsWith(`.${domain}`));
 
 const canOpenAgain = (world: World, address: string, to: string) =>
   isAddress(address) &&
-  underDomain(world, address) &&
-  !isKept(world, address) &&
+  underDomain(world.description.platform, address) &&
+  !isKept(world.description.platform, address) &&
   answering(world).some(({ name }) => name === to);
 
 function addressFault(world: World, address: string, component: Component): string | undefined {
@@ -122,13 +131,15 @@ function addressFault(world: World, address: string, component: Component): stri
   if (!isAddress(address)) {
     return `Write a full address, for example ${component.name}.${domains[0]}.`;
   }
-  if (!underDomain(world, address)) {
+  if (!underDomain(world.description.platform, address)) {
     return `Atrium can only open addresses under ${domains.join(" or ")}.`;
   }
-  if (isKept(world, address)) {
+  if (isKept(world.description.platform, address)) {
     return `The platform keeps ${address} for itself. Choose another address.`;
   }
-  const above = takenAbove(world, address, component.project);
+  const { project } = component;
+  const isIts = world.description.endpoints.get(address)?.project === project;
+  const above = isIts ? undefined : takenAbove(world.description, address, project);
   if (above) {
     return `${above} belongs to another project, so only that project can open ${address}.`;
   }
