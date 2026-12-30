@@ -2,7 +2,7 @@ import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
 import deploy from "../../../.github/workflows/deploy.yml?raw";
 import preview from "../../../.github/workflows/preview.yml?raw";
-import { passOf, versionIn, whyNotLive } from "../../../checks/deployment.ts";
+import { requestTo, versionIn, whyNotLive } from "../../../checks/deployment.ts";
 import settings from "../../wrangler.jsonc?raw";
 import { start } from "../example-atrium.test-support.ts";
 
@@ -55,11 +55,22 @@ describe("The look at a new version", () => {
   });
 
   it("shows Cloudflare Access the pass of the build, when there is one", () => {
-    expect(passOf({ ACCESS_CLIENT_ID: "id", ACCESS_CLIENT_SECRET: "secret" })).toEqual({
-      "CF-Access-Client-Id": "id",
-      "CF-Access-Client-Secret": "secret",
+    const ATRIUM_URL = "https://atrium.example.com";
+    const init = { headers: { Authorization: "Bearer key" } };
+    const both = { ATRIUM_URL, ACCESS_CLIENT_ID: "id", ACCESS_CLIENT_SECRET: "secret" };
+    const request = requestTo("/api/v1/status", both, init);
+    expect(request.url).toBe("https://atrium.example.com/api/v1/status");
+    expect(Object.fromEntries(request.headers)).toEqual({
+      authorization: "Bearer key",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret",
     });
-    expect(passOf({ ACCESS_CLIENT_ID: "id" })).toEqual({});
+    const half = requestTo("/", { ATRIUM_URL, ACCESS_CLIENT_ID: "id" });
+    expect(Object.fromEntries(half.headers)).toEqual({});
+  });
+
+  it("does not follow Cloudflare Access to its sign-in page", () => {
+    expect(requestTo("/", { ATRIUM_URL: "https://atrium.example.com" }).redirect).toBe("manual");
   });
 
   it("waits until the new version answers instead of the old one", async () => {

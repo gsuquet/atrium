@@ -6,11 +6,14 @@ interface Look {
   patience: number;
 }
 
-export function passOf({
-  ACCESS_CLIENT_ID: id,
-  ACCESS_CLIENT_SECRET: secret,
-}: NodeJS.ProcessEnv): Record<string, string> {
-  return id && secret ? { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret } : {};
+export function requestTo(path: string, env: NodeJS.ProcessEnv, init: RequestInit = {}): Request {
+  const { ATRIUM_URL, ACCESS_CLIENT_ID: id, ACCESS_CLIENT_SECRET: secret } = env;
+  const headers = new Headers(init.headers);
+  if (id && secret) {
+    headers.set("CF-Access-Client-Id", id);
+    headers.set("CF-Access-Client-Secret", secret);
+  }
+  return new Request(new URL(path, ATRIUM_URL), { ...init, headers, redirect: "manual" });
 }
 
 export function versionIn(said: string): string {

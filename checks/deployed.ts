@@ -1,15 +1,10 @@
 import { setTimeout } from "node:timers/promises";
-import { passOf, versionIn, whyNotLive } from "./deployment.ts";
+import { requestTo, versionIn, whyNotLive } from "./deployment.ts";
 
 const { ATRIUM_URL: address = "", DEPLOYED: said = "" } = process.env;
 const version = versionIn(said);
 const why = await whyNotLive({
-  ask: (path) =>
-    fetch(new URL(path, address), {
-      headers: passOf(process.env),
-      redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
-    }),
+  ask: (path) => fetch(requestTo(path, process.env, { signal: AbortSignal.timeout(10_000) })),
   version,
   pause: () => setTimeout(3000),
   now: Date.now,

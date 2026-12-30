@@ -1,15 +1,11 @@
-import { passOf } from "./deployment.ts";
+import { requestTo } from "./deployment.ts";
 import { timeCommit } from "./timed-commit.ts";
 
-const { ATRIUM_URL = "", GITHUB_TOKEN = "" } = process.env;
+const { GITHUB_TOKEN = "" } = process.env;
 const [name = ""] = process.argv.slice(2);
 
 const { run, first, parts, milliseconds } = await timeCommit({
-  ask: (path, init) =>
-    fetch(new URL(path, ATRIUM_URL), {
-      ...init,
-      headers: { ...init.headers, ...passOf(process.env) },
-    }),
+  ask: (path, init) => fetch(requestTo(path, process.env, init)),
   key: GITHUB_TOKEN,
   name,
 });

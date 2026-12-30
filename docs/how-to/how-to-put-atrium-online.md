@@ -144,7 +144,9 @@ This starts a project in a repository of yours, and tells how long each part too
 4. Create a [fine-grained key](https://github.com/settings/personal-access-tokens/new) for this repository only, for one
    day, with **Contents** and **Pull requests** set to **Read and write**. If `main` has checks that must pass, add
    **Commit statuses**, **Read-only**: without it, Atrium cannot tell that a check failed.
-5. Start a project with it. If Atrium answers 401, the key is wrong, or not for this repository.
+5. Start a project with it. Run the lines one at a time: the three `read` lines wait for the ID of the service token, its
+   secret, and then your key. If Atrium answers 401, the key is wrong, or not for this repository. If it answers 302, the
+   service token is wrong or has ended.
 
     ```sh
     export ATRIUM_URL=https://atrium.example.com
