@@ -1,11 +1,5 @@
 import type { Ask } from "./ask.ts";
-import {
-  type Component,
-  type Project,
-  type Resource,
-  type ResourceType,
-  resourceTypes,
-} from "./description.ts";
+import type { Component, Project, Resource } from "./description.ts";
 import type { Document } from "./documents.ts";
 import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
@@ -15,9 +9,10 @@ import {
   connection,
   costRow,
   namesOf,
-  noProject,
+  noType,
   retireWay,
-  suffixes,
+  typeChoices,
+  typeNamed,
 } from "./path-common.ts";
 import {
   askKeepers,
@@ -28,11 +23,12 @@ import {
   storageSpec,
 } from "./path-storage.ts";
 import { offerAt } from "./places.ts";
-import { agree, lower, namesIn, typeHints, typeNames } from "./words.ts";
+import type { ResourceType } from "./types.ts";
+import { agree, lower, namesIn } from "./words.ts";
 import type { World } from "./world.ts";
 
 function freeName(world: World, project: string, type: ResourceType): string {
-  const first = `${project}-${suffixes[type]}`;
+  const first = `${project}-${type.suffix}`;
   let name = first;
   for (let number = 2; world.description.taken.has(name); number += 1) name = `${first}-${number}`;
   return name;
@@ -98,19 +94,17 @@ export const resource: Path = {
   name: "Add a resource",
   gives: "Storage your components can use",
   group: "Create",
-  missing: noProject,
+  missing: noType("resource"),
   plan(world, ask) {
     const project = askProject(world, ask);
     const components = world.components.filter((one) => one.project === project.name);
-    const type = ask.choice({
+    const { resourceTypes } = world.description;
+    const what = ask.choice({
       key: "what",
       label: "What do you need?",
-      choices: resourceTypes.map((value) => ({
-        value,
-        text: typeNames[value],
-        hint: typeHints[value],
-      })),
+      ...typeChoices(world, "resource"),
     });
+    const type = typeNamed(resourceTypes, what);
     const existing = world.resources.filter(
       (one) =>
         one.project === project.name &&
@@ -139,7 +133,7 @@ export const resource: Path = {
     const keepers = askKeepers(world, ask, project, type);
     if (isObstacle(keepers)) return keepers;
     const beside = besideOf(project, users);
-    const storage = askSize(ask, keepers.beside(beside));
+    const storage = askSize(ask, keepers, keepers.beside(beside));
 
     const name = freeName(world, project.name, type);
     const names = namesIn(users) || "Nothing yet";
@@ -150,7 +144,7 @@ export const resource: Path = {
       things: [name],
       summary: `Add ${name} to ${project.name}`,
       changes: [
-        row(`New ${lower(typeNames[type])}`, gigabytes ? `${name}, ${gigabytes} GB` : name),
+        row(`New ${lower(type.name)}`, gigabytes ? `${name}, ${gigabytes} GB` : name),
         ...speaksRows(offer),
         ...(users.length > 0 ? restartRows(users) : [row("Used by", names)]),
         row(world.place(beside).previews ? "Previews and Live" : "Test and Live", "Separate data"),
@@ -164,7 +158,7 @@ export const resource: Path = {
         [partPath(project.name, "resources", name)]: storageSpec(storage),
         ...connected(world, users, name),
       }),
-      steps: [`The ${lower(typeNames[type])} starts`, `${name} is ready`],
+      steps: [`The ${lower(type.name)} starts`, `${name} is ready`],
       done: {
         title: `${name} is ready`,
         rows: [row("Connected to", names)],

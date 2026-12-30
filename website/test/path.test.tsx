@@ -29,6 +29,13 @@ const asked = (word: string) =>
   vi.mocked(fetch).mock.calls.filter(([address]) => `${address}`.endsWith(word));
 
 const small = filesOf({
+  "types/components/web-app.yaml": {
+    name: "Web app",
+    hint: "People open it in a browser.",
+    order: 1,
+    answers: true,
+    places: { cloud: { cost: 9 } },
+  },
   "platform.yaml": {
     domains: ["example.com"],
     first: "cheapest",
@@ -36,7 +43,7 @@ const small = filesOf({
     retiredDays: 30,
     notRetired: [],
     places: {
-      cloud: { name: "The cloud", previews: true, backups: true, offers: { "web-app": 9 } },
+      cloud: { name: "The cloud", previews: true, backups: true },
     },
   },
   "people/ana.yaml": {},
@@ -102,7 +109,7 @@ it("adds a web app with a database, and changes what was chosen", async () => {
   type(root, "Address of the repository", "code.example.com/lea/gift-cards");
   change(root, "What does it store?");
   expect(document.activeElement).toBe(find(root, 'input[value="Nothing"]'));
-  choose(root, "A database");
+  choose(root, "Database");
   await see(root, "Made and connected with it.", "Which database does your code need?");
   press(root, "Check it");
   await see(root, "Choose what your code speaks.");
@@ -715,7 +722,7 @@ it("puts the focus on what is chosen when you change it", async () => {
   const root = atrium().visit("/paths/component?name=gift-cards&stores=database");
   await see(root, "What does it store?");
   change(root, "What does it store?");
-  expect(document.activeElement).toBe(find(root, 'input[value="A database"]'));
+  expect(document.activeElement).toBe(find(root, 'input[value="Database"]'));
 });
 
 const arriveFromElsewhere = (href: string) => {

@@ -1,33 +1,5 @@
-import type { Audience, Place, Privacy, Type } from "./description.ts";
+import type { Audience, Place, Privacy } from "./description.ts";
 import { called } from "./owners.ts";
-
-export const typeNames: Record<Type, string> = {
-  "web-app": "Web app",
-  service: "Service",
-  "background-job": "Background job",
-  "scheduled-task": "Scheduled task",
-  database: "Database",
-  "file-storage": "File storage",
-  queue: "Queue",
-  cache: "Cache",
-  "event-stream": "Event stream",
-  analytics: "Analytics",
-  "git-storage": "Git storage",
-};
-
-export const typeHints: Record<Type, string> = {
-  "web-app": "People open it in a browser.",
-  service: "Other components or programs call it.",
-  "background-job": "It works all the time, and nobody calls it.",
-  "scheduled-task": "It runs at set times, then stops.",
-  database: "For data your components read and change.",
-  "file-storage": "For photos, documents and other files.",
-  queue: "For work that can wait.",
-  cache: "For answers you want fast. It can be lost.",
-  "event-stream": "For events that several components read, in their order.",
-  analytics: "For events you count and compare later.",
-  "git-storage": "For files that keep their whole history.",
-};
 
 export const privacyNames: Record<Privacy, string> = {
   home: "Only at home",
@@ -45,8 +17,10 @@ export const peopleOf = (audience: Audience, owner: string): string =>
   })[audience];
 
 export const lower = (text: string) =>
-  /^Git\b/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
+  /^(Git\b|[A-Z]{2})/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export const oneOf = (text: string) => `${/^[aeio]/i.test(text) ? "an" : "a"} ${lower(text)}`;
 
 export const list = (items: readonly string[]) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;

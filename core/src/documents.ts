@@ -9,11 +9,12 @@ export class Unreadable extends Error {}
 
 export interface Fields {
   has(key: string): boolean;
-  holdsFields(key: string): boolean;
   text(key: string): string;
   texts(key: string): string[];
   oneOf<const T extends string>(key: string, options: readonly T[]): T;
   number(key: string): number;
+  positive(key: string): number;
+  positives(key: string): number[];
   whole(key: string, most: number): number;
   flag(key: string): boolean;
   day(key: string): string;
@@ -74,9 +75,15 @@ export function fieldsOf(value: Json | undefined, place = "", around: Document =
       throw new Unreadable(`${place}${key} must be a text`);
     return found;
   };
+  const number = (key: string) => {
+    const found = need(key);
+    if (typeof found !== "number" || !Number.isFinite(found) || found < 0) {
+      throw new Unreadable(`${place}${key} must be a number, zero or more`);
+    }
+    return found;
+  };
   return {
     has,
-    holdsFields: (key) => has(key) && isDocument(value[key]),
     text,
     texts(key) {
       const found = has(key) ? need(key) : [];
@@ -91,12 +98,20 @@ export function fieldsOf(value: Json | undefined, place = "", around: Document =
       if (!option) throw new Unreadable(`${place}${key} must be one of ${options.join(", ")}`);
       return option;
     },
-    number(key) {
-      const found = need(key);
-      if (typeof found !== "number" || !Number.isFinite(found) || found < 0) {
-        throw new Unreadable(`${place}${key} must be a number, zero or more`);
-      }
+    number,
+    positive(key) {
+      const found = number(key);
+      if (found === 0) throw new Unreadable(`${place}${key} must be more than zero`);
       return found;
+    },
+    positives(key) {
+      const found = need(key);
+      const isPositive = (item: Json) =>
+        typeof item === "number" && Number.isFinite(item) && item > 0;
+      if (!Array.isArray(found) || found.length === 0 || !found.every(isPositive)) {
+        throw new Unreadable(`${place}${key} must be a list of numbers, each more than zero`);
+      }
+      return [...(found as number[])];
     },
     whole(key, most) {
       const found = need(key);

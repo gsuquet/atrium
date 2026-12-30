@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Document } from "./documents.ts";
-import { shop } from "./example.test-support.ts";
+import { everyOffer, shop, typesAt } from "./example.test-support.ts";
 import {
   type Changes,
   documentOf,
@@ -133,7 +133,10 @@ it("says why no place can hold it", () => {
     "lea",
     "project",
     { name: "garden", home: "yes" },
-    { "platform.yaml": { ...platform, places: { cloud: cloud ?? {} } } },
+    {
+      "platform.yaml": { ...platform, places: { cloud: cloud ?? {} } },
+      ...typesAt({ cloud: everyOffer.cloud }),
+    },
   );
   expect(obstacle?.text).toContain("Cloudflare: it would leave your home.");
 });
@@ -159,5 +162,26 @@ it("gives the reason and the cost of each place apart", () => {
       why: "It stops when your internet does",
       cost: "€0 while it is empty",
     },
+  ]);
+});
+
+it("tells the price of the first type that each place offers", () => {
+  const page = {
+    name: "Page",
+    hint: "It only shows.",
+    order: 1,
+    answers: true,
+    places: { cloud: { cost: 1 } },
+  };
+  const changes = { "types/components/a-page.yaml": page };
+  const { question } = prepareAs("sam", "project", { name: "garden" }, changes);
+  const costs = question("place")?.choices?.map(({ value, cost }) => [value, cost]);
+  expect(costs).toContainEqual([
+    "cloud",
+    "€0 while it is empty, about €1 a month with a first component",
+  ]);
+  expect(costs).toContainEqual([
+    "paid",
+    "€0 while it is empty, about €3 a month with a first component",
   ]);
 });

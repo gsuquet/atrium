@@ -82,7 +82,7 @@ export function statusOfEndpoint(
   return change && changeStopped;
 }
 
-const typeIcons: Record<ComponentSeen["type"] | ResourceSeen["type"], IconName> = {
+const typeIcons: Record<string, IconName> = {
   "web-app": "globe",
   service: "plug",
   "background-job": "play",
@@ -96,7 +96,8 @@ const typeIcons: Record<ComponentSeen["type"] | ResourceSeen["type"], IconName> 
   "git-storage": "folder",
 };
 
-export const iconOfType = (type: keyof typeof typeIcons) => typeIcons[type];
+export const iconOfType = (type: string): IconName =>
+  (Object.hasOwn(typeIcons, type) ? typeIcons[type] : undefined) ?? "package";
 
 const placeIcons: Record<string, IconName> = {
   cloudflare: "cloudflare",

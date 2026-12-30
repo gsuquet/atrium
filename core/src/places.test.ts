@@ -1,14 +1,24 @@
 import { expect, it } from "vitest";
 import { readDocuments } from "./description.ts";
-import { documents } from "./example.test-support.ts";
+import type { Json } from "./documents.ts";
+import { documents, typesAt } from "./example.test-support.ts";
 import { specIn } from "./files.ts";
 import { type Needs, whereItRuns } from "./places.ts";
 
 const base = specIn(documents().get("platform.yaml"));
-const find = (needs: Partial<Needs>, first = "cheapest") => {
-  const { platform } = readDocuments(documents({ "platform.yaml": { ...base, first } }));
+const from = (changes: Record<string, Json>) => {
+  const { platform, componentTypes, resourceTypes } = readDocuments(documents(changes));
   if (!platform) throw new Error("no platform");
-  const { possible, impossible } = whereItRuns(platform, { types: [], ...needs });
+  const types = (ids: readonly string[]) =>
+    ids.flatMap((id) => componentTypes.get(id) ?? resourceTypes.get(id) ?? []);
+  return { platform, types };
+};
+const find = (
+  { types: ids = [], ...needs }: Partial<Omit<Needs, "types">> & { types?: string[] },
+  first = "cheapest",
+) => {
+  const { platform, types } = from({ "platform.yaml": { ...base, first } });
+  const { possible, impossible } = whereItRuns(platform, { types: types(ids), ...needs });
   return {
     possible: possible.map(({ place, why }) => [place.id, why]),
     impossible: impossible.map(({ place, why }) => [place.id, why]),
@@ -81,29 +91,23 @@ it("says that no place is possible when none is", () => {
   expect(
     find({ stayHome: true, beside: { place: "cloud", project: "shop" } }).possible,
   ).toHaveLength(1);
-  const { platform } = readDocuments(
-    documents({
-      "platform.yaml": {
-        ...base,
-        places: { cloud: { name: "Cloudflare", offers: { service: 0 } } },
-      },
-    }),
-  );
-  if (!platform) throw new Error("no platform");
-  expect(whereItRuns(platform, { types: ["database"] })).toMatchObject({
+  const { platform, types } = from({
+    "platform.yaml": { ...base, places: { cloud: { name: "Cloudflare" } } },
+    ...typesAt({ cloud: { service: 0 } }),
+  });
+  expect(whereItRuns(platform, { types: types(["database"]) })).toMatchObject({
     possible: [],
     impossible: [{ why: "It has no database yet" }],
   });
 });
 
 it("counts what is likely to run there, and puts the cheaper place first", () => {
-  const dear = { name: "Dear", offers: { "web-app": 5 } };
-  const cheap = { name: "Cheap", offers: { "web-app": 1 } };
-  const { platform } = readDocuments(
-    documents({ "platform.yaml": { ...base, places: { dear, cheap } } }),
-  );
-  if (!platform) throw new Error("no platform");
-  const { possible } = whereItRuns(platform, { types: [], likely: ["web-app"] });
+  const { platform } = from({
+    "platform.yaml": { ...base, places: { dear: { name: "Dear" }, cheap: { name: "Cheap" } } },
+    ...typesAt({}),
+  });
+  const extra = ({ id }: { id: string }) => (id === "dear" ? 5 : 1);
+  const { possible } = whereItRuns(platform, { types: [], extra });
   expect(possible.map(({ place, cost }) => [place.id, cost])).toEqual([
     ["cheap", 1],
     ["dear", 5],

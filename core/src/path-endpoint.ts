@@ -54,8 +54,7 @@ export const openWarning = (address: string) =>
 const toTypeFor = (audience: Audience, address: string) =>
   audience === "internet" ? { toType: address } : {};
 
-export const canHaveEndpoint = ({ type }: Pick<Component, "type">) =>
-  type === "web-app" || type === "service";
+export const canHaveEndpoint = ({ type }: Pick<Component, "type">) => type.answers;
 
 const answering = (world: World) => world.components.filter(canHaveEndpoint);
 

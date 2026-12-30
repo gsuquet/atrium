@@ -14,7 +14,7 @@ import { exampleGitHub } from "./example-atrium.test-support.ts";
 
 const place = "example/projects";
 const tables = [
-  "files_1",
+  "files_2",
   "changes_1",
   "lists_1",
   "versions_2",
@@ -27,8 +27,7 @@ beforeEach(async () => {
   await env.INDEX.batch(tables.map((name) => env.INDEX.prepare(`DROP TABLE IF EXISTS ${name}`)));
 });
 
-const begin = (checks: string[]) => async () => {
-  const github = exampleGitHub({ checks });
+function indexedAt(github: ReturnType<typeof exampleGitHub>) {
   const { code: source, lately } = createGitHub({
     token: "key-of-sam",
     repository: place,
@@ -41,7 +40,12 @@ const begin = (checks: string[]) => async () => {
     return github.time();
   };
   const kept = keptInD1(env.INDEX, place);
-  const { code, refresh } = createIndexed({ source, lately, kept, behind: () => {}, now });
+  return createIndexed({ source, lately, kept, behind: () => {}, now });
+}
+
+const begin = (checks: string[]) => async () => {
+  const github = exampleGitHub({ checks });
+  const { code, refresh } = indexedAt(github);
   await refresh();
   return {
     adapters: { code },
@@ -55,6 +59,15 @@ const begin = (checks: string[]) => async () => {
 keepsTheContractOfCode("the index in D1", begin([]));
 keepsTheContractOfChecks("the index in D1", begin(["types"]));
 keepsTheContractOfDelivery("the index in D1", () => exampleDelivery(env.INDEX));
+
+it("reads the files for the next page when a new Atrium gives their table another name", async () => {
+  const github = exampleGitHub();
+  await indexedAt(github).refresh();
+  await env.INDEX.batch([env.INDEX.prepare("DROP TABLE files_2")]);
+  github.wait(11_000);
+  const { code } = indexedAt(github);
+  expect((await code.read()).revision).toBe(github.head()?.oid);
+});
 
 const pressedAt = (at: string, project: string): Pressed => ({
   path: "project",

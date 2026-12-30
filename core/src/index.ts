@@ -6,7 +6,6 @@ export {
   type Holder,
   type Privacy,
   repositoriesIn,
-  type Type,
 } from "./description.ts";
 export type { Document, Json } from "./documents.ts";
 export { describedAt, filesOf, specIn } from "./files.ts";
@@ -38,7 +37,6 @@ export {
   versionOf,
 } from "./path-common.ts";
 export { isReady } from "./path-versions.ts";
-export { keepsData, lossOf } from "./places.ts";
 export * from "./ports.ts";
 export { isPath, type PathId, type Preparation, type Shown } from "./prepare.ts";
 export {

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Document, Json } from "./documents.ts";
-import { shop } from "./example.test-support.ts";
+import { keptBy, offering, shop, typesAt } from "./example.test-support.ts";
 import { documentOf, homeShop, limited, prepareAs } from "./example-paths.test-support.ts";
 import type { Answers } from "./ports.ts";
 
@@ -87,36 +87,20 @@ it.each([
 
 const platformFile = "platform.yaml";
 const asked = { project: "shop", what: "database", how: "new", use: ["orders"] };
-const databaseOf = (id: string, offer: Json) => {
-  const { places, ...rest } = documentOf(platformFile) as { places: Record<string, Document> };
-  const { offers, ...place } = places[id] as { offers: Document };
-  return {
-    ...rest,
-    places: { ...places, [id]: { ...place, offers: { ...offers, database: offer } } },
-  };
+const places = {
+  cloud: { name: "Cloudflare", previews: true, backups: true },
+  paid: { name: "Google Cloud" },
+  home: { name: "At home", home: true },
 };
-const twoLanguages = {
-  [platformFile]: {
-    ...documentOf(platformFile),
-    places: {
-      cloud: {
-        name: "Cloudflare",
-        previews: true,
-        backups: true,
-        offers: { "web-app": 0, database: { cost: 0, largest: 0.5, speaks: "SQLite" } },
-      },
-      paid: {
-        name: "Google Cloud",
-        offers: { "web-app": 3, database: { cost: 9, speaks: "PostgreSQL" } },
-      },
-      home: {
-        name: "At home",
-        home: true,
-        offers: { database: { cost: 0, largest: 5, speaks: "PostgreSQL" } },
-      },
-    },
-  },
+const offers = {
+  cloud: { "web-app": 0, database: { cost: 0, largest: 0.5, speaks: "SQLite" } },
+  paid: { "web-app": 3, database: { cost: 9, speaks: "PostgreSQL" } },
+  home: { database: { cost: 0, largest: 5, speaks: "PostgreSQL" } },
 };
+const placesOnly = (some: Document) => ({
+  [platformFile]: { ...documentOf(platformFile), places: some },
+});
+const twoLanguages = { ...placesOnly(places), ...typesAt(offers) };
 const newDatabase = `${shop}/resources/shop-db-2.yaml`;
 
 it("never asks for a provider, nor names one", () => {
@@ -140,9 +124,7 @@ it("puts it beside the components that use it, not beside the project", () => {
 });
 
 it("puts new ones where the platform says", () => {
-  const changes = {
-    [platformFile]: { ...documentOf(platformFile), resources: { database: "paid" } },
-  };
+  const changes = keptBy({ database: "paid" });
   const { written, row } = prepareAs("lea", "resource", asked, changes);
   expect(written).toMatchObject({ [newDatabase]: { runs: "paid" } });
   expect(row("Cost")).toBe("About €9 a month");
@@ -183,7 +165,7 @@ it("offers only the sizes that something can hold, and takes what holds the size
     "One holds 0.5 GB at most. Choose a smaller size.",
   );
 
-  const changes = { [platformFile]: databaseOf("cloud", { cost: 0, largest: 0.5 }) };
+  const changes = offering({ cloud: { database: { cost: 0, largest: 0.5 } } });
   const small = prepareAs("lea", "resource", asked, changes);
   expect(small.choices("size")).toEqual(["0.5", "1", "5", "20"]);
   expect(small.written).toMatchObject({ [newDatabase]: { gigabytes: 0.5, runs: "cloud" } });
@@ -198,7 +180,7 @@ it("offers only the sizes that something can hold, and takes what holds the size
 });
 
 it("offers no size of a place that it would not take", () => {
-  const changes = { [platformFile]: databaseOf("paid", { cost: 9, largest: 0.5 }) };
+  const changes = offering({ paid: { database: { cost: 9, largest: 0.5 } } });
   const { choices, written } = prepareAs("lea", "resource", asked, changes);
   expect(choices("size")).toEqual(["1", "5", "20"]);
   expect(written).toMatchObject({ [newDatabase]: { gigabytes: 1, runs: "cloud" } });
@@ -220,9 +202,7 @@ it("says what the code must speak when it connects to one that exists", () => {
 });
 
 it("offers what the named place has, and nothing of the others", () => {
-  const named = {
-    [platformFile]: { ...twoLanguages[platformFile], resources: { database: "cloud" } },
-  };
+  const named = { ...twoLanguages, ...typesAt(offers, { database: "cloud" }) };
   const { question, choices, row } = prepareAs("lea", "resource", asked, named);
   expect(question("speaks")).toBeUndefined();
   expect(choices("size")).toEqual(["0.5"]);
@@ -230,25 +210,22 @@ it("offers what the named place has, and nothing of the others", () => {
 });
 
 it("speaks of previews when the components that use it have them, wherever it is kept", () => {
-  const changes = {
-    [platformFile]: { ...documentOf(platformFile), resources: { database: "paid" } },
-  };
+  const changes = keptBy({ database: "paid" });
   expect(prepareAs("lea", "resource", asked, changes).row("Previews and Live")).toBe(
     "Separate data",
   );
   const orders = { ...documentOf(`${shop}/components/orders.yaml`), runs: "paid" };
   const paid = {
-    [platformFile]: { ...documentOf(platformFile), resources: { database: "cloud" } },
+    ...keptBy({ database: "cloud" }),
     [`${shop}/components/orders.yaml`]: orders,
   };
   expect(prepareAs("lea", "resource", asked, paid).row("Test and Live")).toBe("Separate data");
 });
 
 it("does not ask for a language when only one is there, but says it", () => {
-  const { [platformFile]: platform } = twoLanguages;
-  const { home, paid } = platform.places;
   const changes = {
-    [platformFile]: { ...platform, places: { cloud: { ...paid, name: "Cloud" }, home } },
+    ...placesOnly({ cloud: { name: "Cloud" }, home: places.home }),
+    ...typesAt({ cloud: offers.paid, home: offers.home }),
   };
   const { question, row } = prepareAs("lea", "resource", asked, changes);
   expect(question("speaks")).toBeUndefined();
@@ -256,18 +233,17 @@ it("does not ask for a language when only one is there, but says it", () => {
 });
 
 it("tells the backup of this kind of storage, not of the whole provider", () => {
-  const changes = { [platformFile]: databaseOf("cloud", { cost: 0, backups: false }) };
+  const changes = offering({ cloud: { database: { cost: 0, backups: false } } });
   expect(prepareAs("lea", "resource", asked).row("Backup")).toBe("Backed up every night");
   expect(prepareAs("lea", "resource", asked, changes).row("Backup")).toBe("No backup yet");
 });
 
 it("says that the platform cannot hold it, without naming a provider", () => {
-  const places = { cloud: { name: "Cloudflare", previews: true, offers: { "web-app": 0 } } };
   const { obstacle } = prepareAs(
     "sam",
     "resource",
     { project: "blog" },
-    { [platformFile]: { ...documentOf(platformFile), places } },
+    { ...placesOnly({ cloud: places.cloud }), ...typesAt({ cloud: { "web-app": 0 } }) },
   );
   expect(obstacle).toEqual({
     title: "Nothing can hold this yet",
@@ -276,17 +252,12 @@ it("says that the platform cannot hold it, without naming a provider", () => {
 });
 
 it("keeps a resource of a home project at home, whatever the platform says", () => {
-  const platform = { ...documentOf(platformFile), resources: { queue: "cloud" } };
-  const changes = { [`${shop}/project.yaml`]: homeShop, [platformFile]: platform };
+  const changes = { [`${shop}/project.yaml`]: homeShop, ...keptBy({ queue: "cloud" }) };
   const queue = { project: "shop", what: "queue", use: ["orders"] };
   expect(prepareAs("lea", "resource", queue, changes).written).toMatchObject({
     [`${shop}/resources/shop-queue.yaml`]: { runs: "home" },
   });
-  const places = {
-    cloud: { name: "Cloudflare", offers: { queue: 0 } },
-    home: { name: "At home", home: true },
-  };
-  const without = { ...changes, [platformFile]: { ...documentOf(platformFile), places } };
+  const without = { ...changes, ...typesAt({ cloud: { queue: 0 } }) };
   expect(prepareAs("lea", "resource", queue, without).obstacle?.text).toContain(
     "The platform has no queue at home yet.",
   );
@@ -295,7 +266,7 @@ it("keeps a resource of a home project at home, whatever the platform says", () 
 it("counts against the limit of the owner, whoever adds it, and can be retired again", () => {
   const changes = {
     "people/lea.yaml": limited(5, 8),
-    [platformFile]: { ...documentOf(platformFile), resources: { queue: "paid" } },
+    ...keptBy({ queue: "paid" }),
   };
   const asked = { project: "shop", what: "queue", use: ["orders"] };
   expect(prepareAs("sam", "resource", asked, changes).obstacle?.title).toBe(
@@ -306,4 +277,68 @@ it("counts against the limit of the owner, whoever adds it, and can be retired a
     path: "retire",
     answers: { what: "shop-queue" },
   });
+});
+
+it("offers the sizes of the file of the type, and asks for none when it has none", () => {
+  const database = "types/resources/database.yaml";
+  const sizes = (settings: Document) =>
+    prepareAs("lea", "resource", asked, {
+      [database]: { ...documentOf(database), settings },
+    });
+  expect(sizes({ gigabytes: { sizes: [50, 2] } }).choices("size")).toEqual(["2", "50"]);
+  const without = sizes({});
+  expect(without.question("size")).toBeUndefined();
+  expect(without.written?.[newDatabase]).toEqual({ type: "database", runs: "cloud" });
+});
+
+it("refuses a size of the file of the type that nothing can hold", () => {
+  const database = "types/resources/database.yaml";
+  const settings = { gigabytes: { sizes: [50, 2] } };
+  const places = { cloud: { cost: 0, largest: 5 } };
+  const { fault } = prepareAs(
+    "lea",
+    "resource",
+    { ...asked, size: "50" },
+    { [database]: { ...documentOf(database), settings, places } },
+  );
+  expect(fault("size")).toBe("One holds 5 GB at most. Choose a smaller size.");
+});
+
+const noParts = {
+  "projects/atrium/components/atrium.yaml": undefined,
+  [`${shop}/project.yaml`]: homeShop,
+  [`${shop}/components/orders.yaml`]: undefined,
+  [`${shop}/components/storefront.yaml`]: undefined,
+  [`${shop}/resources/shop-db.yaml`]: undefined,
+  [`${shop}/endpoints/shop.example.com.yaml`]: undefined,
+};
+const everyType = Object.keys(typesAt({}));
+const typesAs = (held: Json | undefined) =>
+  Object.fromEntries(everyType.map((file) => [file, held]));
+
+it.each(["component", "resource"] as const)("says so when no type of %s exists", (path) => {
+  const { obstacle } = prepareAs("sam", path, {}, { ...noParts, ...typesAs(undefined) });
+  expect(obstacle).toMatchObject({ title: `The platform has no type of ${path} yet` });
+});
+
+it.each(["component", "resource"] as const)(
+  "names the file when no type of %s is right",
+  (path) => {
+    const { obstacle } = prepareAs("sam", path, {}, { ...noParts, ...typesAs("none") });
+    expect(obstacle).toMatchObject({
+      title: `No type of ${path} can be read`,
+      detail: expect.stringContaining(`types/${path}s/`),
+    });
+  },
+);
+
+it("says why a type with a mistake cannot be chosen", () => {
+  const { fault, choices } = prepareAs(
+    "sam",
+    "resource",
+    { project: "blog", what: "queue" },
+    { "types/resources/queue.yaml": "none" },
+  );
+  expect(choices("what")).not.toContain("queue");
+  expect(fault("what")).toBe("types/resources/queue.yaml has a mistake. Correct it in Git first.");
 });

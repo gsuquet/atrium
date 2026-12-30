@@ -11,39 +11,27 @@ import {
   specIn,
   specOf,
   textsAnywhere,
+  typePath,
 } from "./files.ts";
 import { asGroup, groupIn, isGroupWord, meant, readName } from "./owners.ts";
-import { lower, typeNames } from "./words.ts";
+import {
+  type ComponentType,
+  componentTypeIn,
+  inOrder,
+  type ResourceType,
+  resourceTypeIn,
+  type Type,
+} from "./types.ts";
 
-export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
-export const resourceTypes = [
-  "database",
-  "file-storage",
-  "queue",
-  "cache",
-  "event-stream",
-  "analytics",
-  "git-storage",
-] as const;
 const privacies = ["home", "private", "public"] as const;
 const audiences = ["projects", "platform", "sign-in", "internet", "nobody"] as const;
 
-export type ComponentType = (typeof componentTypes)[number];
-export type ResourceType = (typeof resourceTypes)[number];
-export type Type = ComponentType | ResourceType;
 export type Privacy = (typeof privacies)[number];
 export type Audience = (typeof audiences)[number];
 
 export interface Limits {
   projects: number;
   cost: number;
-}
-
-export interface Offer {
-  cost: number;
-  largest?: number;
-  speaks?: string;
-  backups: boolean;
 }
 
 export interface Place {
@@ -53,7 +41,6 @@ export interface Place {
   previews: boolean;
   backups: boolean;
   images: boolean;
-  offers: ReadonlyMap<Type, Offer>;
 }
 
 export interface Platform {
@@ -64,7 +51,6 @@ export interface Platform {
   notRetired: string[];
   reserved: string[];
   places: ReadonlyMap<string, Place>;
-  resources: ReadonlyMap<ResourceType, string>;
 }
 
 export interface Holder {
@@ -140,6 +126,8 @@ export interface Claim {
 
 export interface Description {
   platform?: Platform;
+  componentTypes: ReadonlyMap<string, ComponentType>;
+  resourceTypes: ReadonlyMap<string, ResourceType>;
   people: ReadonlyMap<string, Holder>;
   groups: ReadonlyMap<string, Holder>;
   holderFor(owner: string): string;
@@ -171,82 +159,17 @@ function reservedIn(fields: Fields): string[] {
   return reserved;
 }
 
-function offerOf(offers: Fields, type: Type, backups: boolean): Offer {
-  if (!offers.holdsFields(type)) return { cost: offers.number(type), backups };
-  const offer = offers.section(type);
-  const largest = offer.has("largest") ? offer.number("largest") : undefined;
-  if (largest === 0) {
-    throw new Unreadable(`${offers.pathOf(type)}.largest must be more than zero`);
-  }
-  return {
-    cost: offer.number("cost"),
-    ...(largest === undefined ? {} : { largest }),
-    ...(offer.has("speaks") ? { speaks: offer.text("speaks") } : {}),
-    backups: offer.has("backups") ? offer.flag("backups") : backups,
-  };
-}
-
-function placeIn(id: string, place: Fields): Place {
-  const offers = place.section("offers");
-  const backups = place.flag("backups");
-  return {
-    id,
-    name: place.text("name"),
-    home: place.flag("home"),
-    previews: place.flag("previews"),
-    backups,
-    images: place.flag("images"),
-    offers: new Map(
-      [...componentTypes, ...resourceTypes]
-        .filter((type) => offers.has(type))
-        .map((type) => [type, offerOf(offers, type, backups)]),
-    ),
-  };
-}
-
-function checkLanguages(all: Fields, places: Platform["places"]) {
-  for (const type of resourceTypes) {
-    const offering = [...places.values()].filter(({ offers }) => offers.has(type));
-    const speaking = offering.filter(({ offers }) => offers.get(type)?.speaks !== undefined);
-    const written = new Map<string, Place>();
-    for (const place of speaking.length > 0 ? offering : []) {
-      const field = `${all.pathOf(place.id)}.offers.${type}.speaks`;
-      const speaks = place.offers.get(type)?.speaks;
-      if (speaks === undefined) {
-        throw new Unreadable(`${field} is missing, and the offer of ${speaking[0]?.id} has it`);
-      }
-      const before = written.get(speaks.toLowerCase()) ?? place;
-      const same = before.offers.get(type)?.speaks;
-      if (same !== speaks) {
-        throw new Unreadable(`${field} is “${speaks}”, and ${before.id} writes it “${same}”`);
-      }
-      written.set(speaks.toLowerCase(), before);
-    }
-  }
-}
-
-function resourcesIn(fields: Fields, places: Platform["places"]): Platform["resources"] {
-  const resources = fields.section("resources");
-  return new Map(
-    resourceTypes
-      .filter((type) => resources.has(type))
-      .map((type) => {
-        const id = resources.text(type);
-        const place = places.get(id);
-        const said = `spec.resources.${type} is “${id}”, and`;
-        if (!place) throw new Unreadable(`${said} the platform does not have it`);
-        if (!place.offers.has(type)) {
-          throw new Unreadable(`${said} that place offers no ${lower(typeNames[type])}`);
-        }
-        return [type, id];
-      }),
-  );
-}
+const placeIn = (id: string, place: Fields): Place => ({
+  id,
+  name: place.text("name"),
+  home: place.flag("home"),
+  previews: place.flag("previews"),
+  backups: place.flag("backups"),
+  images: place.flag("images"),
+});
 
 function platformOf(fields: Fields): Platform {
   const all = fields.section("places");
-  const places = new Map(all.keys().map((id) => [id, placeIn(id, all.section(id))]));
-  checkLanguages(all, places);
   return {
     domains: fields.texts("domains").map((domain) => domain.toLowerCase()),
     first: fields.oneOf("first", ["cheapest", "home"]),
@@ -254,9 +177,18 @@ function platformOf(fields: Fields): Platform {
     retiredDays: fields.whole("retiredDays", 3650),
     notRetired: fields.texts("notRetired"),
     reserved: reservedIn(fields),
-    places,
-    resources: resourcesIn(fields, places),
+    places: new Map(all.keys().map((id) => [id, placeIn(id, all.section(id))])),
   };
+}
+
+const releasedImage = /^[^:@/]+(:\d+)?(\/[^:@/]+)+:[\w.-]+@sha256:[a-f0-9]{64}$/;
+
+function checkRelease(fields: Fields) {
+  if (!releasedImage.test(fields.text("image"))) {
+    throw new Unreadable(
+      "spec.image must have a version and a digest, as in ghcr.io/lea/shop:1.4.0@sha256:…",
+    );
+  }
 }
 
 function holderOf(name: string, fields: Fields, platform: Platform | undefined): Holder {
@@ -350,7 +282,7 @@ function claimedBy(component: Component | undefined, document: Json | undefined)
 const projectOf = (described: Described) =>
   "project" in described ? described.project : undefined;
 
-const strayHolder = /^(people|groups)\/.*\.ya?ml$/;
+const strayShared = /^(people|groups|types)\/.*\.ya?ml$/;
 const strayFile = /^projects\/([^/]+)\/.*\.ya?ml$/;
 
 const byProject = (one: string, other: string) => {
@@ -395,6 +327,32 @@ export function readDocuments(documents: Documents): Description {
   };
 
   const platform = read(platformPath, { kind: "Platform", name: "platform" }, platformOf);
+  const typesOf = <T extends Type>(
+    kind: "ComponentType" | "ResourceType",
+    make: (id: string, fields: Fields, places: Platform["places"] | undefined) => T,
+  ) =>
+    inOrder(
+      [...documents.keys()].flatMap((path) => {
+        const described = describedAt(path);
+        if (described?.kind !== kind) return [];
+        const { name } = described;
+        return read(path, described, (fields) => make(name, fields, platform?.places)) ?? [];
+      }),
+    );
+  const componentTypes = typesOf("ComponentType", componentTypeIn);
+  const resourceTypes = typesOf("ResourceType", resourceTypeIn);
+  const typeOf = <T extends Type>(
+    fields: Fields,
+    folder: "components" | "resources",
+    types: ReadonlyMap<string, T>,
+  ): T => {
+    const id = fields.text("type");
+    const found = types.get(id);
+    if (found) return found;
+    const path = typePath(folder, id);
+    const why = documents.has(path) ? "has a mistake" : "is missing";
+    throw new Unreadable(`spec.type is “${id}”, and ${path} ${why}`);
+  };
   const people = new Map<string, Holder>();
   const groups = new Map<string, Holder>();
   const projects = new Map<string, Project>();
@@ -426,11 +384,11 @@ export function readDocuments(documents: Documents): Description {
       if (project) {
         mentioned.add(project);
         faults.push({ path, project, text });
-      } else if (strayHolder.test(path)) faults.push({ path, text });
+      } else if (strayShared.test(path)) faults.push({ path, text });
       continue;
     }
-    if (described.kind === "Platform") continue;
     const { kind, name } = described;
+    if (kind === "Platform" || kind === "ComponentType" || kind === "ResourceType") continue;
     if (kind === "Person" || kind === "Group") {
       const found = read(path, described, (fields) => holderOf(name, fields, platform));
       if (found) (kind === "Person" ? people : groups).set(name, found);
@@ -440,6 +398,15 @@ export function readDocuments(documents: Documents): Description {
     mentioned.add(owner);
     taken.add(`project ${owner}`);
     if (kind === "Project") continue;
+    if (kind === "Release") {
+      read(path, described, (fields) => {
+        checkRelease(fields);
+        if (!isOwn(owner, "components", name)) {
+          throw new Unreadable(`${owner} has no component called ${name}`);
+        }
+      });
+      continue;
+    }
     const part = { name, path, project: owner };
     const used = (kind === "Endpoint" ? `endpoint ${name}` : name).toLowerCase();
     const twice = taken.has(used);
@@ -454,7 +421,7 @@ export function readDocuments(documents: Documents): Description {
     if (kind === "Component") {
       add(components, (fields) => ({
         ...part,
-        type: fields.oneOf("type", componentTypes),
+        type: typeOf(fields, "components", componentTypes),
         source: sourceOf(fields),
         uses: usedIn(owner, fields.texts("uses")),
         runs: placeOf(fields, platform),
@@ -469,7 +436,7 @@ export function readDocuments(documents: Documents): Description {
     } else if (kind === "Resource") {
       add(resources, (fields) => ({
         ...part,
-        type: fields.oneOf("type", resourceTypes),
+        type: typeOf(fields, "resources", resourceTypes),
         runs: placeOf(fields, platform),
         ...retiredOf(fields),
       }));
@@ -532,6 +499,8 @@ export function readDocuments(documents: Documents): Description {
 
   return {
     platform,
+    componentTypes,
+    resourceTypes,
     people,
     groups,
     holderFor,

@@ -1,11 +1,12 @@
 import type { Ask, Choice } from "./ask.ts";
-import type { Component, Offer, Place, Project, ResourceType } from "./description.ts";
+import type { Component, Place, Project } from "./description.ts";
 import type { Document } from "./documents.ts";
 import { type Obstacle, row } from "./path.ts";
 import { askPlatform } from "./path-common.ts";
-import { keepsData, lossOf, offerAt, whereItRuns } from "./places.ts";
+import { lossOf, offerAt, whereItRuns } from "./places.ts";
 import type { Row } from "./ports.ts";
-import { lower, monthly, typeNames } from "./words.ts";
+import type { Offer, ResourceType } from "./types.ts";
+import { lower, monthly } from "./words.ts";
 import type { World } from "./world.ts";
 
 export interface Storage {
@@ -20,8 +21,6 @@ export interface Keepers {
   beside(place: string): Storage[];
 }
 
-const usualSizes = [1, 5, 20];
-
 function keepersOf(world: World, project: Project, type: ResourceType, beside: string): Storage[] {
   const { platform } = world.description;
   const { possible } = whereItRuns(platform, {
@@ -30,7 +29,7 @@ function keepersOf(world: World, project: Project, type: ResourceType, beside: s
     beside: { place: beside, project: project.name },
   });
   const keepers = possible.map(({ place }) => ({ type, place, offer: offerAt(place, type) }));
-  const named = keepers.filter(({ place }) => place.id === platform.resources.get(type));
+  const named = keepers.filter(({ place }) => place.id === type.keeper);
   return named.length > 0 ? named : keepers;
 }
 
@@ -41,7 +40,7 @@ export function askKeepers(
   type: ResourceType,
 ): Keepers | Obstacle {
   const all = keepersOf(world, project, type, project.runs);
-  const name = lower(typeNames[type]);
+  const name = lower(type.name);
   if (all.length === 0) {
     const where = project.privacy === "home" ? " at home" : "";
     return {
@@ -74,26 +73,29 @@ function keeperOf(keepers: readonly Storage[], size: number): Storage {
   return keeper;
 }
 
-export function usualOf(keepers: readonly Storage[], type: ResourceType): Storage {
-  const usual = type === "file-storage" ? 10 : 1;
-  const keeper = keeperOf(keepers, usual);
-  return { ...keeper, gigabytes: Math.min(usual, mostOf(keeper)) };
+export function usualOf(keepers: readonly Storage[], { gigabytes }: ResourceType): Storage {
+  const usual = gigabytes?.usual;
+  const keeper = keeperOf(keepers, usual ?? 0);
+  return usual === undefined ? keeper : { ...keeper, gigabytes: Math.min(usual, mostOf(keeper)) };
 }
 
-function sizesOf(keepers: readonly Storage[]): number[] {
+function sizesOf(keepers: readonly Storage[], usual: readonly number[]): number[] {
   const sizes = keepers.flatMap((keeper) => {
-    const usual = usualSizes.filter((size) => size <= mostOf(keeper));
-    const held = usual.length > 0 ? usual : [mostOf(keeper)];
+    const fitting = usual.filter((size) => size <= mostOf(keeper));
+    const held = fitting.length > 0 ? fitting : [mostOf(keeper)];
     return held.filter((size) => keeperOf(keepers, size) === keeper);
   });
   return [...new Set(sizes)].sort((one, other) => one - other);
 }
 
-export function askSize(ask: Ask, keepers: readonly Storage[]): Storage {
-  const first = keeperOf(keepers, 0);
-  if (!keepsData(first.type)) return first;
+export function askSize(
+  ask: Ask,
+  { type: { gigabytes } }: Keepers,
+  keepers: readonly Storage[],
+): Storage {
+  if (!gigabytes) return keeperOf(keepers, 0);
   const most = Math.max(...keepers.map(mostOf));
-  const sizes = sizesOf(keepers);
+  const sizes = sizesOf(keepers, gigabytes.sizes);
   const chosen = ask.choice({
     key: "size",
     label: "Size",
@@ -105,7 +107,7 @@ export function askSize(ask: Ask, keepers: readonly Storage[]): Storage {
         hint: `${monthly(keeperOf(keepers, size).offer.cost)}.`,
       }),
     ),
-    refused: usualSizes
+    refused: gigabytes.sizes
       .filter((size) => size > most)
       .map((size) => ({
         value: `${size}`,
@@ -131,7 +133,7 @@ export function backupOf(type: ResourceType, { backups }: Offer): string {
 }
 
 export const storageSpec = ({ type, gigabytes, place }: Storage): Document => ({
-  type,
+  type: type.id,
   ...(gigabytes === undefined ? {} : { gigabytes }),
   runs: place.id,
 });

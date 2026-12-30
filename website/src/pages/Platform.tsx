@@ -81,7 +81,7 @@ function Types(props: { seen: PlatformSeen }) {
     <Column>
       <Section
         title="Who provides new storage"
-        detail="To name one, write it under resources in platform.yaml, in Git. New storage then has only its language and sizes, which its own page shows. Otherwise Atrium takes one close to what uses it. A project does not see who it is, and what exists stays where it is."
+        detail="To name one, write it as keeper in the file of the type, in types/resources, in Git. New storage then has only its language and sizes, which its own page shows. Otherwise Atrium takes one close to what uses it. A project does not see who it is, and what exists stays where it is."
       >
         <Facts
           facts={props.seen.storage.map(({ name, place }) => ({
@@ -92,7 +92,7 @@ function Types(props: { seen: PlatformSeen }) {
       </Section>
       <Section
         title="What a project can use"
-        detail="Where each type can run, and its cost a month."
+        detail="Where each type can run, and its cost a month. Each type has a file in types, in Git."
       >
         <Facts facts={typesIn(props.seen.places)} />
       </Section>

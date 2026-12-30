@@ -1,10 +1,4 @@
-import {
-  componentTypes,
-  type Place,
-  type Project,
-  type ResourceType,
-  repositoryAt,
-} from "./description.ts";
+import { type Place, type Project, repositoryAt } from "./description.ts";
 import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
 import { isObstacle, ok, type Path, row, write } from "./path.ts";
@@ -12,18 +6,19 @@ import {
   askPlace,
   askProject,
   costRow,
-  noProject,
+  noType,
   retireWay,
   runsRow,
-  suffixes,
   takenComponent,
   takenName,
+  typeChoices,
+  typeNamed,
   versionOf,
 } from "./path-common.ts";
 import { canHaveEndpoint } from "./path-endpoint.ts";
 import { askKeepers, backupOf, speaksRows, storageSpec, usualOf } from "./path-storage.ts";
 import { whereItRuns } from "./places.ts";
-import { lower, nameFault, onPlace, typeHints, typeNames } from "./words.ts";
+import { lower, nameFault, oneOf, onPlace } from "./words.ts";
 import { claimsOn, type World } from "./world.ts";
 
 const longestSource = 200;
@@ -73,19 +68,16 @@ export const component: Path = {
   name: "Add a component",
   gives: "Something that runs, such as a website",
   group: "Create",
-  missing: noProject,
+  missing: noType("component"),
   plan(world, ask) {
-    const { platform } = world.description;
+    const { platform, componentTypes, resourceTypes } = world.description;
     const project = askProject(world, ask);
-    const type = ask.choice({
+    const what = ask.choice({
       key: "what",
       label: "What is it?",
-      choices: componentTypes.map((value) => ({
-        value,
-        text: typeNames[value],
-        hint: typeHints[value],
-      })),
+      ...typeChoices(world, "component"),
     });
+    const type = typeNamed(componentTypes, what);
     const name = ask.text({
       key: "name",
       label: "Name",
@@ -120,19 +112,12 @@ export const component: Path = {
       label: "What does it store?",
       choices: [
         { value: "nothing", text: "Nothing" },
-        {
-          value: "file-storage",
-          text: "Files",
-          hint: "Made and connected with it.",
-        },
-        {
-          value: "database",
-          text: "A database",
-          hint: "Made and connected with it.",
-        },
+        ...[...resourceTypes.values()]
+          .filter(({ gigabytes }) => gigabytes?.usual !== undefined)
+          .map(({ id, name }) => ({ value: id, text: name, hint: "Made and connected with it." })),
       ],
     });
-    const stored: ResourceType | undefined = stores === "nothing" ? undefined : stores;
+    const stored = stores === "nothing" ? undefined : typeNamed(resourceTypes, stores);
     const keepers = stored && askKeepers(world, ask, project, stored);
     if (keepers && isObstacle(keepers)) return keepers;
     const storageAt = (place: Place) => keepers && usualOf(keepers.beside(place.id), keepers.type);
@@ -151,7 +136,7 @@ export const component: Path = {
     const { place, cost } = chosen;
     const storage = storageAt(place);
     const runsFrom = from === "repository" ? repositoryAt(source) : source;
-    const store = stored && `${name}-${suffixes[stored]}`;
+    const store = stored && `${name}-${stored.suffix}`;
     const { check, obstacle } = costsOf(world, project.owner, cost);
     const storeTaken = store && takenName(world, store);
     const answers = canHaveEndpoint({ type });
@@ -159,15 +144,15 @@ export const component: Path = {
     return {
       project: project.name,
       things: [versionOf(name), ...(store ? [store] : [])],
-      summary: `Add a ${lower(typeNames[type])} called ${name} to ${project.name}`,
+      summary: `Add ${oneOf(type.name)} called ${name} to ${project.name}`,
       changes: [
-        row(`New ${lower(typeNames[type])}`, `${name}, in ${project.name}`),
+        row(`New ${lower(type.name)}`, `${name}, in ${project.name}`),
         row(from === "repository" ? "The repository" : "The image", runsFrom),
         runsRow(chosen),
         ...(store && storage
           ? [
               row(
-                `With it, ${lower(typeNames[storage.type])}`,
+                `With it, ${lower(storage.type.name)}`,
                 `${store}, ${storage.gigabytes} GB. ${backupOf(storage.type, storage.offer)}`,
               ),
               ...speaksRows(storage.offer),
@@ -191,7 +176,7 @@ export const component: Path = {
         : obstacle,
       edit: write({
         [partPath(project.name, "components", name)]: {
-          type,
+          type: type.id,
           [from]: runsFrom,
           runs: place.id,
           uses: store ? [store] : [],

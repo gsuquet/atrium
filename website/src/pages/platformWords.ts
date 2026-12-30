@@ -1,4 +1,4 @@
-import { keepsData, type Me, type PlaceSeen, type PlatformSeen } from "@atrium/core";
+import type { Me, PlaceSeen, PlatformSeen } from "@atrium/core";
 import { count, euros } from "../words.ts";
 
 export const whereItIs = ({ home }: PlaceSeen) => (home ? "In your home" : "Outside your home");
@@ -16,7 +16,7 @@ export const whatRunsIn = ({ components, resources }: PlaceSeen, retired: number
 };
 
 export const offerInWords = ({
-  type,
+  keepsData,
   cost,
   largest,
   speaks,
@@ -26,7 +26,7 @@ export const offerInWords = ({
     `${euros(cost)} a month`,
     ...(largest === undefined ? [] : [`up to ${largest} GB each`]),
     ...(speaks === undefined ? [] : [speaks]),
-    ...(keepsData(type) ? [backups ? "with backups" : "no backup"] : []),
+    ...(keepsData ? [backups ? "with backups" : "no backup"] : []),
   ].join(", ");
 
 export const limitsInWords = (limits: Me["limits"]) =>

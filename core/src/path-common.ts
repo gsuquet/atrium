@@ -1,9 +1,11 @@
 import type { Ask } from "./ask.ts";
-import type { Component, Project, ResourceType } from "./description.ts";
+import type { Component, Project } from "./description.ts";
+import { describedAt } from "./files.ts";
 import { whoOwns } from "./owners.ts";
 import { type Obstacle, row } from "./path.ts";
 import type { PlaceAnswer, Where } from "./places.ts";
 import type { Pressed, Row, Undo, Way } from "./ports.ts";
+import type { Type } from "./types.ts";
 import { lower, monthly } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -74,6 +76,51 @@ export function noProject(world: World): Obstacle | undefined {
     text: "Everything lives in a project. You have none yet.",
     way: way("Start a project", "project"),
   };
+}
+
+const typeKinds = { component: "ComponentType", resource: "ResourceType" } as const;
+
+type PartOfProject = keyof typeof typeKinds;
+
+const brokenTypes = ({ description }: World, kind: PartOfProject) =>
+  description.faults.flatMap((fault) => {
+    const described = describedAt(fault.path);
+    return described?.kind === typeKinds[kind] ? [{ ...fault, name: described.name }] : [];
+  });
+
+export const typeChoices = (world: World, kind: PartOfProject) => ({
+  choices: [...world.description[`${kind}Types`].values()].map(({ id, name, hint }) => ({
+    value: id,
+    text: name,
+    hint,
+  })),
+  refused: brokenTypes(world, kind).map(({ name, path }) => ({
+    value: name,
+    text: name,
+    why: `${path} has a mistake. Correct it in Git first.`,
+  })),
+});
+
+export const noType = (kind: PartOfProject) => (world: World) => {
+  const none = noProject(world);
+  if (none || world.description[`${kind}Types`].size > 0) return none;
+  const [broken] = brokenTypes(world, kind);
+  return broken
+    ? {
+        title: `No type of ${kind} can be read`,
+        text: `Correct it in Git, or ${askPlatform}.`,
+        detail: `${broken.path} has a mistake`,
+      }
+    : {
+        title: `The platform has no type of ${kind} yet`,
+        text: `Each one is a file in Git, in types/${kind}s. To have one, ${askPlatform}.`,
+      };
+};
+
+export function typeNamed<T extends Type>(types: ReadonlyMap<string, T>, id: string): T {
+  const found = types.get(id);
+  if (!found) throw new Error(`No type is called ${id}`);
+  return found;
 }
 
 export const canComeBack = (world: World, { retired }: Pick<Project, "retired">) =>
@@ -159,16 +206,6 @@ export const runsRow = ({ place }: PlaceAnswer): Row =>
   place.home ? row("Runs", place.name) : row("Runs on", place.name);
 
 export const costRow = (cost: number): Row => row("Cost", monthly(cost));
-
-export const suffixes: Record<ResourceType, string> = {
-  database: "db",
-  "file-storage": "files",
-  queue: "queue",
-  cache: "cache",
-  "event-stream": "events",
-  analytics: "analytics",
-  "git-storage": "git",
-};
 
 const previewsEnd = "-previews";
 

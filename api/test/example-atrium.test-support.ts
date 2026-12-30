@@ -27,7 +27,16 @@ export const files: Record<string, string> = {
   limits: { projects: 100, cost: 25 }
   retiredDays: 30
   places:
-    cloudflare: { name: Cloudflare, previews: true, backups: true, offers: { web-app: 0 } }`,
+    cloudflare: { name: Cloudflare, previews: true, backups: true }`,
+  ),
+  "types/components/web-app.yaml": file(
+    "ComponentType",
+    "web-app",
+    `name: Web app
+  hint: People open it in a browser.
+  order: 1
+  answers: true
+  places: { cloudflare: { cost: 0 } }`,
   ),
   "people/sam.yaml": file("Person", "sam", "runsPlatform: true"),
 };
