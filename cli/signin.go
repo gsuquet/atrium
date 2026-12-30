@@ -24,7 +24,7 @@ const longestSignIn = 5 * time.Minute
 
 var (
 	errByAPerson    = errors.New("Only you can sign in. Run this yourself, in a terminal: atrium sign-in")
-	errNoLock       = errors.New("The CLI signs in only to an address that starts with https://")
+	errNotPrivate   = errors.New("The CLI signs in only to an address that starts with https://")
 	errNoTerminal   = errors.New("This Atrium does not let a terminal sign in. The people who run it can allow it, as in “How to let Atrium write alone”")
 	errNotSignedIn  = errors.New("You are not signed in")
 	metadataAddress = regexp.MustCompile(`(?i)\bresource_metadata="([^"]+)"`)
@@ -39,6 +39,7 @@ type service struct {
 	EndAt    string   `json:"revocation_endpoint"`
 	Register string   `json:"registration_endpoint"`
 	Methods  []string `json:"code_challenge_methods_supported"`
+	NamesIt  bool     `json:"authorization_response_iss_parameter_supported"`
 }
 
 func openInBrowser(address string) error {
@@ -50,6 +51,7 @@ func openInBrowser(address string) error {
 		program = []string{"rundll32", "url.dll,FileProtocolHandler"}
 	}
 	browser := exec.Command(program[0], append(program[1:], address)...)
+	leaveAlone(browser)
 	if err := browser.Start(); err != nil {
 		return err
 	}
@@ -61,27 +63,29 @@ func (c *cli) signIn() error {
 	if !c.isPerson {
 		return errByAPerson
 	}
-	at, err := addressIn(c.url)
+	place, err := c.place()
 	if err != nil {
 		return err
 	}
-	if !isLocked(at) {
-		return errNoLock
-	}
-	place := placeOf(at)
 	about, err := c.asksToSignIn()
 	if err != nil {
 		return err
 	}
-	if about == nil {
+	if about == "" {
 		c.line("This Atrium asks nobody to sign in: %s", place)
 		return nil
+	}
+	if !isPrivate(place) {
+		return errNotPrivate
 	}
 	before, err := c.readSession(place)
 	if err != nil {
 		return err
 	}
-	found, err := c.serviceOf(at, *about)
+	if before == nil && !c.isYours(place) {
+		return errNotSignedIn
+	}
+	found, err := c.serviceOf(place, about)
 	if err != nil {
 		return err
 	}
@@ -91,84 +95,101 @@ func (c *cli) signIn() error {
 	}
 	name, err := c.nameWith(one)
 	if err == nil {
-		err = c.keep(place, one)
+		before, err = c.replace(place, one)
 	}
 	if err != nil {
-		_ = c.revoke(one)
-		return err
-	}
-	if before != nil {
-		_ = c.revoke(before)
+		return errors.Join(err, c.revoke(one))
 	}
 	c.line("You are signed in as %s, to %s", name, place)
+	if before != nil && c.revoke(before) != nil {
+		c.line("The sign-in service did not say that your session before this one ended")
+	}
 	return nil
+}
+
+func (c *cli) isYours(place string) bool {
+	c.listen()
+	c.forgetWhatWasTyped()
+	typed, err := c.hear("You never signed in to " + place + " here. Type yes if it is your Atrium, or nothing to stop: ")
+	return err == nil && typed == "yes"
+}
+
+func (c *cli) replace(place string, one *session) (*session, error) {
+	var before *session
+	err := c.keychain.alone(func() (err error) {
+		if before, err = c.readSession(place); err != nil {
+			return err
+		}
+		return c.keep(place, one)
+	})
+	return before, err
 }
 
 func (c *cli) nameWith(one *session) (string, error) {
 	var me struct {
 		Name string `json:"name"`
 	}
-	err := c.once(one.Pass, http.MethodGet, "me", nil, c.readLimit, &me)
+	err := c.once(one.Token, http.MethodGet, "me", nil, c.readLimit, &me)
 	return me.Name, err
 }
 
-func (c *cli) asksToSignIn() (*string, error) {
+func (c *cli) asksToSignIn() (string, error) {
 	response, stop, err := c.send("", http.MethodGet, "me", nil, c.readLimit)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer stop()
 	if response.StatusCode != http.StatusOK {
 		challenge := strings.Join(response.Header.Values("WWW-Authenticate"), ", ")
 		if found := metadataAddress.FindStringSubmatch(challenge); found != nil {
-			return &found[1], nil
+			return found[1], nil
 		}
 	}
 	err = c.read(response, &struct{}{})
 	if errors.Is(err, errSignIn) {
-		return nil, errNoTerminal
+		return "", errNoTerminal
 	}
-	return nil, err
+	return "", err
 }
 
-func (c *cli) serviceOf(atrium *url.URL, about string) (*service, error) {
-	isTrusted := func(text string) (*url.URL, bool) {
-		at, err := addressIn(text)
-		return at, err == nil && isLocked(at) && (!isOwnComputer(at) || isOwnComputer(atrium))
-	}
+func isAt(address, place string) bool {
+	at, err := addressIn(address)
+	return err == nil && placeOf(at) == place
+}
+
+func isTrusted(address string) bool {
+	at, err := addressIn(address)
+	return err == nil && isPrivate(placeOf(at))
+}
+
+func (c *cli) serviceOf(place, about string) (*service, error) {
 	var resource struct {
 		Resource string   `json:"resource"`
 		Services []string `json:"authorization_servers"`
 	}
-	at, isGood := isTrusted(about)
-	if !isGood || placeOf(at) != placeOf(atrium) {
+	if !isAt(about, place) {
 		return nil, errNoTerminal
 	}
 	if err := c.learn(about, &resource); err != nil {
 		return nil, err
 	}
-	if at, err := addressIn(resource.Resource); err != nil || placeOf(at) != placeOf(atrium) || len(resource.Services) == 0 {
+	if !isAt(resource.Resource, place) || len(resource.Services) == 0 || !isTrusted(resource.Services[0]) {
 		return nil, errNoTerminal
 	}
-	issuer := strings.TrimRight(resource.Services[0], "/")
-	at, isGood = isTrusted(issuer)
-	if !isGood {
+	issuer, err := addressIn(strings.TrimRight(resource.Services[0], "/"))
+	if err != nil {
 		return nil, errNoTerminal
 	}
 	found := service{resource: resource.Resource}
-	if err := c.learn(placeOf(at)+"/.well-known/oauth-authorization-server"+at.EscapedPath(), &found); err != nil {
+	if err := c.learn(placeOf(issuer)+"/.well-known/oauth-authorization-server"+issuer.EscapedPath(), &found); err != nil {
 		return nil, err
 	}
-	for _, address := range []string{found.Page, found.TokenAt, found.Register} {
-		if _, isGood := isTrusted(address); !isGood {
-			return nil, errNoTerminal
-		}
-	}
-	if _, isGood := isTrusted(found.EndAt); !isGood {
-		found.EndAt = ""
-	}
-	if strings.TrimRight(found.Issuer, "/") != issuer || !slices.Contains(found.Methods, "S256") {
+	isWhole := isTrusted(found.Page) && isTrusted(found.TokenAt) && isTrusted(found.Register) && slices.Contains(found.Methods, "S256")
+	if !isWhole || strings.TrimRight(found.Issuer, "/") != issuer.String() {
 		return nil, errNoTerminal
+	}
+	if !isTrusted(found.EndAt) {
+		found.EndAt = ""
 	}
 	return &found, nil
 }
@@ -192,12 +213,8 @@ func (c *cli) confirmed(from *service) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	state, secret, challenge := rand.Text(), "", ""
-	for !isAlphanumeric.MatchString(challenge) {
-		secret = rand.Text() + rand.Text()
-		sum := sha256.Sum256([]byte(secret))
-		challenge = base64.RawURLEncoding.EncodeToString(sum[:])
-	}
+	state := rand.Text()
+	secret, challenge := newChallenge()
 	page, err := url.Parse(from.Page)
 	if err != nil {
 		return nil, errNoTerminal
@@ -213,7 +230,7 @@ func (c *cli) confirmed(from *service) (*session, error) {
 
 	c.line("Confirm in your browser. If it does not open, open this yourself, on this computer:")
 	c.write(printable(page.String()) + "\n")
-	answered := listenFor(answer{state: state, issuer: from.Issuer}, listener)
+	answered := listenFor(answer{state: state, issuer: from.Issuer, namesIt: from.NamesIt}, listener)
 	defer answered.stop()
 	_ = c.open(page.String())
 	code, err := answered.within(c.signInLimit)
@@ -228,6 +245,17 @@ func (c *cli) confirmed(from *service) (*session, error) {
 		return nil, fmt.Errorf("%w. %w", errNotSignedIn, err)
 	}
 	return session{Client: client, TokenAt: from.TokenAt, EndAt: from.EndAt}.with(found, c.now()), nil
+}
+
+func newChallenge() (string, string) {
+	for {
+		secret := rand.Text() + rand.Text()
+		sum := sha256.Sum256([]byte(secret))
+		challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+		if isAlphanumeric.MatchString(challenge) {
+			return secret, challenge
+		}
+	}
 }
 
 func (c *cli) register(from *service, back string) (string, error) {
@@ -249,13 +277,16 @@ func (c *cli) register(from *service, back string) (string, error) {
 	return found.Client, err
 }
 
-type answer struct{ state, issuer string }
+type answer struct {
+	state, issuer string
+	namesIt       bool
+}
 
 func (a answer) isIn(r *http.Request, host string) bool {
 	said := r.URL.Query()
 	isSame := subtle.ConstantTimeCompare([]byte(said.Get("state")), []byte(a.state)) == 1
 	return r.Method == http.MethodGet && r.Host == host && r.URL.Path == "/" && isSame &&
-		(!said.Has("iss") || said.Get("iss") == a.issuer)
+		(!a.namesIt && !said.Has("iss") || said.Get("iss") == a.issuer)
 }
 
 type waiting struct {

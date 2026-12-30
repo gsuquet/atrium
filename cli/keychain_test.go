@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 const fakeSecurity = `#!/bin/sh
@@ -99,6 +101,37 @@ func TestAKeychainThatKeepsSomethingElseIsAFault(t *testing.T) {
 func TestTheMacKeychainCutsNoSecret(t *testing.T) {
 	keychain, _ := keychainWith(t, "darwin", "security", fakeSecurity)
 	stops(t, keychain.write("https://atrium.example.com", strings.Repeat("a", 4000)), "too long")
+}
+
+func TestTwoProgramsNeverChangeTheKeychainAtOnce(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	inside, most := 0, 0
+	var mutex sync.Mutex
+	add := func(number int) {
+		mutex.Lock()
+		defer mutex.Unlock()
+		inside += number
+		most = max(most, inside)
+	}
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() {
+			err := keychainOf("linux").alone(func() error {
+				add(1)
+				time.Sleep(time.Millisecond)
+				add(-1)
+				return nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	if most != 1 {
+		t.Errorf("%d were inside at once", most)
+	}
 }
 
 func TestAComputerWithoutAKeychainSaysSo(t *testing.T) {

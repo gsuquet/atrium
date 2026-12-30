@@ -142,13 +142,15 @@ To put the versions of a component live as well, go on with
 This is a choice: without it, everything works in a browser, and `atrium` in a terminal cannot sign in. Cloudflare calls it Managed
 OAuth, and it is in beta. No terminal has signed in to a real Atrium yet, so try it before you count on it.
 
-1. In **Zero Trust**, under **Access controls**, then **Applications**, edit the application of Atrium. Under **Advanced
+1. Ask everybody who signs in to add a passkey first, under **You**. Until then, whoever has a session of them, from a browser
+   or a terminal, can add their own.
+2. In **Zero Trust**, under **Access controls**, then **Applications**, edit the application of Atrium. Under **Advanced
    settings**, switch on **Managed OAuth**.
-2. Switch on **Allow loopback clients**, so that the browser can answer the terminal on the same computer. Leave **Allow
-   localhost clients** and **Allow device authorization** off, and allow no other address.
-3. Leave **Access token lifetime** at 15 minutes. Set **Grant session duration** to one week or less: this is how long
-   a terminal stays signed in.
-4. Try it, then open Atrium in a private window: it still has to ask you to sign in.
+3. Switch on **Allow loopback clients**, so that the browser can answer the terminal on the same computer. Make sure that
+   **Allow localhost clients** and **Allow device authorization** are off, and allow no other address.
+4. Set **Access token lifetime** to 15 minutes, and **Grant session duration** to one week or less: this is how long
+   a terminal stays signed in. Then select **Save**.
+5. Try it, then open Atrium in a private window: it still has to ask you to sign in.
 
     ```sh
     export ATRIUM_URL=https://atrium.<your subdomain>.workers.dev
@@ -157,7 +159,7 @@ OAuth, and it is in beta. No terminal has signed in to a real Atrium yet, so try
     ```
 
 Whoever uses your computer as you can use the session, as with the browser. They can change what you can change without a
-passkey, and nothing that needs one.
+passkey. Once you have a passkey, they cannot do what needs one.
 
 ## When something goes wrong
 
@@ -183,7 +185,8 @@ passkey, and nothing that needs one.
   report only when the repository of the projects has a job called `cloudflare`, which applies them.
 * **You delete the repository and make it again.** Empty the index in the same way, and also do `DROP TABLE
   delivery_1;`: the numbers of its pull requests begin again at 1.
-* **Somebody lost a computer with a session.** In **Zero Trust**, revoke the sessions of that person. Then check that the
+* **Somebody lost a computer with a session.** In **Zero Trust**, open **Team & Resources**, then **Users**, and revoke the
+  sessions of that person. Then check that the
   terminal has to sign in again: Cloudflare does not say that this ends the session of a terminal too. To be sure, switch
   off **Managed OAuth**.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing

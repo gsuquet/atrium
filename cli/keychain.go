@@ -18,19 +18,27 @@ const (
 
 var (
 	errNoKeychain = errors.New("The CLI keeps your session in the keychain of the computer, and finds none here. On Linux, install secret-tool. On Windows, use Atrium in a browser")
-	errTooLong    = errors.New("The keychain did not keep the session: it is too long")
+	errTooLong    = errors.New("The keychain cannot keep the session: it is too long. Use Atrium in a browser")
 	errNotKept    = errors.New("The keychain did not keep the session")
+	errNoLock     = errors.New("The CLI cannot make its lock in the cache folder of your account")
 )
 
 type keychain interface {
 	read(name string) (string, error)
 	write(name, secret string) error
 	remove(name string) error
+	alone(do func() error) error
 }
 
-type macKeychain struct{ program string }
+type macKeychain struct {
+	oneAtATime
+	program string
+}
 
-type linuxKeychain struct{ program string }
+type linuxKeychain struct {
+	oneAtATime
+	program string
+}
 
 type noKeychain struct{}
 
@@ -51,7 +59,15 @@ type failure struct {
 
 func (f failure) Error() string { return "The keychain does not work: " + clean(f.text) }
 
-func (f failure) isNothing(code int) bool { return f.code == code && f.text == "" }
+func isNothingOnMac(err error) bool {
+	var found failure
+	return errors.As(err, &found) && found.code == nothingOnMac
+}
+
+func isNothingOnLinux(err error) bool {
+	var found failure
+	return errors.As(err, &found) && found == failure{code: nothingOnLinux}
+}
 
 func tell(program, input string, args ...string) (string, error) {
 	asked := exec.Command(program, args...)
@@ -72,14 +88,8 @@ func tell(program, input string, args ...string) (string, error) {
 func sealed(secret string) string { return base64.StdEncoding.EncodeToString([]byte(secret)) }
 
 func opened(kept string, err error) (string, error) {
-	if err != nil {
-		return "", err
-	}
-	secret, err := base64.StdEncoding.DecodeString(strings.TrimSpace(kept))
-	if err != nil {
-		return "", errors.New("The keychain holds something that is not a session")
-	}
-	return string(secret), nil
+	secret, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(kept))
+	return string(secret), err
 }
 
 func isKept(k keychain, name, secret string) error {
@@ -93,14 +103,9 @@ func isKept(k keychain, name, secret string) error {
 	return nil
 }
 
-func (m macKeychain) none(err error) bool {
-	var found failure
-	return errors.As(err, &found) && found.code == nothingOnMac
-}
-
 func (m macKeychain) read(name string) (string, error) {
 	kept, err := tell(m.program, "", "find-generic-password", "-a", name, "-s", keptAs, "-w")
-	if m.none(err) {
+	if isNothingOnMac(err) {
 		return "", nil
 	}
 	return opened(kept, err)
@@ -119,20 +124,15 @@ func (m macKeychain) write(name, secret string) error {
 
 func (m macKeychain) remove(name string) error {
 	_, err := tell(m.program, "", "delete-generic-password", "-a", name, "-s", keptAs)
-	if m.none(err) {
+	if isNothingOnMac(err) {
 		return nil
 	}
 	return err
 }
 
-func (l linuxKeychain) none(err error) bool {
-	var found failure
-	return errors.As(err, &found) && found.isNothing(nothingOnLinux)
-}
-
 func (l linuxKeychain) read(name string) (string, error) {
 	kept, err := tell(l.program, "", "lookup", "service", keptAs, "address", name)
-	if l.none(err) {
+	if isNothingOnLinux(err) {
 		return "", nil
 	}
 	return opened(kept, err)
@@ -147,7 +147,7 @@ func (l linuxKeychain) write(name, secret string) error {
 
 func (l linuxKeychain) remove(name string) error {
 	_, err := tell(l.program, "", "clear", "service", keptAs, "address", name)
-	if l.none(err) {
+	if isNothingOnLinux(err) {
 		return nil
 	}
 	return err
@@ -158,3 +158,5 @@ func (noKeychain) read(string) (string, error) { return "", errNoKeychain }
 func (noKeychain) write(string, string) error { return errNoKeychain }
 
 func (noKeychain) remove(string) error { return errNoKeychain }
+
+func (noKeychain) alone(func() error) error { return errNoKeychain }

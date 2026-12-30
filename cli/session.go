@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,34 +19,31 @@ var (
 	errSignIn     = errors.New("This Atrium asks you to sign in: atrium sign-in")
 	errEnded      = errors.New("Your session has ended. Sign in again: atrium sign-in")
 	errNoService  = fmt.Errorf("%w: its sign-in service does not answer", errNoAnswer)
-	errNotRevoked = errors.New("The session is gone from this computer, but the sign-in service did not say that it ended. Whoever has a copy of it can use it until it ends by itself")
-	errRefused    = errors.New("The sign-in service refuses this")
+	errNotRevoked = errors.New("The session is gone from this computer, but the sign-in service did not say that it ended. A copy of it works until it ends by itself")
+	errRefused    = errors.New("The sign-in service refuses this. Try again: atrium sign-in")
+	errOver       = fmt.Errorf("%w", errRefused)
+	errNotLetIn   = errors.New("You are signed in, but this Atrium does not let you in. Ask the people who run it")
 	isHost        = regexp.MustCompile(`^[a-z0-9.:\[\]-]+$`)
 )
+
+type notSent struct{ error }
+
+func (n notSent) Unwrap() error { return n.error }
 
 type session struct {
 	Client  string    `json:"client"`
 	TokenAt string    `json:"tokenAt"`
 	EndAt   string    `json:"endAt"`
-	Pass    string    `json:"pass"`
+	Token   string    `json:"token"`
 	Renewal string    `json:"renewal"`
 	Until   time.Time `json:"until"`
 }
 
 type given struct {
-	Pass    string `json:"access_token"`
+	Token   string `json:"access_token"`
 	Renewal string `json:"refresh_token"`
 	Kind    string `json:"token_type"`
 	Seconds int    `json:"expires_in"`
-}
-
-func isOwnComputer(at *url.URL) bool {
-	host := at.Hostname()
-	return host == "localhost" || net.ParseIP(host).IsLoopback()
-}
-
-func isLocked(at *url.URL) bool {
-	return at.Scheme == "https" || at.Scheme == "http" && isOwnComputer(at)
 }
 
 func addressIn(text string) (*url.URL, error) {
@@ -57,6 +53,8 @@ func addressIn(text string) (*url.URL, error) {
 	}
 	return at, nil
 }
+
+func isPrivate(place string) bool { return strings.HasPrefix(place, "https://") }
 
 func placeOf(at *url.URL) string { return at.Scheme + "://" + strings.ToLower(at.Host) }
 
@@ -93,9 +91,9 @@ func (a *api) isOver(one *session) bool {
 }
 
 func (a *api) signedIn(place string) error {
-	if !a.isRead {
-		a.session, a.locked = a.readSession(place)
-		a.isRead = true
+	if !a.sessionIsRead && isPrivate(place) {
+		a.session, a.keychainFault = a.readSession(place)
+		a.sessionIsRead = true
 	}
 	if a.session != nil && a.isOver(a.session) {
 		return a.renew(place)
@@ -104,38 +102,44 @@ func (a *api) signedIn(place string) error {
 }
 
 func (a *api) renew(place string) error {
-	old := a.session
-	if a.takesNewer(place, old) {
+	if err := a.keychain.alone(func() error { return a.renewAlone(place) }); err != nil {
+		return notSent{err}
+	}
+	return nil
+}
+
+func (a *api) renewAlone(place string) error {
+	old := a.session.Token
+	kept, err := a.readSession(place)
+	if err != nil {
+		return err
+	}
+	a.session = kept
+	if kept == nil {
+		return errEnded
+	}
+	if kept.Token != old && !a.isOver(kept) {
 		return nil
 	}
-	found, err := a.tokens(old.TokenAt, url.Values{
-		"grant_type": {"refresh_token"}, "refresh_token": {old.Renewal}, "client_id": {old.Client},
+	found, err := a.tokens(kept.TokenAt, url.Values{
+		"grant_type": {"refresh_token"}, "refresh_token": {kept.Renewal}, "client_id": {kept.Client},
 	})
-	if errors.Is(err, errRefused) {
-		if a.takesNewer(place, old) {
-			return nil
-		}
+	if errors.Is(err, errOver) {
 		a.session = nil
 		return errors.Join(errEnded, a.keychain.remove(place))
 	}
 	if err != nil {
-		return err
+		return errNoService
 	}
-	a.session = old.with(found, a.now())
-	return a.keep(place, a.session)
-}
-
-func (a *api) takesNewer(place string, old *session) bool {
-	kept, err := a.readSession(place)
-	if err != nil || kept == nil || kept.Pass == old.Pass || a.isOver(kept) {
-		return false
+	a.session = kept.with(found, a.now())
+	if err := a.keep(place, a.session); err != nil {
+		return fmt.Errorf("%w\n%w", err, errEnded)
 	}
-	a.session = kept
-	return true
+	return nil
 }
 
 func (s session) with(found *given, now time.Time) *session {
-	s.Pass = found.Pass
+	s.Token = found.Token
 	if found.Renewal != "" {
 		s.Renewal = found.Renewal
 	}
@@ -151,7 +155,7 @@ func (a *api) tokens(address string, form url.Values) (*given, error) {
 	if err := a.askService(http.MethodPost, address, "application/x-www-form-urlencoded", form.Encode(), &found); err != nil {
 		return nil, err
 	}
-	if found.Pass == "" || !strings.EqualFold(found.Kind, "bearer") {
+	if found.Token == "" || !strings.EqualFold(found.Kind, "bearer") {
 		return nil, errRefused
 	}
 	return &found, nil
@@ -162,6 +166,10 @@ func (a *api) revoke(one *session) error {
 		return errNotRevoked
 	}
 	form := url.Values{"token": {one.Renewal}, "token_type_hint": {"refresh_token"}, "client_id": {one.Client}}
+	if one.Renewal == "" {
+		form.Set("token", one.Token)
+		form.Set("token_type_hint", "access_token")
+	}
 	if err := a.askService(http.MethodPost, one.EndAt, "application/x-www-form-urlencoded", form.Encode(), nil); err != nil {
 		return errNotRevoked
 	}
@@ -189,7 +197,7 @@ func (a *api) askService(method, address, kind, body string, found any) error {
 		return errNoService
 	}
 	if code != http.StatusOK && code != http.StatusCreated {
-		return errRefused
+		return whyRefused(response)
 	}
 	if found == nil {
 		return nil
@@ -200,25 +208,40 @@ func (a *api) askService(method, address, kind, body string, found any) error {
 	return nil
 }
 
+func whyRefused(response *http.Response) error {
+	var refusal struct {
+		Error string `json:"error"`
+	}
+	isOver := json.NewDecoder(io.LimitReader(response.Body, largestAnswer)).Decode(&refusal) == nil &&
+		(refusal.Error == "invalid_grant" || refusal.Error == "invalid_client")
+	if isOver {
+		return errOver
+	}
+	return errRefused
+}
+
 func (c *cli) signOut() error {
 	place, err := c.place()
 	if err != nil {
 		return err
 	}
-	kept, err := c.readSession(place)
+	var kept *session
+	err = c.keychain.alone(func() error {
+		if kept, err = c.readSession(place); err != nil {
+			return err
+		}
+		return c.keychain.remove(place)
+	})
 	if err != nil {
 		return err
 	}
-	if err := c.keychain.remove(place); err != nil {
-		return err
-	}
 	if kept == nil {
-		c.line("You are not signed in to %s.", place)
+		c.line("The keychain shows no session for %s", place)
 		return nil
 	}
 	if err := c.revoke(kept); err != nil {
 		return err
 	}
-	c.line("You are signed out of %s.", place)
+	c.line("You are signed out of %s", place)
 	return nil
 }

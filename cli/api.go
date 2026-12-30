@@ -21,14 +21,14 @@ const (
 )
 
 type api struct {
-	client    *http.Client
-	url       string
-	readLimit time.Duration
-	keychain  keychain
-	session   *session
-	isRead    bool
-	locked    error
-	now       func() time.Time
+	client        *http.Client
+	url           string
+	readLimit     time.Duration
+	keychain      keychain
+	session       *session
+	sessionIsRead bool
+	keychainFault error
+	now           func() time.Time
 }
 
 type words struct {
@@ -253,23 +253,27 @@ func (a *api) ask(method, address string, body []byte, limit time.Duration, foun
 	}
 	if a.session == nil {
 		err := a.once("", method, address, body, limit, found)
-		if errors.Is(err, errSignIn) && a.locked != nil {
-			return a.locked
+		if errors.Is(err, errSignIn) && a.keychainFault != nil {
+			return a.keychainFault
 		}
 		return err
 	}
-	err = a.once(a.session.Pass, method, address, body, limit, found)
+	err = a.once(a.session.Token, method, address, body, limit, found)
 	if !errors.Is(err, errSignIn) {
 		return err
 	}
 	if err := a.renew(place); err != nil {
 		return err
 	}
-	return a.once(a.session.Pass, method, address, body, limit, found)
+	err = a.once(a.session.Token, method, address, body, limit, found)
+	if errors.Is(err, errSignIn) {
+		return errNotLetIn
+	}
+	return err
 }
 
-func (a *api) once(pass, method, address string, body []byte, limit time.Duration, found any) error {
-	response, stop, err := a.send(pass, method, address, body, limit)
+func (a *api) once(token, method, address string, body []byte, limit time.Duration, found any) error {
+	response, stop, err := a.send(token, method, address, body, limit)
 	if err != nil {
 		return err
 	}
@@ -277,7 +281,7 @@ func (a *api) once(pass, method, address string, body []byte, limit time.Duratio
 	return a.read(response, found)
 }
 
-func (a *api) send(pass, method, address string, body []byte, limit time.Duration) (*http.Response, func(), error) {
+func (a *api) send(token, method, address string, body []byte, limit time.Duration) (*http.Response, func(), error) {
 	patience, stop := context.WithTimeout(context.Background(), limit)
 	request, err := http.NewRequestWithContext(patience, method, a.url+"/api/v1/"+address, bytes.NewReader(body))
 	if err != nil {
@@ -286,8 +290,8 @@ func (a *api) send(pass, method, address string, body []byte, limit time.Duratio
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("X-Requested-With", "XMLHttpRequest")
-	if pass != "" {
-		request.Header.Set("Authorization", "Bearer "+pass)
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	if method == http.MethodPost {
 		request.Header.Set("Content-Type", "application/json")

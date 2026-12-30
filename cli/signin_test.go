@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,9 +18,11 @@ import (
 )
 
 type fakeKeychain struct {
+	lock   sync.Mutex
 	mutex  sync.Mutex
 	kept   map[string]string
 	broken error
+	full   bool
 }
 
 func (f *fakeKeychain) read(name string) (string, error) {
@@ -31,6 +34,9 @@ func (f *fakeKeychain) read(name string) (string, error) {
 func (f *fakeKeychain) write(name, secret string) error {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
+	if f.full {
+		return errNotKept
+	}
 	f.kept[name] = secret
 	return f.broken
 }
@@ -42,12 +48,20 @@ func (f *fakeKeychain) remove(name string) error {
 	return f.broken
 }
 
+func (f *fakeKeychain) alone(do func() error) error {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	return do()
+}
+
 type closedAtrium struct {
 	*testing.T
 	mutex      sync.Mutex
 	url        string
 	service    string
 	keychain   *fakeKeychain
+	about      string
+	metadataAt string
 	resource   map[string]any
 	metadata   map[string]any
 	challenge  string
@@ -60,6 +74,10 @@ type closedAtrium struct {
 	refusal    string
 	answers    map[string]reply
 	closes     int
+	trusts     http.RoundTripper
+	sent       []string
+	odd        *reply
+	shut       bool
 	revocation int
 	now        time.Time
 }
@@ -71,11 +89,13 @@ func closed(t *testing.T) *closedAtrium {
 		now:     time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC),
 		answers: map[string]reply{"me": ok(`{"name":"sam"}`), "status": ok(`{"ports":[{"port":"code","tool":"pretend","works":true}]}`)},
 	}
-	service := httptest.NewServer(http.HandlerFunc(f.signIn))
-	site := httptest.NewServer(http.HandlerFunc(f.atrium))
+	service := httptest.NewTLSServer(http.HandlerFunc(f.signIn))
+	site := httptest.NewTLSServer(http.HandlerFunc(f.atrium))
 	t.Cleanup(service.Close)
 	t.Cleanup(site.Close)
-	f.url, f.service = site.URL, service.URL
+	f.url, f.service, f.trusts = site.URL, service.URL, site.Client().Transport
+	f.metadataAt = "/.well-known/oauth-authorization-server"
+	f.about = f.url + "/about-sign-in"
 	f.resource = map[string]any{"resource": f.url, "authorization_servers": []string{f.service}}
 	f.metadata = map[string]any{
 		"issuer":                           f.service,
@@ -95,13 +115,15 @@ func (f *closedAtrium) atrium(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(f.resource)
 		return
 	}
-	if f.good == "" || r.Header.Get("Authorization") != "Bearer "+f.good {
+	if f.shut || f.good == "" || r.Header.Get("Authorization") != "Bearer "+f.good {
 		if f.resource != nil {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="OAuth", error="invalid_token", resource_metadata="`+f.url+`/about-sign-in"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="OAuth", error="invalid_token", resource_metadata="`+f.about+`"`)
 		}
 		http.Error(w, "<html>", f.closes)
 		return
 	}
+	body, _ := io.ReadAll(r.Body)
+	f.sent = append(f.sent, r.Method+" "+r.URL.Path+" "+string(body))
 	answer := f.answers[strings.TrimPrefix(r.URL.Path, "/api/v1/")]
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(answer.code)
@@ -124,7 +146,7 @@ func (f *closedAtrium) signIn(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": why})
 	}
 	switch r.URL.Path {
-	case "/.well-known/oauth-authorization-server":
+	case f.metadataAt:
 		_ = json.NewEncoder(w).Encode(f.metadata)
 	case "/register":
 		var asked struct {
@@ -139,6 +161,11 @@ func (f *closedAtrium) signIn(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"client_id":"the cli"}`)
 	case "/token":
+		if f.odd != nil {
+			w.WriteHeader(f.odd.code)
+			_, _ = io.WriteString(w, f.odd.body)
+			return
+		}
 		_ = r.ParseForm()
 		verifier := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
 		isCode := r.Form.Get("grant_type") == "authorization_code" && r.Form.Get("code") == "the code" &&
@@ -190,12 +217,18 @@ func (f *closedAtrium) browser(change func(url.Values)) func(string) error {
 }
 
 func (f *closedAtrium) runs(open func(string) error, isPerson bool, args ...string) (string, error) {
-	var out strings.Builder
-	one := cliFor(f.url, strings.NewReader(""), &out, isPerson)
-	one.keychain, one.open, one.signInLimit = f.keychain, open, 300*time.Millisecond
-	one.now = func() time.Time { return f.now }
+	person := typing("yes")
+	one := f.cli(person, person, isPerson)
+	one.open = open
 	err := one.run(args)
-	return out.String(), err
+	return person.saw(), err
+}
+
+func (f *closedAtrium) cli(in io.Reader, out io.Writer, isPerson bool) *cli {
+	one := cliFor(f.url, in, out, isPerson)
+	one.keychain, one.signInLimit, one.client.Transport = f.keychain, 300*time.Millisecond, f.trusts
+	one.now = func() time.Time { return f.now }
+	return one
 }
 
 func (f *closedAtrium) signedIn() *closedAtrium {
@@ -320,6 +353,7 @@ func TestSignInStillWorksByHandWhenNoBrowserOpens(t *testing.T) {
 
 func TestSignInTrustsNoOtherPlace(t *testing.T) {
 	for name, change := range map[string]func(*closedAtrium){
+		"from another place":           func(f *closedAtrium) { f.about = "https://other.example/about" },
 		"about another Atrium":         func(f *closedAtrium) { f.resource["resource"] = "https://other.example" },
 		"without a service":            func(f *closedAtrium) { f.resource["authorization_servers"] = []string{} },
 		"a service without a lock":     func(f *closedAtrium) { f.resource["authorization_servers"] = []string{"http://other.example"} },
@@ -343,10 +377,48 @@ func TestSignInTrustsNoOtherPlace(t *testing.T) {
 	}
 }
 
-func TestSignInGoesOnlyThroughALock(t *testing.T) {
-	for _, address := range []string{"http://atrium.example.com", "http://127.0.0.1.example.com", "http://localhost.example.com"} {
-		_, err := atATerminal(address, nil, "sign-in")
-		stops(t, err, "https")
+func TestSignInNeedsAPrivateAddress(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="http://`+r.Host+`/about"`)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(site.Close)
+	_, err := atATerminal(site.URL, nil, "sign-in")
+	stops(t, err, "https://")
+}
+
+func TestSignInAsksFirstWhetherAnAddressIsYours(t *testing.T) {
+	f := closed(t)
+	for _, typed := range []string{"", "no"} {
+		person := typing(typed)
+		one := f.cli(person, person, true)
+		one.open = func(string) error { t.Error("it opened a browser"); return nil }
+		stops(t, one.run([]string{"sign-in"}), "not signed in")
+		says(t, person.saw(), "never signed in to "+f.url)
+	}
+	f.signedIn()
+	out, err := f.runs(f.browser(nil), true, "sign-in")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saysNot(t, out, "never signed in")
+}
+
+func TestAnAnswerWithoutTheNameOfTheServiceIsRefusedWhenItPromisesOne(t *testing.T) {
+	f := closed(t)
+	f.metadata["authorization_response_iss_parameter_supported"] = true
+	_, err := f.runs(f.browser(nil), true, "sign-in")
+	stops(t, err, "not signed in")
+	if _, err := f.runs(f.browser(func(back url.Values) { back.Set("iss", f.service) }), true, "sign-in"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEachChallengeStartsWithALetterOrADigit(t *testing.T) {
+	for range 1000 {
+		if _, challenge := newChallenge(); strings.ContainsAny(challenge[:1], "-_") {
+			t.Fatalf("got %s", challenge)
+		}
 	}
 }
 
@@ -429,9 +501,8 @@ func TestASessionStaysWhenTheSignInServiceIsAway(t *testing.T) {
 	f := closed(t).signedIn()
 	before := f.keychain.kept[f.url]
 	f.now = f.now.Add(time.Hour)
-	one := cliFor(f.url, strings.NewReader(""), io.Discard, false)
-	one.keychain, one.now = f.keychain, func() time.Time { return f.now }
-	one.client.Transport = awayFrom(f.service)
+	one := f.cli(strings.NewReader(""), io.Discard, false)
+	one.client.Transport = awayFrom{f.service, f.trusts}
 	err := one.run([]string{"status"})
 	stops(t, err, "sign-in service does not answer")
 	if !isSilent(err) || f.keychain.kept[f.url] != before {
@@ -439,19 +510,21 @@ func TestASessionStaysWhenTheSignInServiceIsAway(t *testing.T) {
 	}
 }
 
-type awayFrom string
-
-func (a awayFrom) RoundTrip(r *http.Request) (*http.Response, error) {
-	if strings.HasPrefix(r.URL.String(), string(a)) {
-		return nil, errors.New("nobody there")
-	}
-	return http.DefaultTransport.RoundTrip(r)
+type awayFrom struct {
+	service string
+	other   http.RoundTripper
 }
 
-func TestTwoCommandsAtOnceShareTheRenewedSession(t *testing.T) {
+func (a awayFrom) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasPrefix(r.URL.String(), a.service) {
+		return nil, errors.New("nobody there")
+	}
+	return a.other.RoundTrip(r)
+}
+
+func TestACommandTakesTheSessionThatAnotherOneRenewed(t *testing.T) {
 	f := closed(t).signedIn()
-	slow := cliFor(f.url, strings.NewReader(""), io.Discard, false)
-	slow.keychain, slow.now = f.keychain, func() time.Time { return f.now }
+	slow := f.cli(strings.NewReader(""), io.Discard, false)
 	if err := slow.run([]string{"status"}); err != nil {
 		t.Fatal(err)
 	}
@@ -465,6 +538,166 @@ func TestTwoCommandsAtOnceShareTheRenewedSession(t *testing.T) {
 	if f.refreshes != 1 {
 		t.Errorf("it renewed %d times, want 1", f.refreshes)
 	}
+}
+
+func TestAnOddAnswerOfTheServiceEndsNoSession(t *testing.T) {
+	for name, odd := range map[string]reply{
+		"cut":        ok(`{"access_tok`),
+		"empty":      ok(`{}`),
+		"a wall":     {http.StatusForbidden, "<html>"},
+		"moved":      {http.StatusFound, ""},
+		"not there":  {http.StatusNotFound, `{"error":"not_found"}`},
+		"too often":  {http.StatusTooManyRequests, `{"error":"invalid_grant"}`},
+		"has fallen": {http.StatusBadGateway, `{"error":"invalid_grant"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := closed(t).signedIn()
+			f.now, f.odd = f.now.Add(time.Hour), &odd
+			_, err := f.runs(nil, false, "status")
+			stops(t, err, "sign-in service does not answer")
+			f.odd = nil
+			if _, err := f.runs(nil, false, "status"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+func TestManyCommandsAtOnceLoseNoSession(t *testing.T) {
+	f := closed(t).signedIn()
+	f.now = f.now.Add(time.Hour)
+	var all sync.WaitGroup
+	for range 20 {
+		all.Go(func() {
+			if _, err := f.runs(nil, false, "status"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	if f.refreshes != 1 {
+		t.Errorf("it renewed %d times, want 1", f.refreshes)
+	}
+}
+
+func TestAWaitingCommandRenewsWithTheNewestSession(t *testing.T) {
+	f := closed(t).signedIn()
+	waiting := f.cli(strings.NewReader(""), io.Discard, false)
+	for range 2 {
+		if err := waiting.run([]string{"status"}); err != nil {
+			t.Fatal(err)
+		}
+		f.now = f.now.Add(time.Hour)
+		if _, err := f.runs(nil, false, "status"); err != nil {
+			t.Fatal(err)
+		}
+		f.now = f.now.Add(time.Hour)
+	}
+	if err := waiting.run([]string{"status"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAWaitingCommandDoesNotSignInAgainAfterSignOut(t *testing.T) {
+	f := closed(t).signedIn()
+	waiting := f.cli(strings.NewReader(""), io.Discard, false)
+	if err := waiting.run([]string{"status"}); err != nil {
+		t.Fatal(err)
+	}
+	f.revocation = http.StatusServiceUnavailable
+	if _, err := f.runs(nil, false, "sign-out"); err == nil {
+		t.Error("it did not say that the session stays")
+	}
+	f.now = f.now.Add(time.Hour)
+	stops(t, waiting.run([]string{"status"}), "session has ended")
+	f.keptNothing()
+}
+
+func TestARenewedSessionThatIsNotKeptIsTold(t *testing.T) {
+	f := closed(t).signedIn()
+	f.now, f.keychain.full = f.now.Add(time.Hour), true
+	_, err := f.runs(nil, false, "status")
+	stops(t, err, "did not keep the session", "atrium sign-in")
+}
+
+func TestSignInDoesNotHelpWhoIsNotLetIn(t *testing.T) {
+	f := closed(t).signedIn()
+	f.shut = true
+	_, err := f.runs(nil, false, "status")
+	stops(t, err, "does not let you in")
+	saysNot(t, err.Error(), "atrium sign-in")
+}
+
+func TestADamagedSessionCanBeReplacedAndRemoved(t *testing.T) {
+	f := closed(t)
+	f.keychain.kept[f.url] = "not a session"
+	f.signedIn()
+	f.keychain.kept[f.url] = "not a session"
+	if _, err := f.runs(nil, false, "sign-out"); err != nil {
+		t.Fatal(err)
+	}
+	f.keptNothing()
+}
+
+type hesitant struct {
+	*person
+	meanwhile func()
+}
+
+func (h hesitant) Read(into []byte) (int, error) {
+	size, err := h.person.Read(into)
+	h.meanwhile()
+	return size, err
+}
+
+func (f *closedAtrium) presses(meanwhile func()) (string, error) {
+	f.answers["paths/project/prepare"], f.answers["paths/project/press"] = ok(garden), ok(saved)
+	f.answers["changes/7"] = ok(doneGarden)
+	person := typing("yes")
+	err := f.cli(hesitant{person, meanwhile}, person, true).run([]string{"paths", "project", "name=garden"})
+	return person.saw(), err
+}
+
+func TestAPressAfterARenewalIsSentWhole(t *testing.T) {
+	f := closed(t).signedIn()
+	out, err := f.presses(func() {
+		f.mutex.Lock()
+		defer f.mutex.Unlock()
+		f.good = "another"
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	says(t, out, "garden is ready")
+	press := `POST /api/v1/paths/project/press {"answers":{"name":"garden"},"seen":"what \u003cyou\u003e saw"}`
+	if !slices.Contains(f.sent, press) {
+		t.Errorf("got %q, want %q", f.sent, press)
+	}
+}
+
+func TestAPressThatWasNotSentIsNotSaved(t *testing.T) {
+	f := closed(t).signedIn()
+	_, err := f.presses(func() {
+		f.mutex.Lock()
+		defer f.mutex.Unlock()
+		f.good, f.odd = "another", &reply{http.StatusBadGateway, ""}
+	})
+	stops(t, err, "Nothing changed", "sign-in service does not answer")
+	saysNot(t, err.Error(), "may be saved")
+}
+
+func TestAServiceCanHaveAPathOfItsOwn(t *testing.T) {
+	f := closed(t)
+	f.resource["authorization_servers"], f.metadata["issuer"] = []string{f.service + "/team"}, f.service+"/team"
+	f.metadataAt += "/team"
+	f.signedIn()
+}
+
+func TestASessionIsEndedOnlyThroughAPrivateAddress(t *testing.T) {
+	f := closed(t)
+	f.metadata["revocation_endpoint"] = "http://other.example/revoke"
+	_, err := f.signedIn().runs(nil, false, "sign-out")
+	stops(t, err, "did not say")
 }
 
 func TestSignOutEndsTheSessionEverywhere(t *testing.T) {
@@ -482,7 +715,7 @@ func TestSignOutEndsTheSessionEverywhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	says(t, out, "You are not signed in")
+	says(t, out, "shows no session")
 }
 
 func TestSignOutSaysWhenTheServiceDidNotEndTheSession(t *testing.T) {
