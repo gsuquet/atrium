@@ -38,9 +38,10 @@ Do both steps before you give Atrium access.
    with **Require branches to be up to date before merging**. Give nobody a bypass. Ask for no approval: nobody would
    give it when Atrium goes back a version.
 
-What is on the main branch has to go live by itself, for example with a build of Cloudflare. Atrium only moves the
-branch. To see there whether the version is live, give the Worker the name of the component, and let Workers Builds
-build the main branch. If another tool deploys it, add the commit: `wrangler deploy --tag "$GITHUB_SHA"`.
+What is on the main branch has to go live by itself, for example with
+[the action of Cloudflare](https://github.com/cloudflare/wrangler-action), as in [`deploy.yml`](../../.github/workflows/deploy.yml).
+Atrium only moves the branch. To see there whether the version is live, give the Worker the name of the component, and
+deploy it with its commit: `deploy --tag ${{ github.sha }}`. A Worker that Workers Builds builds needs no tag.
 
 ## Give Atrium access
 

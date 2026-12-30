@@ -1,31 +1,27 @@
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
+import deploy from "../../../.github/workflows/deploy.yml?raw";
+import preview from "../../../.github/workflows/preview.yml?raw";
 import { deploymentIn, passOf, whyNotLive } from "../../../checks/deployment.ts";
 import settings from "../../wrangler.jsonc?raw";
 import { start } from "../example-atrium.test-support.ts";
 
-const line = (fields: object) => JSON.stringify(fields);
-const deployed = { type: "deploy", version_id: "version-1" };
-const session = line({ type: "wrangler-session", version: 1 });
+const said = `Uploaded atrium (2.10 sec)
+Deployed atrium triggers (0.52 sec)
+  https://atrium.sam.workers.dev
+  schedule: */5 * * * *
+Current Version ID: 1b2c-3d`;
 
-describe("What Wrangler reports", () => {
+describe("What Wrangler says", () => {
   it("names the version and its address on workers.dev", () => {
-    const targets = ["https://atrium.example.com", "https://atrium.sam.workers.dev"];
-    expect(deploymentIn(`${session}\n${line({ ...deployed, targets })}\n`)).toEqual({
+    expect(deploymentIn(said)).toEqual({
       address: "https://atrium.sam.workers.dev",
-      version: "version-1",
+      version: "1b2c-3d",
     });
   });
 
-  it.each([
-    ["no deployment", session],
-    ["no address", line({ ...deployed, targets: [] })],
-    ["no version", line({ type: "deploy", targets: ["https://atrium.sam.workers.dev"] })],
-  ])("does not pass with %s", (_, report) => {
-    expect(() => deploymentIn(report)).toThrow("Wrangler");
+  it.each(["workers.dev", "Version ID"])("does not pass without %s", (missing) => {
+    expect(() => deploymentIn(said.replace(missing, ""))).toThrow("Wrangler");
   });
 });
 
@@ -105,86 +101,69 @@ describe("The look at a new version", () => {
   });
 });
 
-function run(
-  task: readonly [string, ...string[]],
-  { npx = "", node }: { npx?: string; node?: string },
-  env: Record<string, string>,
-) {
-  const folder = mkdtempSync(join(tmpdir(), "atrium-"));
-  const asked = join(folder, "asked");
-  writeFileSync(asked, "");
-  const command = (name: string, script: string) => {
-    writeFileSync(join(folder, name), `#!/bin/sh\n${script}\n`);
-    chmodSync(join(folder, name), 0o755);
-  };
-  command("npx", `echo "$*" >> "${asked}"\n${npx}`);
-  if (node) command("node", node);
-  const [name, ...words] = task;
-  const { status, stdout } = spawnSync(`.mise/tasks/${name}`, words, {
-    env: { PATH: `${folder}:${process.env.PATH}`, ...env },
-    encoding: "utf8",
-  });
-  return { status, stdout, asked: readFileSync(asked, "utf8").split("\n").filter(Boolean) };
+interface Step {
+  uses?: string;
+  if?: string;
+  env?: Record<string, string>;
+  run?: string;
+  with?: { apiToken?: string; command?: string };
 }
 
-describe("The deployment", () => {
-  function deploy({ isLive, env = {} }: { isLive: boolean; env?: Record<string, string> }) {
-    const node = `exit ${isLive ? 0 : 1}`;
-    const { status, asked } = run(["deploy"], { node }, { WORKERS_CI: "1", ...env });
-    return { status, asked };
-  }
+interface Job {
+  if: string;
+  environment: { name: string };
+  steps: Step[];
+}
 
-  it("keeps a version that answers", () => {
-    const { status, asked } = deploy({ isLive: true });
-    expect(status).toBe(0);
-    expect(asked).toEqual([expect.stringMatching(/^wrangler deploy /)]);
+function jobIn(workflow: string): Job {
+  const [job] = Object.values((load(workflow) as { jobs: Record<string, Job> }).jobs);
+  if (!job) throw new Error("The workflow has no job");
+  return job;
+}
+
+const askedOfWrangler = ({ steps }: Job) =>
+  steps.flatMap(({ uses, with: { command } = {} }) =>
+    uses?.startsWith("cloudflare/wrangler-action@") && command ? [command] : [],
+  );
+
+describe("The workflow that puts Atrium live", () => {
+  const job = jobIn(deploy);
+
+  it("runs for main alone, with the key of production", () => {
+    expect(load(deploy)).toMatchObject({
+      on: { push: { branches: ["main"] } },
+      concurrency: { "cancel-in-progress": false },
+    });
+    expect(job.environment.name).toBe("production");
   });
 
-  it("goes back when the new version does not answer, for the Worker that it deployed", () => {
-    const env = { WRANGLER_CI_OVERRIDE_NAME: "another" };
-    const { status, asked } = deploy({ isLive: false, env });
-    expect(status).toBe(1);
-    expect(asked).toEqual([
-      expect.stringMatching(/^wrangler deploy /),
-      expect.stringMatching(/^wrangler rollback .*--name another /),
+  it("marks the version with its commit, looks at it, and goes back when it does not answer", () => {
+    expect(askedOfWrangler(job)).toEqual([
+      expect.stringMatching(/^deploy .*--tag \$\{\{ github\.sha \}\}$/),
+      expect.stringMatching(/^rollback .*--yes/),
     ]);
-  });
-
-  it("runs only at Cloudflare", () => {
-    expect(deploy({ isLive: true, env: { WORKERS_CI: "" } })).toEqual({ status: 1, asked: [] });
+    const [look, back] = job.steps.slice(-2);
+    expect(look?.run).toBe("node checks/deployed.ts");
+    expect(look?.env?.DEPLOYED).toContain("steps.live.outputs.command-output");
+    expect(back?.if).toBe(
+      "always() && steps.live.outcome == 'success' && steps.look.outcome != 'success'",
+    );
   });
 });
 
-describe("The preview of a branch", () => {
-  const address = "https://pr-12-atrium-previews.sam.workers.dev";
-  const settled = {
-    GITHUB_ACTIONS: "true",
-    CLOUDFLARE_ACCOUNT_ID: "account",
-    CLOUDFLARE_API_TOKEN: "token",
-  };
+describe("The workflow of the previews", () => {
+  const job = jobIn(preview);
 
-  function preview({ urls = [address], env = {} }: { urls?: string[]; env?: object }) {
-    const report = `${session}\n${line({ type: "preview", preview_urls: urls })}`;
-    const npx = `echo noise\n[ "$1" = vite ] || echo '${report}' > "$WRANGLER_OUTPUT_FILE_PATH"`;
-    return run(["preview", "pr-12"], { npx }, { ...settled, ...env });
-  }
-
-  it("builds the website, then tells only the address", () => {
-    const { status, stdout, asked } = preview({});
-    expect(status).toBe(0);
-    expect(stdout).toBe(`url=${address}\n`);
-    expect(asked).toEqual([
-      "vite build website",
-      expect.stringMatching(/^wrangler preview .*--worker-name atrium-previews --name pr-12$/),
+  it("reaches only the Worker of the previews, with a key of its own", () => {
+    expect(job.environment.name).toBe("preview");
+    expect(askedOfWrangler(job)).toEqual([
+      expect.stringMatching(/^preview .*--worker-name atrium-previews /),
     ]);
   });
 
-  it("fails when Cloudflare gives no address", () => {
-    expect(preview({ urls: [] })).toMatchObject({ status: 1, stdout: "" });
-  });
-
-  it.each(Object.keys(settled))("does nothing without %s", (name) => {
-    expect(preview({ env: { [name]: "" } })).toMatchObject({ status: 1, asked: [] });
+  it("gives nothing to a fork or a bot", () => {
+    expect(job.if).toContain("head.repo.full_name == github.repository");
+    expect(job.if).toContain("user.type != 'Bot'");
   });
 });
 

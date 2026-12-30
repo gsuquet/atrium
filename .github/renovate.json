@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "commitBodyTable": true,
   "configMigration": true,
-  "description": "Renovate config for the atrium repo. Every dependency is pinned exactly (npm packages with package-lock.json, Go modules, mise tools with their lock files, .node-version for the builds of Cloudflare, GitHub Actions by commit SHA with a version comment). mise alone writes .mise/locks/, so Renovate ignores it. Only patch and minor dev tools updates merge themselves once the required checks pass; a person merges every other PR.",
+  "description": "Renovate config for the atrium repo. Every dependency is pinned exactly (npm packages with package-lock.json, Go modules, mise tools with their lock files, .node-version, GitHub Actions by commit SHA with a version comment). mise alone writes .mise/locks/, so Renovate ignores it. Only patch and minor dev tools updates merge themselves once the required checks pass; a person merges every other PR, above all what runs in the job that holds the key of the live Atrium.",
   "extends": [
     "config:best-practices",
     "helpers:pinGitHubActionDigestsToSemver",
@@ -66,6 +66,18 @@
         "golang-version"
       ],
       "semanticCommitScope": "tools"
+    },
+    {
+      "automerge": false,
+      "description": "What runs in the job that holds the key of the live Atrium: a person merges it",
+      "groupName": "what deploys",
+      "groupSlug": "what-deploys",
+      "matchPackageNames": [
+        "actions/checkout",
+        "cloudflare/wrangler-action",
+        "jdx/mise-action",
+        "node"
+      ]
     },
     {
       "description": "Lock file maintenance PRs use the lock scope",

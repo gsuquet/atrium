@@ -1,9 +1,7 @@
-import { readFileSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 import { deploymentIn, passOf, whyNotLive } from "./deployment.ts";
 
-const [report = ""] = process.argv.slice(2);
-const { address, version } = deploymentIn(readFileSync(report, "utf8"));
+const { address, version } = deploymentIn(process.env.DEPLOYED ?? "");
 const why = await whyNotLive({
   ask: (path) =>
     fetch(new URL(path, address), {

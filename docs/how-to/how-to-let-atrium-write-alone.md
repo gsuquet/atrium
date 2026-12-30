@@ -57,13 +57,13 @@ so check that one yourself.
 2. Let in only the e-mail addresses of the people you know. Ask for a second factor in the sign-in service itself.
 3. In **Zero Trust**, open the application that this made, and copy its **Application Audience (AUD) tag**. The team
    domain is `https://<your team>.cloudflareaccess.com`.
-4. Let the build look at a new version, or it takes each one back. In **Zero Trust**, create a **service token**, and add a
-   policy to the application with the action **Service Auth** that includes this token. Then add its two parts to the
-   settings of the Worker, under **Builds**, as secrets of the build: `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET`. The
+4. Let the deployment look at a new version, or it takes each one back. In **Zero Trust**, create a **service token**, and add a
+   policy to the application with the action **Service Auth** that includes this token. Then add its two parts to
+   the environment `production` of this repository on GitHub, as the secrets `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET`. The
    token passes Access, but Atrium itself does not let it in. It ends after the time that you choose, one year unless you
    say otherwise.
 
-The build cannot sign in, so it does not see a wrong team domain or AUD tag, nor a wrong key of the App. **Try it** below
+The deployment cannot sign in, so it does not see a wrong team domain or AUD tag, nor a wrong key of the App. **Try it** below
 does.
 
 Groups are used only when the sign-in service behind Access gives a claim called `groups`, and you add it to the claims
@@ -79,12 +79,13 @@ The index is a copy of what is in Git, so you never need a backup of it. It is a
 delete everything in it, and must never do that with the passkeys.
 
 If pull requests have [previews](how-to-put-atrium-online.md#see-a-branch-before-it-is-merged), whoever can push a branch
-could reach this database.
+could reach both databases.
 
 ## Give Atrium its settings
 
-Only `main` may build this Worker: the build of another branch could replace the live Atrium and read its secrets. First,
-open **Settings**, then **Build**, and make sure that **Enable Preview Builds** is off.
+Only `main` may deploy this Worker: the code of another branch could replace the live Atrium and read its secrets. First,
+make sure that the environment `production` on GitHub lets in `main` alone, and that the Worker is not connected to
+GitHub under **Settings**, then **Build**.
 
 1. In the settings of the Worker, under **Variables and Secrets**, add two of the type **Secret**:
 
@@ -113,8 +114,7 @@ open **Settings**, then **Build**, and make sure that **Enable Preview Builds** 
     }
     ```
 
-    If Cloudflare says that the build may not use the database, add **D1**, **Edit** to the token of the build, in the
-    settings of the Worker, under **Builds**.
+    If Cloudflare says that the deployment may not use the database, add **D1**, **Edit** to its token.
 
 ## Show whether a change is live
 
@@ -141,7 +141,7 @@ To put the versions of a component live as well, go on with
 
 * **Somebody took over Atrium, or its private key.** [Suspend the App](https://github.com/settings/installations) on GitHub: this
   stops it at once. Then generate another private key, delete the old one, and undo the changes in Git.
-* **Every new version is taken back.** The service token of the build may have ended: refresh it in **Zero Trust**.
+* **Every new version is taken back.** The service token of the deployment may have ended: refresh it in **Zero Trust**.
 * **Atrium says "Sign in first" to everybody.** The team domain or the AUD tag is wrong.
 * **Atrium cannot save.** The log of the Worker says why. If it says that the repository must merge by itself, a rule is
   missing.
