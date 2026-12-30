@@ -25,7 +25,7 @@ var (
 	errSignIn     = errors.New("This Atrium asks you to sign in: atrium sign-in")
 	errEnded      = errors.New("Your session has ended. Sign in again: atrium sign-in")
 	errNoService  = fmt.Errorf("%w: its sign-in service does not answer", errNoAnswer)
-	errNotRevoked = errors.New("The session is gone from this computer, but the sign-in service did not say that it ended. A copy of it works until it ends by itself")
+	errNotRevoked = errors.New("The sign-in service did not say that the session ended. A copy of it works until it ends by itself")
 	errRefused    = errors.New("The sign-in service gave no session. Try again: atrium sign-in")
 	errOver       = fmt.Errorf("%w (the one before is over)", errRefused)
 	errOther      = errors.New("Somebody else signed in to this Atrium on this computer in the meantime. Look again")
@@ -296,7 +296,7 @@ func (c *cli) endSession(place string, kept *session) error {
 		return nil
 	}
 	if err := c.revoke(kept); err != nil {
-		return err
+		return fmt.Errorf("The session is gone from this computer. %w", err)
 	}
 	c.line("You are signed out of %s", place)
 	return nil
