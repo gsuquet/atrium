@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/url"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -21,9 +22,14 @@ const (
 )
 
 type api struct {
-	client    *http.Client
-	url       string
-	readLimit time.Duration
+	client        *http.Client
+	url           string
+	readLimit     time.Duration
+	keychain      keychain
+	session       *session
+	sessionIsRead bool
+	keychainFault error
+	now           func() time.Time
 }
 
 type words struct {
@@ -218,17 +224,19 @@ func newAPI(address string) api {
 	return api{
 		url:       strings.TrimRight(address, "/"),
 		readLimit: longestRead,
+		keychain:  keychainOf(runtime.GOOS),
+		now:       time.Now,
 		client: &http.Client{
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
 }
 
-func (a api) get(address string, found any) error {
+func (a *api) get(address string, found any) error {
 	return a.ask(http.MethodGet, address, nil, a.readLimit, found)
 }
 
-func (a api) post(address string, sent, found any) error {
+func (a *api) post(address string, sent, found any) error {
 	body, err := json.Marshal(sent)
 	if err != nil {
 		return err
@@ -236,35 +244,73 @@ func (a api) post(address string, sent, found any) error {
 	return a.ask(http.MethodPost, address, body, longestPress, found)
 }
 
-func (a api) ask(method, address string, body []byte, limit time.Duration, found any) error {
-	at, err := url.Parse(a.url)
-	if err != nil || at.User != nil || at.Host == "" || at.Scheme != "http" && at.Scheme != "https" {
-		return errAddress
-	}
-	patience, stop := context.WithTimeout(context.Background(), limit)
-	defer stop()
-	request, err := http.NewRequestWithContext(patience, method, a.url+"/api/v1/"+address, bytes.NewReader(body))
+func (a *api) ask(method, address string, body []byte, limit time.Duration, found any) error {
+	place, err := a.place()
 	if err != nil {
 		return err
 	}
+	if err := a.signedIn(place); err != nil {
+		return err
+	}
+	if a.session == nil {
+		err := a.once("", method, address, body, limit, found)
+		if errors.Is(err, errSignIn) {
+			return notSent{cmp.Or(a.keychainFault, errSignIn)}
+		}
+		return err
+	}
+	err = a.once(a.session.Token, method, address, body, limit, found)
+	if !errors.Is(err, errSignIn) {
+		return err
+	}
+	if err := a.renew(place); err != nil {
+		return err
+	}
+	err = a.once(a.session.Token, method, address, body, limit, found)
+	if errors.Is(err, errSignIn) {
+		return notSent{errNotLetIn}
+	}
+	return err
+}
+
+func (a *api) once(token, method, address string, body []byte, limit time.Duration, found any) error {
+	response, stop, err := a.send(token, method, address, body, limit)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	return a.read(response, found)
+}
+
+func (a *api) send(token, method, address string, body []byte, limit time.Duration) (*http.Response, func(), error) {
+	patience, stop := context.WithTimeout(context.Background(), limit)
+	request, err := http.NewRequestWithContext(patience, method, a.url+"/api/v1/"+address, bytes.NewReader(body))
+	if err != nil {
+		stop()
+		return nil, nil, err
+	}
+	request.Header.Set("Accept", "application/json")
 	request.Header.Set("X-Requested-With", "XMLHttpRequest")
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
 	if method == http.MethodPost {
 		request.Header.Set("Content-Type", "application/json")
 	}
 	response, err := a.client.Do(request)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errNoAnswer, err)
+		stop()
+		return nil, nil, fmt.Errorf("%w: %w", errNoAnswer, err)
 	}
-	defer func() { _ = response.Body.Close() }()
-	return a.read(response, found)
+	return response, func() { _ = response.Body.Close(); stop() }, nil
 }
 
-func (a api) read(response *http.Response, found any) error {
+func (a *api) read(response *http.Response, found any) error {
 	code := response.StatusCode
 	kind, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
 	isJSON := kind == "application/json"
 	if code == http.StatusUnauthorized || code == http.StatusForbidden && !isJSON || code >= 300 && code < 400 {
-		return fmt.Errorf("This Atrium asks you to sign in, and the CLI cannot do that yet. Open %s in a browser", a.url)
+		return errSignIn
 	}
 	if !isJSON && code < 500 {
 		return fmt.Errorf("%w: what %s sends does not come from Atrium", errNoAnswer, a.url)

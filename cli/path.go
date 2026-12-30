@@ -415,6 +415,9 @@ func (w *walk) press(found *preparation) (*preparation, error) {
 func (w *walk) send(sent pressing) (*preparation, error) {
 	var answer pressAnswer
 	if err := w.post(w.address("press"), sent, &answer); err != nil {
+		if errors.As(err, &notSent{}) {
+			return nil, w.goOn(fmt.Errorf("%w.\n%w", errNothingChanged, err))
+		}
 		if isSilent(err) {
 			return nil, w.lost()
 		}
