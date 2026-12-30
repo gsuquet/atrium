@@ -118,8 +118,43 @@ export interface Delivery extends Adapter {
   progress(changes: readonly MergedChange[]): Promise<ReadonlyMap<string, Progress>>;
 }
 
+export interface Confirming {
+  person: string;
+  what: string;
+  now: string;
+  proof?: string;
+}
+
+export interface PasskeyAsk {
+  challenge: string;
+  passkeys: readonly string[];
+}
+
+export type Confirmed = "yes" | "no" | "no-passkey" | { ask: PasskeyAsk };
+
+export interface NewPasskeyAsk extends PasskeyAsk {
+  person: string;
+}
+
+export interface NewPasskey {
+  person: string;
+  now: string;
+  made: string;
+  proof?: string;
+}
+
+export type AddedPasskey = "added" | "no" | "too-many" | { ask: PasskeyAsk };
+
+export interface Passkeys {
+  of(person: string): Promise<readonly { addedAt: string }[]>;
+  askForNew(person: string, now: string): Promise<NewPasskeyAsk>;
+  add(asked: NewPasskey): Promise<AddedPasskey>;
+}
+
 export interface SignIn extends Adapter {
   groupsOf(person: string): Promise<readonly string[] | undefined>;
+  confirms(asked: Confirming): Promise<Confirmed>;
+  passkeys?: Passkeys;
 }
 
 export type Adapters = Record<Exclude<Port, "code" | "delivery" | "sign-in">, Adapter> & {

@@ -120,7 +120,7 @@ it("shows a change of somebody else to who may only look, and offers nothing", a
   } as const;
   const preparation = await prepare(adapters, sam);
   if (preparation.state !== "ready") throw new Error("It is not ready");
-  await pressAs(adapters, { ...sam, seen: preparation.seen });
+  await pressAs(adapters, { ...sam, seen: preparation.seen, typed: "notes.example.com" });
   const root = visit("/changes/1");
   await see(
     root,

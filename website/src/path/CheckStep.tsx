@@ -23,7 +23,7 @@ const presses: Record<string, string> = {
 };
 
 const pressOf = ({ path }: Preparation, { toType, summary }: Shown) =>
-  toType ? `Retire ${toType}` : (presses[path] ?? summary);
+  toType && path === "retire" ? `Retire ${toType}` : (presses[path] ?? summary);
 
 function Checked(props: { checks: Shown["checks"] }) {
   return (

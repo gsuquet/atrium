@@ -9,7 +9,7 @@ import {
   withVersions,
 } from "./look.ts";
 import { isObstacle, type Obstacle, type Path } from "./path.ts";
-import type { Adapters, Answers, Pressed } from "./ports.ts";
+import type { Adapters, Answers, Confirming, PasskeyAsk, Pressed } from "./ports.ts";
 import {
   blocked,
   isPath,
@@ -30,6 +30,7 @@ export interface Asked {
 export type PressAnswer =
   | { outcome: "saved"; run: string }
   | { outcome: "look-again"; preparation: Preparation }
+  | { outcome: "confirm"; ask: PasskeyAsk }
   | { outcome: "refused" | "unsure"; obstacle: Obstacle };
 
 const attempts = 3;
@@ -89,9 +90,37 @@ export async function prepare(adapters: Adapters, asked: Asked): Promise<Prepara
   return (await prepared(adapters, asked)).preparation;
 }
 
+async function unconfirmed(
+  adapters: Adapters,
+  asked: Confirming,
+): Promise<PressAnswer | undefined> {
+  const found = await answered(adapters["sign-in"].confirms(asked));
+  if (!found) return { outcome: "refused", obstacle: silent(adapters, unchanged, "sign-in") };
+  if (found.value === "yes") return undefined;
+  if (found.value === "no-passkey") {
+    return {
+      outcome: "refused",
+      obstacle: {
+        title: "Add a passkey first",
+        text: "You confirm a change like this one with a passkey. Add one on your own page, under You.",
+      },
+    };
+  }
+  if (found.value === "no") {
+    return {
+      outcome: "refused",
+      obstacle: {
+        title: "This was not confirmed",
+        text: "Nothing changed. Press again, and use a passkey that you added to Atrium.",
+      },
+    };
+  }
+  return { outcome: "confirm", ask: found.value.ask };
+}
+
 export async function press(
   adapters: Adapters,
-  asked: Asked & { seen: string; typed?: string },
+  asked: Asked & { seen: string; typed?: string; proof?: string },
 ): Promise<PressAnswer> {
   if (asked.who.agent) {
     return {
@@ -121,6 +150,14 @@ export async function press(
           text: `Write ${ready.toType} to say that you are sure.`,
         },
       };
+    }
+    if (ready.toType !== undefined) {
+      const { path, seen, proof, now } = asked;
+      const what = JSON.stringify([base, path, ready.pressed.answers, seen]);
+      const person = asked.who.name;
+      const confirming = proof === undefined ? { person, what, now } : { person, what, now, proof };
+      const stop = await unconfirmed(adapters, confirming);
+      if (stop) return stop;
     }
     const pressed: Pressed = { ...ready.pressed, by: asked.who.name, at: asked.now };
     const saved = await answered(adapters.code.save({ edit: ready.edit, base, pressed }));

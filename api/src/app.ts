@@ -1,6 +1,8 @@
 import {
   type Adapters,
   type Answers,
+  addPasskey,
+  askForPasskey,
   bell,
   follow,
   isObstacle,
@@ -9,6 +11,7 @@ import {
   me,
   notices,
   type Obstacle,
+  passkeysOf,
   pathsFor,
   platform,
   prepare,
@@ -36,6 +39,9 @@ const answer = (c: Context, found: object) =>
 const isAnswers = (value: unknown): value is Answers =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const isOptionalText = (value: unknown): value is string | undefined =>
+  value === undefined || typeof value === "string";
+
 async function bodyOf(c: Context): Promise<Record<string, unknown> | undefined> {
   const body: unknown = await c.req.json().catch(() => undefined);
   return isAnswers(body) ? body : undefined;
@@ -55,7 +61,7 @@ export function createApp(open: Open) {
   });
 
   app.use(
-    "/api/v1/paths/*",
+    "/api/v1/*",
     bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "Send less" }, 413) }),
     async (c, next) => {
       const type = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
@@ -108,16 +114,37 @@ export function createApp(open: Open) {
     const { adapters, who, now } = c.var;
     const path = c.req.param("path");
     if (!isPath(path)) return c.json({ error: "No such path" }, 404);
-    const { answers, seen, typed } = (await bodyOf(c)) ?? {};
+    const { answers, seen, typed, proof } = (await bodyOf(c)) ?? {};
     if (
       !isAnswers(answers) ||
       typeof seen !== "string" ||
-      (typed !== undefined && typeof typed !== "string")
+      !isOptionalText(typed) ||
+      !isOptionalText(proof)
     ) {
       return c.json({ error: "Send the answers and what you saw" }, 400);
     }
-    const pressed = { who, now, path, answers, seen };
-    return c.json(await press(adapters, typed === undefined ? pressed : { ...pressed, typed }));
+    const pressed = {
+      ...{ who, now, path, answers, seen },
+      ...(typed === undefined ? {} : { typed }),
+      ...(proof === undefined ? {} : { proof }),
+    };
+    return c.json(await press(adapters, pressed));
+  });
+
+  app.get("/api/v1/passkeys", async (c) => answer(c, await passkeysOf(c.var.adapters, c.var)));
+
+  app.post("/api/v1/passkeys/ask", async (c) =>
+    answer(c, await askForPasskey(c.var.adapters, c.var)),
+  );
+
+  app.post("/api/v1/passkeys", async (c) => {
+    const { adapters, who, now } = c.var;
+    const { made, proof } = (await bodyOf(c)) ?? {};
+    if (typeof made !== "string" || !isOptionalText(proof)) {
+      return c.json({ error: "Send the new passkey" }, 400);
+    }
+    const asked = { who, now, made };
+    return c.json(await addPasskey(adapters, proof === undefined ? asked : { ...asked, proof }));
   });
 
   app.all("/api/*", (c) => c.json({ error: "No such address" }, 404));

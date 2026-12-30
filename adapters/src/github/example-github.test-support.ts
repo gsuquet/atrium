@@ -30,6 +30,7 @@ interface Pull {
   head: string;
   state: "OPEN" | "CLOSED" | "MERGED";
   fromAFork: boolean;
+  author: string;
   mergesItself: boolean;
   createdAt: string;
   mergedAt?: string;
@@ -47,9 +48,11 @@ export interface GitHubStart {
   files?: Files;
   checks?: readonly string[];
   upToDate?: boolean;
+  strictWithoutChecks?: boolean;
   mergesItself?: boolean;
   hides?: "checks" | "pull requests" | "rules" | "everything";
   people?: Readonly<Record<string, Person>>;
+  app?: { id: string; installation: string; publicKey: CryptoKey };
 }
 
 class Fault extends Error {
@@ -65,6 +68,15 @@ const bytesOf = (base64: string) => new TextDecoder().decode(Uint8Array.fromBase
 const isRed = (conclusion: string | null) => conclusion === "FAILURE" || conclusion === "ERROR";
 const notAllowed = () => new Fault("FORBIDDEN", "Resource not accessible by personal access token");
 
+const strictRuleWithoutChecks = {
+  type: "REQUIRED_STATUS_CHECKS",
+  parameters: {
+    __typename: "RequiredStatusChecksParameters",
+    strictRequiredStatusChecksPolicy: true,
+    requiredStatusChecks: [],
+  },
+};
+
 interface Listing {
   first: number;
   after?: string;
@@ -75,10 +87,14 @@ export function exampleGitHub({
   files = {},
   checks = [],
   upToDate = checks.length > 0,
+  strictWithoutChecks = false,
   mergesItself = true,
   hides,
-  people = { "key-of-sam": { login: "sam", rights: "merge" } },
+  people: known = { "key-of-sam": { login: "sam", rights: "merge" } },
+  app,
 }: GitHubStart = {}) {
+  const people: Record<string, Person> = { ...known };
+  const keysGiven: { token: string; repositories: string[]; permissions: object }[] = [];
   const commits = new Map<string, Commit>();
   const branches = new Map<string, string>();
   const pulls: Pull[] = [];
@@ -211,6 +227,7 @@ export function exampleGitHub({
                   requiredStatusChecks: checks.map((context) => ({ context })),
                 },
               },
+              ...(strictWithoutChecks ? [strictRuleWithoutChecks] : []),
             ]
           : [];
       return { nodes: nodes.slice(0, first) };
@@ -239,8 +256,11 @@ export function exampleGitHub({
     };
   }
 
+  let viewer = "";
+
   const pullOf = (pull: Pull) => ({
     ...pull,
+    viewerDidAuthor: pull.author === viewer,
     id: `pull-${pull.number}`,
     headRefName: pull.branch,
     headRefOid: pull.head,
@@ -329,7 +349,7 @@ export function exampleGitHub({
       const head = branches.get(headRefName);
       if (!head) throw new Fault("UNPROCESSABLE", "Head sha can't be blank");
       if (head === mainHead()) throw new Fault("UNPROCESSABLE", "No commits between them");
-      const pull = propose({ branch: headRefName, title, body });
+      const pull = propose({ branch: headRefName, title, body, author: viewer });
       return { pullRequest: pullOf(pull) };
     },
     mergePullRequest({ pullRequestId, expectedHeadOid, mergeMethod, commitHeadline, commitBody }) {
@@ -372,11 +392,13 @@ export function exampleGitHub({
     title = "By hand",
     body = "",
     fromAFork = false,
+    author = "somebody",
   }: {
     branch: string;
     title?: string;
     body?: string;
     fromAFork?: boolean;
+    author?: string;
   }): Pull {
     const head = branches.get(branch) ?? "";
     const pull: Pull = {
@@ -388,6 +410,7 @@ export function exampleGitHub({
       head,
       state: "OPEN",
       fromAFork,
+      author,
       mergesItself: false,
       createdAt: now(),
       checks: checks.map((name) => ({ name, conclusion: null, startedAt: now() })),
@@ -417,9 +440,42 @@ export function exampleGitHub({
   const typeOf = ({ originalError }: GraphQLError) =>
     originalError instanceof Fault ? { type: originalError.type } : {};
 
+  async function isSignedByApp(authorization: string | null): Promise<boolean> {
+    const [head = "", body = "", signature = ""] = (authorization ?? "").slice(7).split(".");
+    if (!app || !signature) return false;
+    const read = (part: string) => Uint8Array.fromBase64(part, { alphabet: "base64url" });
+    const { iss, iat, exp } = JSON.parse(new TextDecoder().decode(read(body)));
+    const seconds = clock / 1000;
+    if (iss !== app.id || iat > seconds || exp <= seconds || exp > seconds + 600) return false;
+    const said = new TextEncoder().encode(`${head}.${body}`);
+    return crypto.subtle.verify("RSASSA-PKCS1-v1_5", app.publicKey, read(signature), said);
+  }
+
+  async function giveKey(address: string, init: RequestInit): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (!(await isSignedByApp(headers.get("Authorization")))) {
+      return Response.json({ message: "A JSON web token could not be decoded" }, { status: 401 });
+    }
+    if (address !== `/app/installations/${app?.installation}/access_tokens`) {
+      return Response.json({ message: "Not Found" }, { status: 404 });
+    }
+    const { repositories, permissions } = JSON.parse(String(init.body));
+    const token = `key-of-atrium-${keysGiven.length + 1}`;
+    keysGiven.push({ token, repositories, permissions });
+    people[token] = {
+      login: "atrium[bot]",
+      rights: permissions.contents === "write" ? "merge" : "read",
+    };
+    return Response.json({ token, expires_at: now() }, { status: 201 });
+  }
+
   const fetch = async (url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     if (isAway) throw new TypeError("The network connection was lost");
     const headers = new Headers(init.headers);
+    const { origin, pathname } = new URL(String(url));
+    if (origin === "https://api.github.com" && pathname.startsWith("/app/")) {
+      return giveKey(pathname, init);
+    }
     if (String(url) !== "https://api.github.com/graphql" || init.method !== "POST") {
       return Response.json({ message: "Not Found" }, { status: 404 });
     }
@@ -427,6 +483,7 @@ export function exampleGitHub({
     const person = people[headers.get("Authorization")?.replace(/^bearer /i, "") ?? ""];
     if (!person) return Response.json({ message: "Bad credentials" }, { status: 401 });
     const { query, variables } = JSON.parse(String(init.body));
+    viewer = person.login;
     const { data, errors } = await graphql({
       schema,
       source: query,
@@ -459,6 +516,7 @@ export function exampleGitHub({
   return {
     fetch,
     asked,
+    keysGiven,
     pulls,
     finishChecks,
     propose,

@@ -2,7 +2,12 @@ import type { Pressed } from "@atrium/core";
 
 const mark = "Atrium-Change: ";
 const longest = 90;
+const longestRecord = 200_000;
 
+const isMoment = (value: unknown) =>
+  typeof value === "string" &&
+  /^\d{4}-\d{2}-\d{2}T[\d:.]{5,12}Z$/.test(value) &&
+  !Number.isNaN(Date.parse(value));
 const isText = (value: unknown) => typeof value === "string";
 const isFields = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -18,7 +23,8 @@ function isPressed(value: unknown): value is Pressed {
   if (!isFields(value)) return false;
   const { path, by, at, project, summary, stays, things, steps, done, answers, undo } = value;
   return (
-    [path, by, at, project, summary, stays].every(isText) &&
+    [path, by, project, summary, stays].every(isText) &&
+    isMoment(at) &&
     areTexts(things) &&
     areTexts(steps) &&
     steps.length === 2 &&
@@ -42,7 +48,7 @@ export const lineIn = (message: string) => message.split("\n").find((one) => one
 
 export function pressedIn(message: string): Pressed | undefined {
   const line = lineIn(message);
-  if (!line) return undefined;
+  if (!line || line.length > longestRecord) return undefined;
   try {
     const found: unknown = JSON.parse(line.slice(mark.length));
     return isPressed(found) ? found : undefined;

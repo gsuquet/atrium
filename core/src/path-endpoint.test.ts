@@ -43,6 +43,9 @@ describe("Open an endpoint", () => {
     expect(prepareAs("lea", "endpoint", wide).warnings).toEqual([
       "Anyone in the world will be able to open orders.example.com, without signing in.",
     ]);
+    expect(prepareAs("lea", "endpoint", wide).shown?.toType).toBe("orders.example.com");
+    const known = { what: "orders", who: "sign-in" };
+    expect(prepareAs("lea", "endpoint", known).shown?.toType).toBeUndefined();
     const closed = { [`${shop}/project.yaml`]: { ...paidShop, privacy: "private" } };
     expect(prepareAs("lea", "endpoint", wide, closed).fault("who")).toBe(
       "shop is not public, so it cannot open to everyone. Its owner can change the privacy in Git.",
@@ -159,6 +162,12 @@ describe("Change who can reach it", () => {
     expect(prepareAs("lea", "reach", { who: "sign-in" }, narrow).warnings).toEqual([]);
     expect(prepareAs("lea", "reach", { who: "internet" }, narrow).warnings).toEqual([
       "Anyone in the world will be able to open shop.example.com, without signing in.",
+    ]);
+    const toType = (who: string) => prepareAs("lea", "reach", { who }, narrow).shown?.toType;
+    expect(["internet", "sign-in", "nobody"].map(toType)).toEqual([
+      "shop.example.com",
+      undefined,
+      undefined,
     ]);
   });
 

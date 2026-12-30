@@ -236,6 +236,18 @@ describe("Bring it back", () => {
       "Anyone in the world will be able to open shop.example.com, without signing in.",
       "shop-db stays retired. Bring it back too if you need it.",
     ]);
+    const toTypeWhenOpenTo = (openTo: string) =>
+      prepareAs(
+        "lea",
+        "bring",
+        { what: "project:shop" },
+        {
+          ...changes,
+          [`${shop}/endpoints/shop.example.com.yaml`]: { to: "storefront", openTo },
+        },
+      ).shown?.toType;
+    expect(toTypeWhenOpenTo("internet")).toBe("shop");
+    expect(toTypeWhenOpenTo("sign-in")).toBeUndefined();
   });
 
   it("does not bring back what has a file with a mistake", () => {

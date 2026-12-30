@@ -1,6 +1,6 @@
 import type { Change, Code, Pressed, Proposal, Saved } from "@atrium/core";
 import { type Ask, GitHubFault, isForbidden, isMissing, type Told } from "./client.ts";
-import { documentsIn, type Entry, fileOf } from "./files.ts";
+import { documentsIn, type Entry, fileOf, isWritten } from "./files.ts";
 import {
   branchPrefix,
   cameLate,
@@ -40,8 +40,14 @@ interface Proposed {
   id: string;
   number: number;
   headRefOid: string;
+  written: string;
   headRefName: string;
   baseRef: { target: { oid: string } };
+}
+
+interface Written {
+  createCommitOnBranch: { commit: { oid: string } };
+  createPullRequest: { pullRequest: Omit<Proposed, "written"> };
 }
 
 interface Page {
@@ -95,7 +101,7 @@ const propose = `mutation(
   $ref: CreateRefInput!, $commit: CreateCommitOnBranchInput!, $pull: CreatePullRequestInput!
 ) {
   createRef(input: $ref) { clientMutationId }
-  createCommitOnBranch(input: $commit) { clientMutationId }
+  createCommitOnBranch(input: $commit) { commit { oid } }
   createPullRequest(input: $pull) { pullRequest {
     id number headRefOid headRefName baseRef { target { oid } }
   } }
@@ -125,16 +131,27 @@ interface Newest {
 
 export interface Setting {
   ask: Ask;
+  askToWrite: Ask;
   repository: string;
   pause: (milliseconds: number) => Promise<void>;
   now: () => number;
   tell?: ((told: Told) => void) | undefined;
+  alone?: boolean;
 }
 
-export function createCode({ ask, repository, pause, now, tell }: Setting): Code {
+export function createCode({
+  ask,
+  askToWrite,
+  repository,
+  pause,
+  now,
+  tell,
+  alone = false,
+}: Setting): Code {
   const [owner, name] = repository.split("/");
   const here = { owner, name };
   let known: Place | undefined;
+  const isOurs = ({ viewerDidAuthor }: Pull) => !alone || viewerDidAuthor;
 
   function placeOf({ id, autoMergeAllowed, defaultBranchRef }: Repository): Place {
     if (!defaultBranchRef) throw new GitHubFault(`${repository} has no commit yet`);
@@ -144,13 +161,16 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
     const mustPass = checks.flatMap(({ requiredStatusChecks = [] }) =>
       requiredStatusChecks.map(({ context }) => context),
     );
-    const upToDate = checks.some((rule) => rule.strictRequiredStatusChecksPolicy);
+    const upToDate = checks.some(
+      ({ strictRequiredStatusChecksPolicy: strict, requiredStatusChecks = [] }) =>
+        strict && requiredStatusChecks.length > 0,
+    );
     known = {
       id,
       branch: defaultBranchRef.name,
       head: defaultBranchRef.target.oid,
       mustPass,
-      oneByOne: mustPass.length === 0 || (upToDate && autoMergeAllowed),
+      oneByOne: mustPass.length === 0 ? !alone : upToDate && autoMergeAllowed,
     };
     return known;
   }
@@ -176,7 +196,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
     const { id, branch } = place;
     const head = branchPrefix + crypto.randomUUID();
     const title = titleOf(pressed);
-    const asked = ask<{ createPullRequest: { pullRequest: Proposed } }>("propose", propose, {
+    const asked = askToWrite<Written>("propose", propose, {
       ref: { repositoryId: id, name: `refs/heads/${head}`, oid: base },
       commit: {
         branch: { repositoryNameWithOwner: repository, branchName: head },
@@ -193,24 +213,25 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
       },
     });
     try {
-      return (await asked).createPullRequest.pullRequest;
+      const { createCommitOnBranch, createPullRequest } = await asked;
+      return { ...createPullRequest.pullRequest, written: createCommitOnBranch.commit.oid };
     } catch (error) {
       if (!(error instanceof GitHubFault && error.about === "createRef")) {
-        await ask("take back", removeBranch, without(place, head)).catch(() => undefined);
+        await askToWrite("take back", removeBranch, without(place, head)).catch(() => undefined);
       }
       throw error;
     }
   }
 
-  async function merge(how: string, { id, number, headRefOid }: Proposed, pressed: Pressed) {
+  async function merge(how: string, { id, number, written }: Proposed, pressed: Pressed) {
     const input = {
       pullRequestId: id,
-      expectedHeadOid: headRefOid,
+      expectedHeadOid: written,
       mergeMethod: "SQUASH",
       commitHeadline: `${titleOf(pressed)} (#${number})`,
       commitBody: recordOf(pressed),
     };
-    await ask("merge", how, { merge: input });
+    await askToWrite("merge", how, { merge: input });
   }
 
   const takeBack = (
@@ -220,7 +241,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
     why: string,
     fault?: unknown,
   ) =>
-    ask("take back", withdraw, {
+    askToWrite("take back", withdraw, {
       pull: {
         pullRequestId: id,
         state: "CLOSED",
@@ -242,6 +263,11 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
     made: Proposed,
     { base, pressed }: Proposal,
   ): Promise<Saved> {
+    if (made.headRefOid !== made.written) {
+      const fault = new GitHubFault("Somebody else changed the branch");
+      await takeBack(place, made, pressed, notMerged, fault);
+      throw fault;
+    }
     const saved = { id: String(made.number) };
     let head = made.baseRef.target.oid;
     let how = place.mustPass.length > 0 ? mergeOnceChecked : mergeNow;
@@ -277,9 +303,14 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
     if (edit.kind !== "write") return "moved";
     const place = known ?? (await look());
     if (!place.oneByOne) {
-      const fault = `${repository} must merge by itself, and only what is up to date`;
+      const fault = `${repository} must merge by itself, and only what is checked and up to date`;
       tell?.({ doing: "propose", milliseconds: 0, fault });
       throw new GitHubFault(fault);
+    }
+    const other = Object.keys(edit.documents).find((path) => !isWritten(path));
+    if (other !== undefined) {
+      tell?.({ doing: "propose", milliseconds: 0, fault: `Atrium never writes ${other}` });
+      return "refused";
     }
     const files = Object.entries(edit.documents).map(([path, document]) => ({
       path,
@@ -304,7 +335,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
       const { nodes, pageInfo } = page.found.pullRequests;
       const landed = page.found.newest.target.history.nodes;
       for (const one of nodes) {
-        if (isCameLate(one)) continue;
+        if (isCameLate(one) || !isOurs(one)) continue;
         const change = changeIn(withItsCommit(one, landed), page.main, now());
         if (change) yield change;
       }
@@ -329,7 +360,7 @@ export function createCode({ ask, repository, pause, now, tell }: Setting): Code
       if (!/^\d{1,9}$/.test(id)) return undefined;
       try {
         const { pull, main } = await lookAt(Number(id));
-        return changeIn(pull, main, now());
+        return isOurs(pull) ? changeIn(pull, main, now()) : undefined;
       } catch (error) {
         if (isMissing(error, "pullRequest")) return undefined;
         throw error;

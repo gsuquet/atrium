@@ -1,8 +1,11 @@
 import type {
+  AddAnswer,
   Answers,
   bell,
   Me,
+  NewPasskeyAsk,
   Obstacle,
+  PasskeysSeen,
   PathAnswer,
   PlatformSeen,
   PortStatus,
@@ -43,6 +46,7 @@ const pressLimit = 60_000;
 async function ask<T>(address: string, init?: RequestInit, limit = readLimit): Promise<T> {
   const answer = await fetch(`/api/v1/${address}`, {
     ...init,
+    headers: { ...init?.headers, "X-Requested-With": "XMLHttpRequest" },
     signal: AbortSignal.timeout(limit),
   });
   if (answer.ok) return answer.json();
@@ -71,6 +75,13 @@ const send = <T>(address: string, body: object, limit?: number) =>
 const pathAt = (path: string, step: "prepare" | "press") =>
   `paths/${encodeURIComponent(path)}/${step}`;
 
+interface Pressing {
+  answers: Answers;
+  seen: string;
+  typed?: string;
+  proof?: string;
+}
+
 export type Bell = ReturnType<typeof bell>;
 
 export const api = {
@@ -89,6 +100,9 @@ export const api = {
     ),
   prepare: (path: string, answers: Answers) =>
     send<Preparation>(pathAt(path, "prepare"), { answers }),
-  press: (path: string, pressed: { answers: Answers; seen: string; typed?: string }) =>
+  press: (path: string, pressed: Pressing) =>
     send<PressAnswer>(pathAt(path, "press"), pressed, pressLimit),
+  passkeys: () => ask<PasskeysSeen>("passkeys"),
+  askForPasskey: () => send<NewPasskeyAsk>("passkeys/ask", {}),
+  addPasskey: (added: { made: string; proof?: string }) => send<AddAnswer>("passkeys", added),
 };

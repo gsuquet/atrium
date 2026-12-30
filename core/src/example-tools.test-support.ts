@@ -72,7 +72,12 @@ export function tools({
     },
     delivery: { ...working, progress: async () => new Map(Object.entries(progress)) },
     runtime: working,
-    "sign-in": { ...working, tool: "The sign-in tool", groupsOf: async (who) => groups[who] },
+    "sign-in": {
+      ...working,
+      tool: "The sign-in tool",
+      groupsOf: async (who) => groups[who],
+      confirms: async () => "yes",
+    },
     secrets: working,
     signals: working,
     cost: working,

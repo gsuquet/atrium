@@ -47,6 +47,9 @@ function audiencesFor(project: Project): { choices: Choice<Audience>[]; refused:
 export const openWarning = (address: string) =>
   `Anyone in the world will be able to open ${address}, without signing in.`;
 
+const toTypeFor = (audience: Audience, address: string) =>
+  audience === "internet" ? { toType: address } : {};
+
 export const canHaveEndpoint = ({ type }: Pick<Component, "type">) =>
   type === "web-app" || type === "service";
 
@@ -209,6 +212,7 @@ export const endpoint: Path = {
           ? [`${led.name} will not get this address back when you bring it back.`]
           : []),
       ],
+      ...toTypeFor(audience, address),
       edit: write({
         [path]: { ...specAt(world, path), to: component.name, openTo: audience },
       }),
@@ -316,6 +320,7 @@ export const reach: Path = {
         ...(unsure ? [] : narrows(address, openTo, audience, owner)),
         ...(audience === "internet" ? [openWarning(address)] : []),
       ],
+      ...toTypeFor(audience, address),
       edit: write({ [path]: { ...specAt(world, path), openTo: audience } }),
       steps: [
         "The new rule is applied",

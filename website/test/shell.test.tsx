@@ -97,6 +97,14 @@ it("says that the platform is not for who does not run it", async () => {
   expect(pressable(find(root, "main"), "Go to Home").getAttribute("href")).toBe("/");
 });
 
+it("tells the sign-in service that a program asks, so that it answers and does not redirect", async () => {
+  const root = atrium().visit("/");
+  await see(root, "shop");
+  for (const [, init] of vi.mocked(fetch).mock.calls) {
+    expect(new Headers(init?.headers).get("X-Requested-With")).toBe("XMLHttpRequest");
+  }
+});
+
 it("says so when you are not signed in", async () => {
   const { visit } = atrium();
   const root = visit("/projects");

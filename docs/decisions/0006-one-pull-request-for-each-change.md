@@ -3,12 +3,13 @@
 Proposed in December 2026.
 
 **Decision.** On GitHub, each change is a branch with one commit, a pull request, and a squash merge. Atrium checks what
-the person may do, asks them to confirm, and writes with the key of its own GitHub App. The commit message holds what
-was pressed and by whom, on a line that starts with `Atrium-Change:`. Atrium finds its changes again by the name of
-their branch, `atrium/`, and by that line. It asks GitHub through GraphQL.
+the person may do, asks them to confirm, and writes [with the key of its own GitHub
+App](0008-atrium-confirms-and-writes-alone.md). The commit message holds what was pressed and by whom, on a line that
+starts with `Atrium-Change:`. Atrium finds its changes again by the name of their branch, `atrium/`, and by that line. It
+asks GitHub through GraphQL.
 
-Until people can sign in, a request brings a GitHub key of its own, and Atrium writes with that one. The GitHub adapter
-is the same: only the key it is given changes.
+Until that App is set up, a request brings a GitHub key of its own, and Atrium writes with that one. The GitHub adapter is
+the same: only the key it is given changes.
 
 **Why.** Nobody needs a GitHub account, or has to go to GitHub to approve. `gitops-tenants` takes only signed commits
 that come through a pull request, and a pull request waits for its checks. GitHub signs these commits itself, in the

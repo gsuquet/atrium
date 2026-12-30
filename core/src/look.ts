@@ -1,6 +1,6 @@
 import { type Description, readDocuments } from "./description.ts";
 import { personPath, platformPath } from "./files.ts";
-import { groupIn } from "./owners.ts";
+import { groupIn, meant } from "./owners.ts";
 import type { Obstacle } from "./path.ts";
 import { previewed } from "./path-versions.ts";
 import type { Adapters, Snapshot, Version, Versions } from "./ports.ts";
@@ -63,7 +63,8 @@ export async function enter(
   ]);
   if (!known) return { obstacle: silent(adapters, unchanged, "sign-in") };
   const groups = known.value;
-  if (!groups || groupIn(who.name) !== undefined) return { obstacle: noAccess(who) };
+  const isName = meant(who.name) === who.name && groupIn(who.name) === undefined;
+  if (!groups || !isName) return { obstacle: noAccess(who) };
   if (!read) return { obstacle: silent(adapters, unchanged) };
   const description = readDocuments(read.value.documents);
   const path = personPath(who.name);

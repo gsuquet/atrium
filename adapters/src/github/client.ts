@@ -5,7 +5,7 @@ export interface Told {
 }
 
 export interface Connection {
-  token: string;
+  token: string | (() => Promise<string>);
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   tell?: (told: Told) => void;
   patience?: number;
@@ -57,10 +57,11 @@ export function connectTo({
   patience = 10_000,
 }: Connection): Ask {
   async function ask<Data>(query: string, variables: object): Promise<Data> {
+    const key = typeof token === "string" ? token : await token();
     const response = await fetch("https://api.github.com/graphql", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
         "User-Agent": "atrium",
       },

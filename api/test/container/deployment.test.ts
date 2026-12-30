@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { deploymentIn, whyNotLive } from "../../../checks/deployment.ts";
+import { deploymentIn, passOf, whyNotLive } from "../../../checks/deployment.ts";
 import settings from "../../wrangler.jsonc?raw";
 import { start } from "../example-atrium.test-support.ts";
 
@@ -51,6 +51,23 @@ describe("The look at a new version", () => {
   it("is content when Atrium and its website answer", async () => {
     const { askAt } = start();
     expect(await look((path) => (path === "/" ? page() : askAt(path)))).toBeUndefined();
+  });
+
+  it("is content when Atrium asks to sign in, not when something before it does", async () => {
+    const asking = (version: string) =>
+      new Response("{}", { status: 401, headers: { "Atrium-Version": version } });
+    expect(await look((path) => (path === "/" ? page() : asking("version-1")))).toBeUndefined();
+    expect(await look((path) => (path === "/" ? page() : asking("version-0")))).toContain("401");
+    expect(await look(() => new Response("", { status: 401 }))).toContain("401");
+    expect(await look(() => new Response(null, { status: 302 }))).toContain("302");
+  });
+
+  it("shows Cloudflare Access the pass of the build, when there is one", () => {
+    expect(passOf({ ACCESS_CLIENT_ID: "id", ACCESS_CLIENT_SECRET: "secret" })).toEqual({
+      "CF-Access-Client-Id": "id",
+      "CF-Access-Client-Secret": "secret",
+    });
+    expect(passOf({ ACCESS_CLIENT_ID: "id" })).toEqual({});
   });
 
   it("waits until the new version answers instead of the old one", async () => {

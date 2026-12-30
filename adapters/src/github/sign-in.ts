@@ -29,6 +29,7 @@ export async function visitorOf(ask: Ask, repository: string): Promise<Visitor |
         tool: "GitHub",
         works: async () => true,
         groupsOf: async (person) => (comesIn && person === viewer.login ? [] : undefined),
+        confirms: async ({ person }) => (comesIn && person === viewer.login ? "yes" : "no"),
       },
     };
   } catch (error) {

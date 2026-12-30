@@ -14,6 +14,13 @@ export {
 export type { Following, Who } from "./look.ts";
 export { bell, type Notice, notices, phone, type Settings } from "./notices.ts";
 export { called, calledFirst, groupIn } from "./owners.ts";
+export {
+  type AddAnswer,
+  addPasskey,
+  askForPasskey,
+  type PasskeysSeen,
+  passkeysOf,
+} from "./passkeys.ts";
 export { isObstacle, type Obstacle } from "./path.ts";
 export * from "./ports.ts";
 export { isPath, type PathId, type Preparation, type Shown } from "./prepare.ts";

@@ -42,6 +42,26 @@ export const send = (address: string, body?: object, authorization = `Bearer ${k
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
 
+const algorithm = {
+  name: "RSASSA-PKCS1-v1_5",
+  hash: "SHA-256",
+  modulusLength: 2048,
+  publicExponent: new Uint8Array([1, 0, 1]),
+};
+
+export async function appSettings() {
+  const pair = (await crypto.subtle.generateKey(algorithm, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
+  const pkcs8 = (await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer;
+  const line = (word: string) => `-----${word} PRIVATE KEY-----`;
+  const inside = new Uint8Array(pkcs8).toBase64();
+  const privateKey = [line("BEGIN"), inside, line("END")].join("\n");
+  const app = { id: "Iv23example", installation: "42" };
+  return { app: { ...app, publicKey: pair.publicKey }, settings: { ...app, privateKey } };
+}
+
 export function start(setting: GitHubStart = {}) {
   const github = exampleGitHub({ files, people, ...setting });
   const lines: string[] = [];

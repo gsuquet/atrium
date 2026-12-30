@@ -6,6 +6,13 @@ interface Look {
   patience: number;
 }
 
+export function passOf({
+  ACCESS_CLIENT_ID: id,
+  ACCESS_CLIENT_SECRET: secret,
+}: NodeJS.ProcessEnv): Record<string, string> {
+  return id && secret ? { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret } : {};
+}
+
 export function deploymentIn(report: string): { address: string; version: string } {
   const lines = report.split("\n").filter(Boolean);
   const deployed = lines.map((line) => JSON.parse(line)).find(({ type }) => type === "deploy");
@@ -19,8 +26,9 @@ async function whyNotYet({ ask, version }: Look): Promise<string | undefined> {
   for (const path of ["/api/v1/status", "/"]) {
     const answer = await ask(path);
     await answer.body?.cancel();
-    if (!answer.ok) return `${path} answered ${answer.status}`;
     const found = answer.headers.get("Atrium-Version");
+    const asksForSignIn = answer.status === 401 && found === version;
+    if (!answer.ok && !asksForSignIn) return `${path} answered ${answer.status}`;
     if (path !== "/" && found !== version) return `${path} still answers from version ${found}`;
   }
   return undefined;

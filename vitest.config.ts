@@ -15,7 +15,12 @@ export default defineConfig({
       },
       { test: { name: "limits", include: ["api/test/routes.limits.ts"] } },
       {
-        plugins: [cloudflareTest({ wrangler: { configPath: "./api/wrangler.jsonc" } })],
+        plugins: [
+          cloudflareTest({
+            miniflare: { d1Databases: ["PASSKEYS"] },
+            wrangler: { configPath: "./api/wrangler.jsonc" },
+          }),
+        ],
         test: {
           name: "api-worker",
           include: ["api/test/*.test.ts"],

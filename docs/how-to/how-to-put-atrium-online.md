@@ -3,7 +3,7 @@
 Cloudflare builds Atrium from Git: what is on `main` is live. You connect it once, in about ten minutes. After that, a
 merge is a deployment.
 
-Until people can sign in, everybody who opens this Atrium sees the made-up projects of the pretend tools, and shares
+Until you [let Atrium write alone](how-to-let-atrium-write-alone.md), nobody can sign in. Everybody who opens this Atrium sees the made-up projects of the pretend tools, and shares
 them: what one visitor starts, another may see, until Cloudflare restarts the Worker or 200 changes are made. Only a
 request that brings its own GitHub key reaches GitHub, with the rights of that key. Atrium does not keep the key.
 
