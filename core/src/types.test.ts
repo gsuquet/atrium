@@ -190,6 +190,7 @@ it("knows the file that says which version of a component runs on a cluster", ()
 
 it.each([
   [release, { image: "ghcr.io/lea/storefront:1.4.0" }],
+  [release, { image: `ghcr.io/lea/storefront:1.4.0@sha256:${"a".repeat(63)}` }],
   [release, { image: `ghcr.io/lea/storefront@sha256:${"a".repeat(64)}` }],
 ])("wants the version and the digest in a release: %s %j", (path, spec) => {
   expect(read({ [path]: spec }).faults).toEqual([
@@ -199,6 +200,14 @@ it.each([
       text: "spec.image must have a version and a digest, as in ghcr.io/lea/shop:1.4.0@sha256:…",
     },
   ]);
+});
+
+it("reads a release from a registry with a port", () => {
+  expect(
+    read({
+      [release]: { image: `registry.example.com:5000/lea/storefront:1@sha256:${"b".repeat(64)}` },
+    }).faults,
+  ).toEqual([]);
 });
 
 it("reads a very long image as fast as a short one", () => {

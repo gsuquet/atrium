@@ -40,7 +40,12 @@ export function* documentsIn(entries: Entry[], folder = ""): Generator<[string, 
   }
 }
 
-export const isWritten = (path: string) => describedAt(path) !== undefined && !path.includes("..");
+const byHand: readonly string[] = ["ComponentType", "ResourceType", "Release"];
+
+export function isWritten(path: string): boolean {
+  const described = describedAt(path);
+  return described !== undefined && !byHand.includes(described.kind) && !path.includes("..");
+}
 
 export const fileOf = (document: Json) =>
   new TextEncoder()

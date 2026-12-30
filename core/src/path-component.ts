@@ -75,7 +75,7 @@ export const component: Path = {
     const what = ask.choice({
       key: "what",
       label: "What is it?",
-      choices: typeChoices(componentTypes.values()),
+      ...typeChoices(world, "component"),
     });
     const type = typeNamed(componentTypes, what);
     const name = ask.text({

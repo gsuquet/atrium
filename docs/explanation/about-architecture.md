@@ -304,7 +304,8 @@ itself. When a name is written twice by hand, the project that comes second in t
 
 A component uses only the resources of its own project, also those that are retired. When its file names another one,
 that is a fault. So a resource never has a user that the people of its project cannot see. Before you delete the file of
-a retired resource in Git, take its name out of `uses`, or its project stops.
+a retired resource in Git, take its name out of `uses`, or its project stops. Delete the release of a component
+together with its file, for the same reason.
 
 A project started with Atrium has the moment it began in `started`. When the files of an older project were deleted in
 Git, somebody else can take its name, and the changes from before `started` are not shown any more, not even to who

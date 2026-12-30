@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Document } from "./documents.ts";
+import type { Document, Json } from "./documents.ts";
 import { keptBy, offering, shop, typesAt } from "./example.test-support.ts";
 import { documentOf, homeShop, limited, prepareAs } from "./example-paths.test-support.ts";
 import type { Answers } from "./ports.ts";
@@ -304,22 +304,41 @@ it("refuses a size of the file of the type that nothing can hold", () => {
   expect(fault("size")).toBe("One holds 5 GB at most. Choose a smaller size.");
 });
 
+const noParts = {
+  "projects/atrium/components/atrium.yaml": undefined,
+  [`${shop}/project.yaml`]: homeShop,
+  [`${shop}/components/orders.yaml`]: undefined,
+  [`${shop}/components/storefront.yaml`]: undefined,
+  [`${shop}/resources/shop-db.yaml`]: undefined,
+  [`${shop}/endpoints/shop.example.com.yaml`]: undefined,
+};
+const everyType = Object.keys(typesAt({}));
+const typesAs = (held: Json | undefined) =>
+  Object.fromEntries(everyType.map((file) => [file, held]));
+
 it.each(["component", "resource"] as const)("says so when no type of %s exists", (path) => {
-  const without = Object.fromEntries(Object.keys(typesAt({})).map((file) => [file, undefined]));
-  expect(
-    prepareAs(
-      "sam",
-      path,
-      {},
-      {
-        ...without,
-        "projects/atrium/components/atrium.yaml": undefined,
-        "projects/shop/project.yaml": homeShop,
-        "projects/shop/components/orders.yaml": undefined,
-        "projects/shop/components/storefront.yaml": undefined,
-        "projects/shop/resources/shop-db.yaml": undefined,
-        "projects/shop/endpoints/shop.example.com.yaml": undefined,
-      },
-    ).obstacle,
-  ).toMatchObject({ title: `The platform has no type of ${path} yet` });
+  const { obstacle } = prepareAs("sam", path, {}, { ...noParts, ...typesAs(undefined) });
+  expect(obstacle).toMatchObject({ title: `The platform has no type of ${path} yet` });
+});
+
+it.each(["component", "resource"] as const)(
+  "names the file when no type of %s is right",
+  (path) => {
+    const { obstacle } = prepareAs("sam", path, {}, { ...noParts, ...typesAs("none") });
+    expect(obstacle).toMatchObject({
+      title: `No type of ${path} can be read`,
+      detail: expect.stringContaining(`types/${path}s/`),
+    });
+  },
+);
+
+it("says why a type with a mistake cannot be chosen", () => {
+  const { fault, choices } = prepareAs(
+    "sam",
+    "resource",
+    { project: "blog", what: "queue" },
+    { "types/resources/queue.yaml": "none" },
+  );
+  expect(choices("what")).not.toContain("queue");
+  expect(fault("what")).toBe("types/resources/queue.yaml has a mistake. Correct it in Git first.");
 });

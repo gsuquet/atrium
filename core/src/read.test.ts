@@ -405,3 +405,9 @@ it("says why nothing can be read", async () => {
     });
   }
 });
+
+it("does not say that a place makes backups when it keeps only what can be lost", async () => {
+  const changes = typesAt({ ...everyOffer, cloud: { "web-app": 0, queue: 0 } });
+  const { places } = answer(await platform(example(changes), as("sam")));
+  expect(partOf(places, "Cloudflare")?.backups).toBe(false);
+});

@@ -209,6 +209,9 @@ it("writes only the files that describe the platform and its projects", async ()
     "projects/garden/ci.yaml",
     "projects/garden/components/deep/er.yaml",
     "people/lea.yml",
+    "types/components/web-app.yaml",
+    "types/resources/database.yaml",
+    "projects/garden/releases/web.yaml",
     "README.md",
   ]) {
     const documents = { "projects/garden/project.yaml": {}, [path]: {} };

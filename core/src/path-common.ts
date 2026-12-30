@@ -1,5 +1,6 @@
 import type { Ask } from "./ask.ts";
 import type { Component, Project } from "./description.ts";
+import { describedAt } from "./files.ts";
 import { whoOwns } from "./owners.ts";
 import { type Obstacle, row } from "./path.ts";
 import type { PlaceAnswer, Where } from "./places.ts";
@@ -77,17 +78,44 @@ export function noProject(world: World): Obstacle | undefined {
   };
 }
 
-export const typeChoices = (types: Iterable<Type>) =>
-  [...types].map(({ id, name, hint }) => ({ value: id, text: name, hint }));
+const typeKinds = { component: "ComponentType", resource: "ResourceType" } as const;
 
-export const noType = (kind: "component" | "resource") => (world: World) =>
-  noProject(world) ??
-  (world.description[`${kind}Types`].size > 0
-    ? undefined
+type PartOfProject = keyof typeof typeKinds;
+
+const brokenTypes = ({ description }: World, kind: PartOfProject) =>
+  description.faults.flatMap((fault) => {
+    const described = describedAt(fault.path);
+    return described?.kind === typeKinds[kind] ? [{ ...fault, name: described.name }] : [];
+  });
+
+export const typeChoices = (world: World, kind: PartOfProject) => ({
+  choices: [...world.description[`${kind}Types`].values()].map(({ id, name, hint }) => ({
+    value: id,
+    text: name,
+    hint,
+  })),
+  refused: brokenTypes(world, kind).map(({ name, path }) => ({
+    value: name,
+    text: name,
+    why: `${path} has a mistake. Correct it in Git first.`,
+  })),
+});
+
+export const noType = (kind: PartOfProject) => (world: World) => {
+  const none = noProject(world);
+  if (none || world.description[`${kind}Types`].size > 0) return none;
+  const [broken] = brokenTypes(world, kind);
+  return broken
+    ? {
+        title: `No type of ${kind} can be read`,
+        text: `Correct it in Git, or ${askPlatform}.`,
+        detail: `${broken.path}: ${broken.text}`,
+      }
     : {
         title: `The platform has no type of ${kind} yet`,
         text: `Each one is a file in Git, in types/${kind}s. To have one, ${askPlatform}.`,
-      });
+      };
+};
 
 export function typeNamed<T extends Type>(types: ReadonlyMap<string, T>, id: string): T {
   const found = types.get(id);

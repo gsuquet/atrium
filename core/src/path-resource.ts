@@ -102,7 +102,7 @@ export const resource: Path = {
     const what = ask.choice({
       key: "what",
       label: "What do you need?",
-      choices: typeChoices(resourceTypes.values()),
+      ...typeChoices(world, "resource"),
     });
     const type = typeNamed(resourceTypes, what);
     const existing = world.resources.filter(
