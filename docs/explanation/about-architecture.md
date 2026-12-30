@@ -64,8 +64,9 @@ says anything about one of the components of a change, and none failed, Atrium s
 it works.
 
 What the files ask for is made without Atrium, by the Terraform of
-[`gitops-tenants`](https://github.com/gsuquet/gitops-tenants): Workers, addresses and sign-ins, and no storage yet. That
-repository will hold the key that changes Cloudflare. No workflow lets it change anything yet.
+[`gitops-tenants`](https://github.com/gsuquet/gitops-tenants): Workers, databases, addresses and sign-ins. That
+repository holds the key that changes Cloudflare, and its job makes changes only while the variable
+`CLOUDFLARE_CHANGES` is `true`.
 [Decision 15](../decisions/0015-the-platform-works-without-atrium.md) says why.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers

@@ -18,6 +18,7 @@ Terraform needs far fewer lines, `infra` uses it already, and it remembers what 
 first code of their component. Without it, Atrium goes by how the job ended.
 
 **The price.** The rules for an address are now written twice: in the core, which tells a person before the press, and
-in the Terraform, which refuses a mistake that was written by hand. A mistake in one project stops the changes of all of
+in the Terraform, which refuses a mistake that was written by hand. One rule stays in the core alone: a project opens no
+address under one of another project. An address that was there first may stay, and the files do not say which was. A mistake in one project stops the changes of all of
 them until it is corrected. The checks of the pull request make that rare. The program could make databases, buckets,
-queues and caches. Terraform learns each of them when the platform first offers one.
+queues and caches. Terraform makes the databases, and learns each of the others when the platform first offers one.

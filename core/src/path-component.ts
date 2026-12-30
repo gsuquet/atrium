@@ -16,6 +16,7 @@ import {
   retireWay,
   runsRow,
   suffixes,
+  takenComponent,
   takenName,
   versionOf,
 } from "./path-common.ts";
@@ -89,7 +90,7 @@ export const component: Path = {
       key: "name",
       label: "Name",
       hint: "For example gift-cards.",
-      check: (value) => nameFault(value, "gift-cards", (one) => takenName(world, one)),
+      check: (value) => nameFault(value, "gift-cards", (one) => takenComponent(world, one)),
     });
     const from = ask.choice({
       key: "from",

@@ -187,6 +187,28 @@ it("asks for another name when it, or its storage, would take one that exists", 
   });
 });
 
+it("keeps the name that the previews of another component have", () => {
+  const named = (name: string, there: string) =>
+    prepareAs(
+      "lea",
+      "component",
+      { ...answers, name },
+      {
+        [`${shop}/components/${there}.yaml`]: {
+          type: "service",
+          image: "a.example/b:1",
+          runs: "cloud",
+        },
+      },
+    ).fault("name");
+  expect(named("cart-previews", "cart")).toBe(
+    "cart-previews is the name of the previews of cart. Choose another name.",
+  );
+  expect(named("cart", "cart-previews")).toBe(
+    "The previews of cart need the name cart-previews, which exists already. Choose another name.",
+  );
+});
+
 it("offers only the projects that a person may change", () => {
   expect(prepareAs("sam", "component").choices("project")).toEqual(["atrium", "blog", "shop"]);
   expect(prepareAs("lea", "component", { project: "blog" }).fault("project")).toContain(

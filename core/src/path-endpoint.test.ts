@@ -294,6 +294,14 @@ describe("An address that is not free to take", () => {
     expect(prepareAs("sam", "endpoint", again, own).state).toBe("ready");
   });
 
+  it("stays with its project while its file has a mistake, with what is under it", () => {
+    const wrong = {
+      [`${shop}/endpoints/shop.example.com.yaml`]: { to: "storefront", openTo: "all" },
+    };
+    const under = { what: "atrium", name: "pay.shop.example.com" };
+    expect(prepareAs("sam", "endpoint", under, wrong).fault("name")).toBeDefined();
+  });
+
   it("is the one that projects at home share, and not what is under it", () => {
     expect(open("lea", "storefront", "home.example.com").fault("name")).toBe(
       "The platform keeps home.example.com for itself. Choose another address.",

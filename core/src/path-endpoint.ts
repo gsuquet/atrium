@@ -84,12 +84,7 @@ function isKept(platform: Platform, address: string): boolean {
 }
 
 function takenAbove(
-  {
-    endpoints,
-    mistaken,
-    taken,
-    platform,
-  }: Pick<Description, "endpoints" | "mistaken" | "taken"> & { platform: Platform },
+  { endpoints, taken, platform }: Pick<Description, "endpoints" | "taken"> & { platform: Platform },
   address: string,
   project: string,
 ): string | undefined {
@@ -101,8 +96,7 @@ function takenAbove(
       (above) =>
         !isShared(platform, above) &&
         taken.has(`endpoint ${above}`) &&
-        endpoints.get(above)?.project !== project &&
-        !mistaken.some((one) => one.name === above && one.project === project),
+        endpoints.get(above)?.project !== project,
     );
 }
 
