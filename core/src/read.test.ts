@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
+import type { Document } from "./documents.ts";
 import { documents, shop } from "./example.test-support.ts";
 import { change, tools } from "./example-tools.test-support.ts";
+import { specIn } from "./files.ts";
 import { isObstacle, type Obstacle } from "./path.ts";
 import type { Versions } from "./ports.ts";
 import { me, platform, projects } from "./read.ts";
@@ -287,7 +289,88 @@ it("shows the platform only to who runs it", async () => {
     type: "database",
     name: "Database",
     cost: 9,
+    backups: false,
   });
+});
+
+it("never tells a project which provider holds its storage", async () => {
+  const { resources } = await shopFor("sam");
+  expect(resources).toHaveLength(1);
+  expect(resources[0]).not.toHaveProperty("runs");
+  expect(JSON.stringify(resources)).not.toMatch(/cloud/i);
+});
+
+it("tells who runs the platform where everything is kept, also in projects of others", async () => {
+  const hidden = {
+    "projects/diary/project.yaml": { owner: "kim", members: {}, privacy: "private", runs: "cloud" },
+    "projects/diary/resources/diary-files.yaml": {
+      type: "file-storage",
+      gigabytes: 1,
+      runs: "paid",
+    },
+    "platform.yaml": {
+      ...specIn(documents().get("platform.yaml")),
+      resources: { "file-storage": "paid" },
+    },
+    [`${shop}/resources/shop-db.yaml`]: {
+      type: "database",
+      runs: "cloud",
+      retired: { since: "2026-12-01", until: "2026-12-31", by: "lea" },
+    },
+  };
+  const { storage, resources } = answer(await platform(example(hidden), as("sam")));
+  expect(resources).toEqual([
+    {
+      name: "diary-files",
+      project: "diary",
+      type: "file-storage",
+      typeName: "File storage",
+      gigabytes: 1,
+      cost: 9,
+      runs: { id: "paid", name: "Google Cloud", home: false },
+    },
+    {
+      name: "shop-db",
+      project: "shop",
+      type: "database",
+      typeName: "Database",
+      cost: 0,
+      runs: { id: "cloud", name: "Cloudflare", home: false },
+      retired: true,
+    },
+  ]);
+  expect(storage).toEqual([
+    { type: "database", name: "Database" },
+    {
+      type: "file-storage",
+      name: "File storage",
+      place: { id: "paid", name: "Google Cloud", home: false },
+    },
+    { type: "queue", name: "Queue" },
+    { type: "cache", name: "Cache" },
+  ]);
+});
+
+it("still shows the platform, and what is kept, when the file of a project has a mistake", async () => {
+  const broken = { [`${shop}/project.yaml`]: { owner: "lea", runs: "cloud" } };
+  const { resources, faults } = answer(await platform(example(broken), as("sam")));
+  expect(resources).toMatchObject([{ name: "shop-db", project: "shop" }]);
+  expect(faults).toMatchObject([{ path: `${shop}/project.yaml` }]);
+});
+
+it("says what a project's code needs, from the platform", async () => {
+  const base = specIn(documents().get("platform.yaml"));
+  const places = base.places as Record<string, { offers: Document }>;
+  const offers = {
+    ...places.cloud?.offers,
+    database: { cost: 0, speaks: "SQLite", backups: false },
+  };
+  const changes = {
+    "platform.yaml": { ...base, places: { cloud: { ...places.cloud, offers } } },
+  };
+  expect((await shopFor("lea", changes)).resources).toMatchObject([
+    { name: "shop-db", speaks: "SQLite", backups: false },
+  ]);
 });
 
 it("says why nothing can be read", async () => {

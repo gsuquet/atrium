@@ -3,8 +3,7 @@ import type { MapBox, MapContent } from "../components/layOut.ts";
 import type { Status } from "../components/StatusMark.tsx";
 import { hrefs } from "../router.ts";
 import { iconOfType } from "../states.ts";
-import { isThere, openedBy } from "../things.ts";
-import { onPlace } from "../words.ts";
+import { detailOf, isThere, openedBy } from "../things.ts";
 import { openAddresses } from "./addresses.ts";
 
 export function mapOf(
@@ -18,7 +17,7 @@ export function mapOf(
     return {
       id: part.name,
       name: part.name,
-      detail: `${part.typeName}, ${onPlace(part.runs)}`,
+      detail: detailOf(part),
       icon: iconOfType(part.type),
       href,
       ...(status ? { status } : {}),

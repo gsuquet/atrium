@@ -90,9 +90,73 @@ it("says why the platform is closed to who does not run it", async () => {
 it("shows what a place offers and which projects run there", async () => {
   const root = asSam().visit("/platform/places/google-cloud");
   await see(root, "Google Cloud", "€3 a month", "€9 a month", "PreviewsNo", "BackupsYes");
-  expect(texts(root, "main li strong")).toEqual(["shop"]);
+  expect(texts(root, "main li strong")).toEqual(["shop-queue", "shop"]);
   rowTo(root, "/projects/shop").click();
   await isAt("/projects/shop");
+});
+
+it("lists what a place keeps, and leads only to what you may look at", async () => {
+  const changes = filesOf({
+    "projects/diary/project.yaml": { owner: "ana", members: {}, privacy: "private", runs: "home" },
+    "projects/diary/resources/diary-db.yaml": { type: "database", gigabytes: 5, runs: "home" },
+  });
+  const all = asSam({ documents: { ...documents, ...changes } });
+  const shop = all.visit("/platform/places/cloudflare");
+  await see(shop, "What it keeps", "shop-db", "Database in shop, 0.5 GB");
+  expect(rowTo(shop, "/projects/shop/resources/shop-db")).toBeTruthy();
+  const home = all.visit("/platform/places/home");
+  await see(home, "diary-db", "Database in diary, 5 GB", "home-files");
+  expect(() => rowTo(home, "/projects/diary/resources/diary-db")).toThrow();
+});
+
+it("shows who provides each kind of storage, how to set it, and where everything is", async () => {
+  const root = asSam().visit("/platform/types");
+  await see(
+    root,
+    "Who provides new storage",
+    "DatabaseAtrium chooses",
+    "File storageOn Cloudflare",
+    "resources in platform.yaml",
+    "What is kept now",
+    "only its language and sizes",
+  );
+  expect(rowTo(root, "/projects/shop/resources/shop-db").textContent).toContain("Cloudflare");
+  expect(rowTo(root, "/projects/shop/resources/shop-queue").textContent).toContain("Google Cloud");
+});
+
+it("says what each place gives for a kind of storage", async () => {
+  const root = asSam().visit("/platform/places/cloudflare");
+  await see(root, "€0 a month, up to 0.5 GB each, SQLite, with backups");
+  expect(find(root, "main").textContent).toContain("Queue€0 a monthCache");
+});
+
+it("does not say that a place is empty while it keeps something retired", async () => {
+  const started = asSam();
+  await started.walk("retire", { what: "project:smart-home" });
+  const root = started.visit("/platform");
+  await see(root, "Nothing runs here, but it keeps 1 retired resource");
+  const home = started.visit("/platform/places/home");
+  await see(home, "Resources0", "Retired resources1");
+  expect(rowTo(home, "/projects/smart-home/resources/home-files").textContent).toContain("Retired");
+});
+
+it("says so when a place keeps nothing", async () => {
+  const {
+    "projects/shop/resources/shop-queue.yaml": _,
+    "projects/shop/components/mailer.yaml": __,
+    ...rest
+  } = documents;
+  await see(
+    asSam({ documents: rest }).visit("/platform/places/google-cloud"),
+    "It keeps nothing yet",
+  );
+});
+
+it("says what a place keeps that is retired, beside what runs there", async () => {
+  const started = asSam();
+  await started.walk("retire", { what: "project:blog" });
+  await started.walk("retire", { what: "shop-db" });
+  await see(started.visit("/platform"), "and it keeps 1 retired resource");
 });
 
 it("does not count what is retired in a place", async () => {
@@ -100,7 +164,7 @@ it("does not count what is retired in a place", async () => {
   await started.walk("retire", { what: "project:blog" });
   const root = started.visit("/platform/places/cloudflare");
   await see(root, "Components2");
-  expect(texts(root, "main li strong")).toEqual(["shop"]);
+  expect(texts(root, "main li strong")).toEqual(["shop-db", "shop"]);
 });
 
 it("shows the limits of a person, their projects and where to change them", async () => {

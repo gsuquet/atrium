@@ -160,8 +160,11 @@ it("lists what is in the project, with what is known of it", async () => {
     expect(partOf(root, "storefront")).toContain(words);
   }
   expect(partOf(root, "mailer")).toContain("mailer:1.3.0");
-  expect(partOf(root, "shop-db")).toContain("1 GB");
+  expect(partOf(root, "shop-db")).toContain("0.5 GB");
   expect(partOf(root, "shop-db")).toContain("orders and storefront");
+  for (const name of ["shop-db", "shop-queue"]) {
+    expect(partOf(root, name)).not.toMatch(/Cloudflare|Google Cloud|At home/);
+  }
   expect(sectionOf(root, "Endpoints").textContent).toContain("Everyone on the internet");
   expect(root.textContent).not.toContain("Works");
   press(root, "shop-db");

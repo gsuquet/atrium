@@ -79,7 +79,7 @@ export function Cost(props: { project: ProjectSeen }) {
               <small>Not everything of this project could be read, so it can cost more.</small>
             </Show>
             <small>
-              Counted from the prices of the places where it runs, without the size of what it
+              Counted from the price of each component and resource, without the size of what it
               keeps.
             </small>
           </div>

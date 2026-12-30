@@ -9,6 +9,7 @@ export class Unreadable extends Error {}
 
 export interface Fields {
   has(key: string): boolean;
+  holdsFields(key: string): boolean;
   text(key: string): string;
   texts(key: string): string[];
   oneOf<const T extends string>(key: string, options: readonly T[]): T;
@@ -19,6 +20,7 @@ export interface Fields {
   moment(key: string): string;
   section(key: string): Fields;
   keys(): string[];
+  pathOf(key: string): string;
 }
 
 export function isDocument(value: Json | undefined): value is Document {
@@ -74,6 +76,7 @@ export function fieldsOf(value: Json | undefined, place = "", around: Document =
   };
   return {
     has,
+    holdsFields: (key) => has(key) && isDocument(value[key]),
     text,
     texts(key) {
       const found = has(key) ? need(key) : [];
@@ -123,5 +126,6 @@ export function fieldsOf(value: Json | undefined, place = "", around: Document =
     },
     section: (key) => fieldsOf(has(key) ? value[key] : {}, `${place}${key}.`),
     keys: () => Object.keys(value),
+    pathOf: (key) => `${place}${key}`,
   };
 }

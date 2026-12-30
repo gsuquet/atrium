@@ -7,7 +7,12 @@ export default defineConfig({
     cssTarget: ["chrome123", "firefox120", "safari17.5"],
     rolldownOptions: {
       output: {
-        codeSplitting: { groups: [{ name: "shared", minShareCount: 2, test: /website\/src/ }] },
+        codeSplitting: {
+          groups: [
+            { name: "shared", minShareCount: 2, test: /website\/src\/(?!pages\/)/ },
+            { name: "platform", minShareCount: 2, test: /website\/src\/pages\// },
+          ],
+        },
       },
     },
   },
