@@ -14,8 +14,8 @@ because with it a repository lets Atrium move its versions.
 Terraform needs far fewer lines, `infra` uses it already, and it remembers what it made, so nothing needs a tag.
 
 **What Atrium still knows.** It follows the job called `cloudflare`, and goes by how that job ended. A failure counts
-for the change whose commit it ran on, whichever project caused it. A change whose own run was cancelled has no report
-until a later run succeeds.
+for the change whose commit it ran on, whichever project caused it. A change whose own run was cancelled shows a later
+run while that runs, and works once one succeeds.
 
 **The price.** The rules for an address are now written twice: in the core, which tells a person before the press, and
 in the Terraform, which refuses a mistake that was written by hand. One rule stays in the core alone: a project opens no
