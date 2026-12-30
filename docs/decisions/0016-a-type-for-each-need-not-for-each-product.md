@@ -2,7 +2,7 @@
 
 Agreed in December 2026.
 
-**Decision.** A resource has the type of what a project needs, and no product has a type of its own. There are seven:
+**Decision.** A resource has the type of what a project needs, and no product has a type of its own. The first ones are:
 database, file storage, queue, cache, event stream, analytics and Git storage. What only one provider needs is in the
 file under `provider`, then under the name of that provider. Atrium keeps it when it writes the file, and never reads
 it: the program of that provider does.

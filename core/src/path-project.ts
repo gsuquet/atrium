@@ -49,6 +49,11 @@ function privacyOf(audience: Audience, home: boolean): Privacy {
   return home ? "home" : "private";
 }
 
+function firstComponentCost({ description }: World, place: string): number {
+  const offers = [...description.componentTypes.values()].map((type) => type.offers.get(place));
+  return offers.find((offer) => offer !== undefined)?.cost ?? 0;
+}
+
 const priceOf = (cost: number) =>
   cost > 0
     ? `€0 while it is empty, about ${euros(cost)} a month with a first component`
@@ -129,7 +134,7 @@ export const project: Path = {
     const chosen = askPlace(
       whereItRuns(world.description.platform, {
         types: [],
-        likely: [...world.description.componentTypes.values()].slice(0, 1),
+        extra: ({ id }) => firstComponentCost(world, id),
         stayHome: home,
         devices: need === "devices",
         onlyMe: yours && audience === "me",

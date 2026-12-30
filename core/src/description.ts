@@ -181,7 +181,7 @@ function platformOf(fields: Fields): Platform {
   };
 }
 
-const releasedImage = /^[^:@]+(:\d+)?(\/[^:@/]+)+:[\w.-]+@sha256:[a-f0-9]{64}$/;
+const releasedImage = /^[^:@/]+(:\d+)?(\/[^:@/]+)+:[\w.-]+@sha256:[a-f0-9]{64}$/;
 
 function checkRelease(fields: Fields) {
   if (!releasedImage.test(fields.text("image"))) {

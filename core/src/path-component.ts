@@ -6,7 +6,7 @@ import {
   askPlace,
   askProject,
   costRow,
-  noProject,
+  noType,
   retireWay,
   runsRow,
   takenComponent,
@@ -68,7 +68,7 @@ export const component: Path = {
   name: "Add a component",
   gives: "Something that runs, such as a website",
   group: "Create",
-  missing: noProject,
+  missing: noType("component"),
   plan(world, ask) {
     const { platform, componentTypes, resourceTypes } = world.description;
     const project = askProject(world, ask);

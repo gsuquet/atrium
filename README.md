@@ -209,8 +209,8 @@ docs/          how-to guides, explanations, and one page for each big decision
 * [Decisions](docs/decisions/): one short page for each big choice.
 * [`gsuquet/infra`](https://github.com/gsuquet/infra): the clusters and the components they run.
 * [`gsuquet/gitops-platform`](https://github.com/gsuquet/gitops-platform): what each cluster runs, made from infra.
-* [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants): the projects, which Atrium will read and
-  change.
+* [`gsuquet/gitops-tenants`](https://github.com/gsuquet/gitops-tenants): the platform, its types and the projects, which
+  Atrium reads and changes.
 
 ## How to get help
 

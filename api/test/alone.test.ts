@@ -38,7 +38,7 @@ interface Found {
 beforeEach(async () => {
   await database.batch([database.prepare("DROP TABLE IF EXISTS passkeys")]);
   const tables = [
-    "files_1",
+    "files_2",
     "changes_1",
     "lists_1",
     "versions_2",

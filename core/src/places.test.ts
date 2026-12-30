@@ -102,11 +102,12 @@ it("says that no place is possible when none is", () => {
 });
 
 it("counts what is likely to run there, and puts the cheaper place first", () => {
-  const { platform, types } = from({
+  const { platform } = from({
     "platform.yaml": { ...base, places: { dear: { name: "Dear" }, cheap: { name: "Cheap" } } },
-    ...typesAt({ dear: { "web-app": 5 }, cheap: { "web-app": 1 } }),
+    ...typesAt({}),
   });
-  const { possible } = whereItRuns(platform, { types: [], likely: types(["web-app"]) });
+  const extra = ({ id }: { id: string }) => (id === "dear" ? 5 : 1);
+  const { possible } = whereItRuns(platform, { types: [], extra });
   expect(possible.map(({ place, cost }) => [place.id, cost])).toEqual([
     ["cheap", 1],
     ["dear", 5],

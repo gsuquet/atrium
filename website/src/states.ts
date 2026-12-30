@@ -96,7 +96,8 @@ const typeIcons: Record<string, IconName> = {
   "git-storage": "folder",
 };
 
-export const iconOfType = (type: string): IconName => typeIcons[type] ?? "package";
+export const iconOfType = (type: string): IconName =>
+  (Object.hasOwn(typeIcons, type) ? typeIcons[type] : undefined) ?? "package";
 
 const placeIcons: Record<string, IconName> = {
   cloudflare: "cloudflare",

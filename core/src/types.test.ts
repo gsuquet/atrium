@@ -119,6 +119,17 @@ it.each([
     { ...specOf(database), settings: { gigabytes: { sizes: [1], usual: 0 } } },
     "spec.settings.gigabytes.usual must be more than zero",
   ],
+  [service, { ...specOf(service), answers: undefined }, "spec.answers is missing"],
+  [
+    database,
+    { ...specOf(database), suffix: "elevenchars" },
+    "spec.suffix must be small letters, numbers and dashes, 10 at most",
+  ],
+  [
+    database,
+    { ...specOf(database), suffix: "previews" },
+    "spec.suffix cannot be the end of the name of a preview",
+  ],
   [database, at({ moon: { cost: 0 } }), "spec.places.moon is not a place of the platform"],
   [database, at({ home: { largest: 1 } }), "spec.places.home.cost is missing"],
   [database, at({ home: 0 }), "spec.places.home does not hold fields"],
@@ -188,6 +199,29 @@ it.each([
       text: "spec.image must have a version and a digest, as in ghcr.io/lea/shop:1.4.0@sha256:…",
     },
   ]);
+});
+
+it("reads a very long image as fast as a short one", () => {
+  const start = performance.now();
+  read({ [release]: { image: "a/".repeat(50_000) } });
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
+it("does not take a component of another project for the one of a release", () => {
+  const { faults } = read({
+    "projects/zeta/project.yaml": { owner: "sam", members: {}, privacy: "private", runs: "cloud" },
+    "projects/zeta/components/storefront.yaml": {
+      type: "service",
+      image: "a.example/b:1",
+      runs: "cloud",
+    },
+    "projects/zeta/releases/storefront.yaml": { image },
+  });
+  expect(faults).toContainEqual({
+    path: "projects/zeta/releases/storefront.yaml",
+    project: "zeta",
+    text: "zeta has no component called storefront",
+  });
 });
 
 it("finds the release of what is not a component of its project", () => {

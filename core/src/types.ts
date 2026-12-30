@@ -80,10 +80,10 @@ function offeredIn(id: string, fields: Fields, places: Places): Offered {
   };
 }
 
-export const componentTypeIn = (id: string, fields: Fields, places: Places): ComponentType => ({
-  ...offeredIn(id, fields, places),
-  answers: fields.flag("answers"),
-});
+export function componentTypeIn(id: string, fields: Fields, places: Places): ComponentType {
+  if (!fields.has("answers")) throw new Unreadable(`${fields.pathOf("answers")} is missing`);
+  return { ...offeredIn(id, fields, places), answers: fields.flag("answers") };
+}
 
 function suffixIn(fields: Fields): string {
   const suffix = fields.text("suffix");
@@ -91,6 +91,9 @@ function suffixIn(fields: Fields): string {
     throw new Unreadable(
       `${fields.pathOf("suffix")} must be small letters, numbers and dashes, 10 at most`,
     );
+  }
+  if (suffix.endsWith("previews")) {
+    throw new Unreadable(`${fields.pathOf("suffix")} cannot be the end of the name of a preview`);
   }
   return suffix;
 }
@@ -100,7 +103,7 @@ function gigabytesIn(settings: Fields): Pick<ResourceType, "gigabytes"> {
   const gigabytes = settings.section("gigabytes");
   const sizes = gigabytes.positives("sizes").sort((one, other) => one - other);
   const usual = gigabytes.has("usual") ? { usual: gigabytes.positive("usual") } : {};
-  return { gigabytes: { sizes, ...usual } };
+  return { gigabytes: { sizes: [...new Set(sizes)], ...usual } };
 }
 
 function keeperIn(fields: Fields, { offers }: Offered): Pick<ResourceType, "keeper"> {

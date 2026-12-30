@@ -80,6 +80,15 @@ export function noProject(world: World): Obstacle | undefined {
 export const typeChoices = (types: Iterable<Type>) =>
   [...types].map(({ id, name, hint }) => ({ value: id, text: name, hint }));
 
+export const noType = (kind: "component" | "resource") => (world: World) =>
+  noProject(world) ??
+  (world.description[`${kind}Types`].size > 0
+    ? undefined
+    : {
+        title: `The platform has no type of ${kind} yet`,
+        text: `Each one is a file in Git, in types/${kind}s. To have one, ${askPlatform}.`,
+      });
+
 export function typeNamed<T extends Type>(types: ReadonlyMap<string, T>, id: string): T {
   const found = types.get(id);
   if (!found) throw new Error(`No type is called ${id}`);

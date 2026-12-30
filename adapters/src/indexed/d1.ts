@@ -70,7 +70,7 @@ export interface Kept {
 }
 
 const tables = [
-  `CREATE TABLE IF NOT EXISTS files_1 (
+  `CREATE TABLE IF NOT EXISTS files_2 (
     place TEXT PRIMARY KEY, revision TEXT NOT NULL, documents TEXT NOT NULL,
     repositories TEXT NOT NULL
   ) WITHOUT ROWID`,
@@ -150,12 +150,12 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
 
   const writeFiles = ({ revision, documents, repositories }: KeptFiles, askedAt: number) =>
     ask(
-      `INSERT INTO files_1 (place, revision, documents, repositories)
+      `INSERT INTO files_2 (place, revision, documents, repositories)
       SELECT ?1, ?2, ?3, ?4 WHERE ${isLast("?5")}
       ON CONFLICT (place) DO UPDATE SET revision = excluded.revision,
         documents = excluded.documents, repositories = excluded.repositories
-      WHERE excluded.revision <> files_1.revision OR excluded.documents <> files_1.documents
-        OR excluded.repositories <> files_1.repositories`,
+      WHERE excluded.revision <> files_2.revision OR excluded.documents <> files_2.documents
+        OR excluded.repositories <> files_2.repositories`,
       revision,
       JSON.stringify([...documents]),
       JSON.stringify(repositories),
@@ -261,7 +261,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
   return {
     async read() {
       const [files, states] = await run([
-        ask("SELECT revision, documents FROM files_1 WHERE place = ?1"),
+        ask("SELECT revision, documents FROM files_2 WHERE place = ?1"),
         ask("SELECT triedAt, readAt, movedAt, works FROM state_2 WHERE place = ?1"),
       ]);
       const [file] = (files?.results ?? []) as { revision: string; documents: string }[];
@@ -307,7 +307,7 @@ export function keptInD1(database: Database, place: string, tell?: Tell): Kept {
     },
     async before() {
       const [files, list, open] = await run([
-        ask("SELECT revision, repositories FROM files_1 WHERE place = ?1"),
+        ask("SELECT revision, repositories FROM files_2 WHERE place = ?1"),
         askForList(),
         ask("SELECT change, repository FROM changes_1 WHERE place = ?1 AND isOpen = 1"),
       ]);

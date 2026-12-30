@@ -4,7 +4,6 @@ import { lower } from "./words.ts";
 
 export interface Needs {
   types: readonly Type[];
-  likely?: readonly Type[];
   stayHome?: boolean;
   devices?: boolean;
   image?: boolean;
@@ -74,7 +73,7 @@ export function whereItRuns(platform: Platform, needs: Needs): Where {
     .filter((place) => !obstacle(place, needs))
     .map((place) => ({
       place,
-      cost: costAt(place, needs.likely ?? needs.types) + (needs.extra?.(place) ?? 0),
+      cost: costAt(place, needs.types) + (needs.extra?.(place) ?? 0),
     }))
     .sort((a, b) => rank(a.place) - rank(b.place) || a.cost - b.cost)
     .map(({ place, cost }, index) => ({ place, cost, why: why(place, cost, index === 0) }));

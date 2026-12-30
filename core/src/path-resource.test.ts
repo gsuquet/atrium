@@ -290,3 +290,36 @@ it("offers the sizes of the file of the type, and asks for none when it has none
   expect(without.question("size")).toBeUndefined();
   expect(without.written?.[newDatabase]).toEqual({ type: "database", runs: "cloud" });
 });
+
+it("refuses a size of the file of the type that nothing can hold", () => {
+  const database = "types/resources/database.yaml";
+  const settings = { gigabytes: { sizes: [50, 2] } };
+  const places = { cloud: { cost: 0, largest: 5 } };
+  const { fault } = prepareAs(
+    "lea",
+    "resource",
+    { ...asked, size: "50" },
+    { [database]: { ...documentOf(database), settings, places } },
+  );
+  expect(fault("size")).toBe("One holds 5 GB at most. Choose a smaller size.");
+});
+
+it.each(["component", "resource"] as const)("says so when no type of %s exists", (path) => {
+  const without = Object.fromEntries(Object.keys(typesAt({})).map((file) => [file, undefined]));
+  expect(
+    prepareAs(
+      "sam",
+      path,
+      {},
+      {
+        ...without,
+        "projects/atrium/components/atrium.yaml": undefined,
+        "projects/shop/project.yaml": homeShop,
+        "projects/shop/components/orders.yaml": undefined,
+        "projects/shop/components/storefront.yaml": undefined,
+        "projects/shop/resources/shop-db.yaml": undefined,
+        "projects/shop/endpoints/shop.example.com.yaml": undefined,
+      },
+    ).obstacle,
+  ).toMatchObject({ title: `The platform has no type of ${path} yet` });
+});

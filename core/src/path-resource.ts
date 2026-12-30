@@ -9,7 +9,7 @@ import {
   connection,
   costRow,
   namesOf,
-  noProject,
+  noType,
   retireWay,
   typeChoices,
   typeNamed,
@@ -94,7 +94,7 @@ export const resource: Path = {
   name: "Add a resource",
   gives: "Storage your components can use",
   group: "Create",
-  missing: noProject,
+  missing: noType("resource"),
   plan(world, ask) {
     const project = askProject(world, ask);
     const components = world.components.filter((one) => one.project === project.name);

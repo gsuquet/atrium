@@ -164,3 +164,24 @@ it("gives the reason and the cost of each place apart", () => {
     },
   ]);
 });
+
+it("tells the price of the first type that each place offers", () => {
+  const page = {
+    name: "Page",
+    hint: "It only shows.",
+    order: 1,
+    answers: true,
+    places: { cloud: { cost: 1 } },
+  };
+  const changes = { "types/components/a-page.yaml": page };
+  const { question } = prepareAs("sam", "project", { name: "garden" }, changes);
+  const costs = question("place")?.choices?.map(({ value, cost }) => [value, cost]);
+  expect(costs).toContainEqual([
+    "cloud",
+    "€0 while it is empty, about €1 a month with a first component",
+  ]);
+  expect(costs).toContainEqual([
+    "paid",
+    "€0 while it is empty, about €3 a month with a first component",
+  ]);
+});

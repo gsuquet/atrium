@@ -177,7 +177,7 @@ one.
 * **Every page says that GitHub does not answer.** If the log of the Worker has `"doing":"index"`, it is the database
   that does not answer, and the `fault` says why. On the free plan, all databases of the account together may read 5 million
   rows a day. After that, nothing works until midnight UTC.
-* **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_1; DROP TABLE changes_1; DROP
+* **The index looks wrong.** Empty it in the console of the database: `DROP TABLE files_2; DROP TABLE changes_1; DROP
   TABLE lists_1; DROP TABLE versions_2; DROP TABLE state_2; DROP TABLE presses_1;`. The next page builds it again, with the changes in the last 200 pull
   requests.
 * **A change has no report.** The status says whether Cloudflare works. The log of the Worker has a
