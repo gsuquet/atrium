@@ -204,6 +204,15 @@ it("keeps the name that the previews of another component have", () => {
   expect(named("cart-previews", "cart")).toBe(
     "cart-previews is the name of the previews of cart. Choose another name.",
   );
+  const wrong = { [`${shop}/components/cart.yaml`]: { type: "service" } };
+  expect(
+    prepareAs(
+      "sam",
+      "component",
+      { ...answers, project: "atrium", name: "cart-previews" },
+      wrong,
+    ).fault("name"),
+  ).toContain("the previews of cart");
   expect(named("cart", "cart-previews")).toBe(
     "The previews of cart need the name cart-previews, which exists already. Choose another name.",
   );

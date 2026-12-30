@@ -173,7 +173,7 @@ export function takenName(world: World, name: string): string | undefined {
   const { components, resources, taken } = world.description;
   const thing = components.get(name) ?? resources.get(name);
   const previewed = name.endsWith(previewsEnd) ? name.slice(0, -previewsEnd.length) : "";
-  if (components.has(previewed)) {
+  if (taken.has(previewed) && !resources.has(previewed)) {
     return `${name} is the name of the previews of ${previewed}. Choose another name.`;
   }
   return takenText(name, taken.has(name), thing?.retired && world.mayLook(thing.project));
