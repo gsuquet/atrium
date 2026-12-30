@@ -106,7 +106,7 @@ function OtherWays() {
         The CLI tells which tools Atrium talks to, and whether they work. You build it from the
         repository of Atrium.
       </p>
-      <Command>{`ATRIUM_URL=${location.origin} atrium status`}</Command>
+      <Command>{`export ATRIUM_URL=${location.origin} && atrium status`}</Command>
     </Fold>
   );
 }

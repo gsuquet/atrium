@@ -2,10 +2,10 @@ import { createCloudflareWorkers } from "@atrium/adapters/cloudflare-workers";
 import type { MergedChange } from "@atrium/core";
 import { expect, it } from "vitest";
 import limits from "../../limits.json" with { type: "json" };
+import { processorTimeOf } from "./processor-time.test-support.ts";
 
 const workers = 40;
 const changes = 100;
-const runs = 31;
 const at = "2026-12-29T12:00:00Z";
 
 const otherFields = Object.fromEntries(
@@ -51,9 +51,8 @@ const merged = Array.from({ length: changes }, (_, made) => ({
 })) as unknown as MergedChange[];
 
 it("Delivery stays under the limits when every change has to be asked about", async () => {
-  const times: number[] = [];
   let calls = 0;
-  for (let run = 0; run < runs; run += 1) {
+  const { milliseconds, said } = await processorTimeOf(async () => {
     calls = 0;
     const delivery = createCloudflareWorkers({
       account: "account",
@@ -64,15 +63,12 @@ it("Delivery stays under the limits when every change has to be asked about", as
         return new Response(answerTo(url));
       },
     });
-    const start = process.cpuUsage();
-    await delivery.works();
-    await delivery.progress(merged);
-    const { user, system } = process.cpuUsage(start);
-    times.push((user + system) / 1000);
-  }
-  times.sort((one, other) => one - other);
-  const milliseconds = times[(runs - 1) / 2] ?? Number.POSITIVE_INFINITY;
-  console.log(`Delivery: ${calls} calls to Cloudflare, ${milliseconds.toFixed(1)} ms`);
+    return async () => {
+      await delivery.works();
+      await delivery.progress(merged);
+    };
+  });
+  console.log(`Delivery: ${calls} calls to Cloudflare, ${said}`);
   expect(calls).toBeLessThanOrEqual(limits.deliveryCallsToCloudflare);
   expect(milliseconds).toBeLessThanOrEqual(limits.deliveryProcessorMilliseconds);
 });

@@ -276,6 +276,19 @@ describe("Atrium with its own key", () => {
     expect(github.keysGiven).toEqual([]);
   });
 
+  it("lets a terminal in by its pass alone, and hands its session to nobody", async () => {
+    const { github, lines, all, as } = await start();
+    const worker = (await import("../src/worker.ts")).default;
+    const ask = async (pass?: string) => {
+      const request = send("me", undefined, "Bearer oauth:a-session");
+      if (pass) request.headers.set("Cf-Access-Jwt-Assertion", pass);
+      return worker.fetch(request, all as never);
+    };
+    expect((await ask()).status).toBe(401);
+    expect(await (await ask(await as("lea@example.com"))).json()).toMatchObject({ name: "lea" });
+    expect(JSON.stringify([github.keysGiven, lines])).not.toContain("a-session");
+  });
+
   it("lets in nobody that the platform gave no name", async () => {
     const { askWith, as } = await start();
     const answer = await askWith(await as("kim@example.com"), "projects");

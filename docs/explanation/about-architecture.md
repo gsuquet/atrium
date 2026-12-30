@@ -148,6 +148,11 @@ new CLI. It counts as a person only when it reads from a terminal and writes to 
 and gives the command and the page where a person can press. A terminal cannot use a passkey, so when a
 change needs one, the CLI gives the page instead of saving it.
 
+To sign in, the CLI asks Atrium where its sign-in service is, and you confirm there in your browser. The CLI knows no
+tool: it speaks OAuth, as any program does. It keeps only a session, in the keychain of the computer: what opens
+Atrium goes only to that Atrium, and what renews it only to the sign-in service. [Decision
+13](../decisions/0013-the-terminal-gets-a-session-of-its-own.md) says why.
+
 Eight paths exist: Start a project, Add a component, Add a resource, Open an endpoint, Put it live, Go back a version,
 Change who can reach it and Retire something. Bring it back is the undo of the last one, and is listed only when
 something can come back. Put it live and Go back a version work where each branch has a preview.

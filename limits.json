@@ -9,6 +9,7 @@
     "best-practices": 100,
     "performance": 95
   },
+  "referenceProcessorMilliseconds": 4,
   "routeCallsToGitHub": 9,
   "routeProcessorMilliseconds": 10,
   "routeRowsReadFromIndex": 60,
