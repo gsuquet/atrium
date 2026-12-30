@@ -1,7 +1,8 @@
 import { setTimeout } from "node:timers/promises";
-import { deploymentIn, passOf, whyNotLive } from "./deployment.ts";
+import { passOf, versionIn, whyNotLive } from "./deployment.ts";
 
-const { address, version } = deploymentIn(process.env.DEPLOYED ?? "");
+const { ATRIUM_URL: address = "", DEPLOYED: said = "" } = process.env;
+const version = versionIn(said);
 const why = await whyNotLive({
   ask: (path) =>
     fetch(new URL(path, address), {

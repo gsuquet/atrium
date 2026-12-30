@@ -13,11 +13,10 @@ export function passOf({
   return id && secret ? { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret } : {};
 }
 
-export function deploymentIn(said: string): { address: string; version: string } {
-  const address = /[\w.-]+\.workers\.dev/.exec(said)?.[0];
+export function versionIn(said: string): string {
   const version = /Current Version ID: ([\w-]+)/.exec(said)?.[1];
-  if (!address || !version) throw new Error("Wrangler gave no version or no workers.dev address");
-  return { address: `https://${address}`, version };
+  if (!version) throw new Error("Wrangler gave no version");
+  return version;
 }
 
 async function whyNotYet({ ask, version }: Look): Promise<string | undefined> {

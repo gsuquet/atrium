@@ -52,16 +52,11 @@ so check that one yourself.
 
 ## Let people sign in
 
-1. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open the Worker `atrium`, then
-   its **Access** tab, and select **Protect this Worker behind Access** for **All traffic**.
-2. Let in only the e-mail addresses of the people you know. Ask for a second factor in the sign-in service itself.
-3. In **Zero Trust**, open the application that this made, and copy its **Application Audience (AUD) tag**. The team
-   domain is `https://<your team>.cloudflareaccess.com`.
-4. Let the deployment look at a new version, or it takes each one back. In **Zero Trust**, create a **service token**, and add a
-   policy to the application with the action **Service Auth** that includes this token. Then add its two parts to
-   the environment `production` of this repository on GitHub, as the secrets `ACCESS_CLIENT_ID` and `ACCESS_CLIENT_SECRET`. The
-   token passes Access, but Atrium itself does not let it in. It ends after the time that you choose, one year unless you
-   say otherwise.
+The Terraform of `gitops-tenants` already put a sign-in in front of Atrium.
+
+1. Say in its file of the address who may come in. Ask for a second factor in the sign-in service itself.
+2. Copy the **Application Audience (AUD) tag** of the sign-in of this address: the summary of the Terraform run shows it.
+   The team domain is `https://<your team>.cloudflareaccess.com`.
 
 The deployment cannot sign in, so it does not see a wrong team domain or AUD tag, nor a wrong key of the App. **Try it** below
 does.
@@ -70,10 +65,10 @@ Groups are used only when the sign-in service behind Access gives a claim called
 of that service in Zero Trust. Access cuts claims above about 1 KB, so with many groups a person can miss some rights.
 They never get more.
 
-## Create the two databases
+## Find the two databases
 
-In the dashboard, open **Storage & databases**, then **D1**. Create a database called `atrium-passkeys` and one called
-`atrium-index`, and copy the ID of each. Atrium makes the tables itself.
+The Terraform of `gitops-tenants` made the databases `atrium-passkeys` and `atrium-index`. The summary of its run shows
+the ID of each. Atrium makes the tables itself.
 
 The index is a copy of what is in Git, so you never need a backup of it. It is a database of its own because you can
 delete everything in it, and must never do that with the passkeys.
@@ -141,7 +136,8 @@ To put the versions of a component live as well, go on with
 
 This is a choice: without it, everything works in a browser, and `atrium` in a terminal cannot sign in. Cloudflare
 calls it Managed OAuth, and it is in beta. No terminal has signed in to a real Atrium yet, so try it before you count
-on it.
+on it. Terraform owns this sign-in, and may undo what you change by hand. After the next run of `gitops-tenants`, look
+whether the settings below are still there.
 
 1. Ask everybody who signs in to add a passkey first, under **You**. Until then, whoever has their session, from a
    browser or a terminal, can add their own.
@@ -154,7 +150,7 @@ on it.
 5. Try it, then open Atrium in a private window: it still has to ask you to sign in.
 
     ```sh
-    export ATRIUM_URL=https://atrium.<your subdomain>.workers.dev
+    export ATRIUM_URL=https://atrium.example.com
     atrium sign-in
     atrium status
     ```
@@ -167,7 +163,7 @@ one.
 
 * **Somebody took over Atrium, or its private key.** [Suspend the App](https://github.com/settings/installations) on GitHub: this
   stops it at once. Then generate another private key, delete the old one, and undo the changes in Git.
-* **Every new version is taken back.** The service token of the deployment may have ended: refresh it in **Zero Trust**.
+* **Every new version is taken back.** The service token of the deployment may have ended: make a new one with the Terraform of `infra`, and put it in the secrets of `production`.
 * **Atrium says "Sign in first" to everybody.** The team domain or the AUD tag is wrong.
 * **Atrium cannot save.** The log of the Worker says why. If it says that the repository must merge by itself, a rule is
   missing.
@@ -190,7 +186,7 @@ one.
 * **Somebody lost a computer with a session.** In **Zero Trust**, open **Team & Resources**, then **Users**, and
   revoke the sessions of that person. Then check that the terminal has to sign in again: Cloudflare does not say that
   this ends the session of a terminal too. To be sure, switch off **Managed OAuth**.
-* **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
+* **Somebody leaves.** Take them out of the sign-in, where Git says who may come in, and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:
   `DELETE FROM passkeys WHERE person = 'lea'`. They add a new first one.

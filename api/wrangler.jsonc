@@ -16,6 +16,7 @@
       "invocation_logs": false
     }
   },
+  "preview_urls": false,
   "previews": {},
   "triggers": {
     "crons": [
@@ -28,5 +29,5 @@
   "version_metadata": {
     "binding": "VERSION"
   },
-  "workers_dev": true
+  "workers_dev": false
 }
