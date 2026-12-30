@@ -1445,7 +1445,11 @@ describe("a project with the name of a deleted one", () => {
 
   it("marks a new sign-in like its Worker while the start cannot be read", async () => {
     const cloudflare = new ExampleCloudflare({
-      workers: [{ name: "storefront", project: "shop", started: now }],
+      workers: [
+        { name: "api", project: "shop", started: before },
+        { name: "storefront", project: "shop", started: now },
+      ],
+      domains: [{ address: "old.example.com", worker: "storefront" }],
     });
     const wrong = {
       ...withFile(project, { started: "x" }),

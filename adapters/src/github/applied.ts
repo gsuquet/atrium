@@ -126,10 +126,11 @@ export function appliedBy(ask: Ask, repository: string, { name: job, whyFailed }
         const outcomes = new Map(
           after(place).map((run) => [run, outcomeFor(change, run, told.get(run.id))]),
         );
+        const own = runs[place] ?? [];
         const isNamed = [...outcomes.keys()].some(({ id }) =>
           told.get(id)?.failed.includes(change.pressed.project),
         );
-        const isOver = isNamed || (runs[place] ?? []).length > 0;
+        const isOver = (isNamed || own.length > 0) && own.every((run) => newest.has(run));
         const progress = progressAfter(outcomes, isOver, whyFailed);
         return progress ? [[change.id, progress] as const] : [];
       }),

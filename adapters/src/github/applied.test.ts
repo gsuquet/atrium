@@ -202,6 +202,17 @@ describe("What the job tells about each project", () => {
     expect(calls() - before).toBe(2);
   });
 
+  it("gives no report about a change whose own run is too long ago to read", async () => {
+    const { github, progressOf, push } = start();
+    const commit = push();
+    ends(github, "SUCCESS", { failed: [], waits: [] });
+    for (let later = 0; later < 21; later += 1) {
+      push();
+      for (let run = 0; run < 5; run += 1) ends(github, "FAILURE", { failed: ["shop"], waits: [] });
+    }
+    expect(await progressOf(commit)).toBeUndefined();
+  });
+
   it("goes by how the job ended when it told nothing that Atrium understands", async () => {
     const { github, progressOf, push } = start();
     const commit = push();

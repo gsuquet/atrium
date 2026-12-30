@@ -18,9 +18,9 @@ const failed: Progress = {
   stillRuns: true,
 };
 
-const merged = (id: string, at = begins): MergedChange => {
+const merged = (id: string, at = begins, things: string[] = [id]): MergedChange => {
   const time = new Date(at).toISOString();
-  const pressed = { by: "sam", at: time, project: "garden", things: [] } as unknown as Pressed;
+  const pressed = { by: "sam", at: time, project: "garden", things } as unknown as Pressed;
   return { id, pressed, state: "merged", at: time, revision: `r${id}` };
 };
 
@@ -154,7 +154,7 @@ describe("What a page knows about delivery", () => {
 });
 
 describe("The refresh of delivery", () => {
-  it("asks once about all merged changes, then about those of the last week that do not work yet", async () => {
+  it("asks once about all merged changes, then about those that do not work yet", async () => {
     const waiting: Change = { ...merged("3"), state: "checking" };
     const long = merged("4", begins - 8 * day);
     const nearly = merged("5", begins - 6 * day);
@@ -164,9 +164,9 @@ describe("The refresh of delivery", () => {
     await refresh();
     expect(asked.map((ids) => ids.sort())).toEqual([
       ["1", "2", "4", "5"],
-      ["2", "5"],
+      ["2", "4", "5"],
     ]);
-    told.set("5", works);
+    told.set("4", works).set("5", works);
     told.set("2", works);
     await refresh();
     await refresh();
@@ -191,6 +191,37 @@ describe("The refresh of delivery", () => {
     wait(8 * day);
     await refresh();
     expect(asked.at(-1)).toEqual(["1"]);
+  });
+
+  it.each<[Progress["state"], Progress]>([
+    ["failed", failed],
+    ["starting", { state: "starting" }],
+  ])("does not take what undid a change that was %s for its success", async (_, before) => {
+    const opens = merged("1", begins, ["shop.example.com"]);
+    const closes = merged("2", begins + minute, ["shop.example.com", "storefront"]);
+    const { told, refresh, asked, database } = await start(opens);
+    told.set("1", before);
+    await refresh();
+    await keptInD1(database.kept, place).keep({
+      ...{ askedAt: begins + minute, isWhole: true, works: true, isMoving: false, gone: [] },
+      changes: [closes, opens].map((change) => ({ change, isOpen: false })),
+    });
+    told.set("1", works).set("2", works);
+    await refresh();
+    expect(asked.at(-1)).toEqual(["2"]);
+    const { told: all } = await keptDeliveryInD1(database.kept, place).read();
+    expect(all.get("1")?.progress).toEqual(before);
+  });
+
+  it("still asks about a change that is applied while the next one goes in", async () => {
+    const { told, refresh, asked } = await start(
+      merged("2", begins + minute, ["shop"]),
+      merged("1", begins, ["shop"]),
+    );
+    told.set("1", building);
+    await refresh();
+    await refresh();
+    expect(asked.at(-1)).toEqual(["2", "1"]);
   });
 
   it("never takes back that a change works", async () => {

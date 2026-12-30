@@ -88,15 +88,24 @@ const mostTold = 500;
 
 const isMoving = ({ state }: Progress) => state === "building" || state === "starting";
 
+const replaces = (later: MergedChange, { pressed }: MergedChange) =>
+  later.repository === undefined &&
+  later.pressed.project === pressed.project &&
+  pressed.things.every((thing) => later.pressed.things.includes(thing));
+
 export function createIndexedDelivery({ source, kept, behind, now = Date.now }: DeliverySetting) {
   async function refresh(): Promise<void> {
     const askedAt = now();
     const { told, merged } = await kept.before();
-    const changes = merged.filter(({ id, at, repository }) => {
-      const progress = told.get(id)?.progress;
+    const changes = merged.filter((change, index) => {
+      const progress = told.get(change.id)?.progress;
       if (progress?.state === "works") return false;
-      const isNew = told.size === 0 || askedAt - Date.parse(at) <= askedFor;
-      return isNew || (progress && (repository === undefined || isMoving(progress)));
+      if (change.repository === undefined) {
+        const isApplying = !progress || progress.state === "building";
+        return isApplying || !merged.slice(0, index).some((later) => replaces(later, change));
+      }
+      const isNew = told.size === 0 || askedAt - Date.parse(change.at) <= askedFor;
+      return isNew || (progress !== undefined && isMoving(progress));
     });
     const [works, found] = await Promise.all([
       source.works().catch(() => false),
