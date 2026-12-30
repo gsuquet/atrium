@@ -30,7 +30,7 @@ jobs:
       contents: read
     environment:
       name: production
-      url: ${{ steps.live.outputs.deployment-url }}
+      url: ${{ vars.ATRIUM_URL }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,16 +60,22 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           command: deploy --config api/wrangler.jsonc --tag ${{ github.sha }}
 
+      - name: Say that nobody looks at the new version
+        if: vars.ATRIUM_URL == ''
+        run: echo "::warning::Nobody looked whether the new version answers, because the variable ATRIUM_URL is not set"
+
       - name: Look whether the new version answers
         id: look
+        if: vars.ATRIUM_URL != ''
         env:
           ACCESS_CLIENT_ID: ${{ secrets.ACCESS_CLIENT_ID }}
           ACCESS_CLIENT_SECRET: ${{ secrets.ACCESS_CLIENT_SECRET }}
+          ATRIUM_URL: ${{ vars.ATRIUM_URL }}
           DEPLOYED: ${{ steps.live.outputs.command-output }}
         run: node checks/deployed.ts
 
       - name: Go back to the version before
-        if: always() && steps.live.outcome == 'success' && steps.look.outcome != 'success'
+        if: always() && vars.ATRIUM_URL != '' && steps.live.outcome == 'success' && steps.look.outcome != 'success'
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         env:
           WRANGLER_SEND_METRICS: "false"

@@ -2,26 +2,22 @@ import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
 import deploy from "../../../.github/workflows/deploy.yml?raw";
 import preview from "../../../.github/workflows/preview.yml?raw";
-import { deploymentIn, passOf, whyNotLive } from "../../../checks/deployment.ts";
+import { requestTo, versionIn, whyNotLive } from "../../../checks/deployment.ts";
 import settings from "../../wrangler.jsonc?raw";
 import { start } from "../example-atrium.test-support.ts";
 
 const said = `Uploaded atrium (2.10 sec)
 Deployed atrium triggers (0.52 sec)
-  https://atrium.sam.workers.dev
   schedule: */5 * * * *
 Current Version ID: 1b2c-3d`;
 
 describe("What Wrangler says", () => {
-  it("names the version and its address on workers.dev", () => {
-    expect(deploymentIn(said)).toEqual({
-      address: "https://atrium.sam.workers.dev",
-      version: "1b2c-3d",
-    });
+  it("names the version", () => {
+    expect(versionIn(said)).toBe("1b2c-3d");
   });
 
-  it.each(["workers.dev", "Version ID"])("does not pass without %s", (missing) => {
-    expect(() => deploymentIn(said.replace(missing, ""))).toThrow("Wrangler");
+  it("does not pass without a version", () => {
+    expect(() => versionIn("Uploaded atrium (2.10 sec)")).toThrow("Wrangler");
   });
 });
 
@@ -59,11 +55,22 @@ describe("The look at a new version", () => {
   });
 
   it("shows Cloudflare Access the pass of the build, when there is one", () => {
-    expect(passOf({ ACCESS_CLIENT_ID: "id", ACCESS_CLIENT_SECRET: "secret" })).toEqual({
-      "CF-Access-Client-Id": "id",
-      "CF-Access-Client-Secret": "secret",
+    const ATRIUM_URL = "https://atrium.example.com";
+    const init = { headers: { Authorization: "Bearer key" } };
+    const both = { ATRIUM_URL, ACCESS_CLIENT_ID: "id", ACCESS_CLIENT_SECRET: "secret" };
+    const request = requestTo("/api/v1/status", both, init);
+    expect(request.url).toBe("https://atrium.example.com/api/v1/status");
+    expect(Object.fromEntries(request.headers)).toEqual({
+      authorization: "Bearer key",
+      "cf-access-client-id": "id",
+      "cf-access-client-secret": "secret",
     });
-    expect(passOf({ ACCESS_CLIENT_ID: "id" })).toEqual({});
+    const half = requestTo("/", { ATRIUM_URL, ACCESS_CLIENT_ID: "id" });
+    expect(Object.fromEntries(half.headers)).toEqual({});
+  });
+
+  it("does not follow Cloudflare Access to its sign-in page", () => {
+    expect(requestTo("/", { ATRIUM_URL: "https://atrium.example.com" }).redirect).toBe("manual");
   });
 
   it("waits until the new version answers instead of the old one", async () => {
@@ -111,7 +118,7 @@ interface Step {
 
 interface Job {
   if: string;
-  environment: { name: string };
+  environment: { name: string; url: string };
   steps: Step[];
 }
 
@@ -135,6 +142,14 @@ describe("The workflow that puts Atrium live", () => {
       concurrency: { "cancel-in-progress": false },
     });
     expect(job.environment.name).toBe("production");
+    expect(job.environment.url).toContain("vars.ATRIUM_URL");
+  });
+
+  it("says that nobody looked, and takes nothing back, while Atrium has no address", () => {
+    const [warn, look] = job.steps.slice(-3);
+    expect(warn).toMatchObject({ if: "vars.ATRIUM_URL == ''" });
+    expect(warn?.run).toContain("::warning::");
+    expect(look).toMatchObject({ if: "vars.ATRIUM_URL != ''" });
   });
 
   it("marks the version with its commit, looks at it, and goes back when it does not answer", () => {
@@ -146,7 +161,7 @@ describe("The workflow that puts Atrium live", () => {
     expect(look?.run).toBe("node checks/deployed.ts");
     expect(look?.env?.DEPLOYED).toContain("steps.live.outputs.command-output");
     expect(back?.if).toBe(
-      "always() && steps.live.outcome == 'success' && steps.look.outcome != 'success'",
+      "always() && vars.ATRIUM_URL != '' && steps.live.outcome == 'success' && steps.look.outcome != 'success'",
     );
   });
 });
@@ -172,8 +187,9 @@ it("has the settings that a deployment and a preview need", () => {
     name: "atrium",
     assets: { run_worker_first: ["/api/*"] },
     observability: { logs: { invocation_logs: false } },
+    preview_urls: false,
     previews: {},
     version_metadata: { binding: "VERSION" },
-    workers_dev: true,
+    workers_dev: false,
   });
 });
