@@ -1,9 +1,10 @@
 import type { Ask } from "./ask.ts";
-import type { Component, Project, ResourceType } from "./description.ts";
+import type { Component, Project } from "./description.ts";
 import { whoOwns } from "./owners.ts";
 import { type Obstacle, row } from "./path.ts";
 import type { PlaceAnswer, Where } from "./places.ts";
 import type { Pressed, Row, Undo, Way } from "./ports.ts";
+import type { Type } from "./types.ts";
 import { lower, monthly } from "./words.ts";
 import type { World } from "./world.ts";
 
@@ -74,6 +75,15 @@ export function noProject(world: World): Obstacle | undefined {
     text: "Everything lives in a project. You have none yet.",
     way: way("Start a project", "project"),
   };
+}
+
+export const typeChoices = (types: Iterable<Type>) =>
+  [...types].map(({ id, name, hint }) => ({ value: id, text: name, hint }));
+
+export function typeNamed<T extends Type>(types: ReadonlyMap<string, T>, id: string): T {
+  const found = types.get(id);
+  if (!found) throw new Error(`No type is called ${id}`);
+  return found;
 }
 
 export const canComeBack = (world: World, { retired }: Pick<Project, "retired">) =>
@@ -159,16 +169,6 @@ export const runsRow = ({ place }: PlaceAnswer): Row =>
   place.home ? row("Runs", place.name) : row("Runs on", place.name);
 
 export const costRow = (cost: number): Row => row("Cost", monthly(cost));
-
-export const suffixes: Record<ResourceType, string> = {
-  database: "db",
-  "file-storage": "files",
-  queue: "queue",
-  cache: "cache",
-  "event-stream": "events",
-  analytics: "analytics",
-  "git-storage": "git",
-};
 
 const previewsEnd = "-previews";
 

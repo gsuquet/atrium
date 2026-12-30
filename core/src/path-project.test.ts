@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Document } from "./documents.ts";
-import { shop } from "./example.test-support.ts";
+import { everyOffer, shop, typesAt } from "./example.test-support.ts";
 import {
   type Changes,
   documentOf,
@@ -133,7 +133,10 @@ it("says why no place can hold it", () => {
     "lea",
     "project",
     { name: "garden", home: "yes" },
-    { "platform.yaml": { ...platform, places: { cloud: cloud ?? {} } } },
+    {
+      "platform.yaml": { ...platform, places: { cloud: cloud ?? {} } },
+      ...typesAt({ cloud: everyOffer.cloud }),
+    },
   );
   expect(obstacle?.text).toContain("Cloudflare: it would leave your home.");
 });

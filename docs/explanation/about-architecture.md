@@ -68,8 +68,8 @@ repository holds the key that changes Cloudflare, and its job makes changes only
 `CLOUDFLARE_CHANGES` is `true`.
 [Decision 15](../decisions/0015-the-platform-works-without-atrium.md) says why.
 
-The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
-and what it costs are written in `platform.yaml`, in Git.
+The core does not know Cloudflare or Google Cloud either. The places where something can run are written in
+`platform.yaml`, and what each one offers and costs in the files of the types, in Git.
 
 ## Who keeps the data
 
@@ -78,43 +78,62 @@ a provider.
 [Decision 9](../decisions/0009-the-platform-chooses-the-provider.md) says why. Atrium takes the place in this order:
 
 1. At home, when the project stays at home.
-2. The place that `resources` names for this kind of storage. A project then gets only its sizes and its language.
+2. The place that the type names as its `keeper`. A project then gets only its sizes and its language.
 3. Otherwise the place where the components that use it run, or that of the project when they run in several, then the
    cheapest one. Home comes last, unless `first` is `home`.
 
 Without a named place, it passes over those that do not speak the language that the code needs, or cannot hold the size.
-When there are several languages, Atrium asks, and never guesses. All this is in `platform.yaml`. An offer is a price a
-month, or a price with what else there is to know:
+When there are several languages, Atrium asks, and never guesses.
+
+## What a type says
+
+The core knows no type by name. Each one is a file of the platform, `types/components/<type>.yaml` or
+`types/resources/<type>.yaml`, with everything that Atrium has to know about it. A new type is a new file.
+[Decision 17](../decisions/0017-each-type-is-a-file.md) says why.
 
 ```yaml
+apiVersion: platform.gsuquet.com/v1alpha1
+kind: ResourceType
+metadata:
+  name: database
 spec:
-  resources:
-    file-storage: cloudflare
+  name: Database
+  hint: For data your components read and change.
+  order: 1
+  suffix: db
+  settings:
+    gigabytes:
+      sizes: [1, 5, 20]
+      usual: 1
   places:
     cloudflare:
-      name: Cloudflare
-      backups: true
-      offers:
-        web-app: 0
-        file-storage: { cost: 0, backups: false }
-        database: { cost: 0, largest: 0.5, speaks: SQLite }
+      cost: 0
+      largest: 0.5
+      speaks: SQLite
+      makes: d1
 ```
 
 | Field | What it says |
 |---|---|
-| `resources.<type>` | The place that keeps new storage of this type. Without it, Atrium chooses |
-| `cost` | The price of one, each month |
-| `largest` | The most gigabytes that one can hold. Without it, Atrium offers 1, 5 and 20 GB |
-| `speaks` | What the code needs to talk to it, such as `PostgreSQL`. A project sees this word. When one place has it for a type, every place that offers this type needs it |
-| `backups` | Whether this kind is backed up, when it differs from the place |
+| `name`, `hint`, `order` | What people read when they choose a type, and in which order |
+| `answers` | For a component: whether something can call it, so that an endpoint can lead to it |
+| `suffix` | For a resource: the end of the name of a new one, such as `shop-db` |
+| `loss` | For a resource: what can be lost. Without it, the type keeps data: it counts in the limit and is kept for a while after it is retired |
+| `keeper` | For a resource: the place that keeps each new one. Without it, Atrium chooses |
+| `settings.gigabytes` | For a resource: the `sizes` to choose from, and the `usual` one of storage that is made together with a component. Without `usual`, Atrium does not make it that way. Without `gigabytes`, it asks for no size |
+| `places.<place>.cost` | The price of one there, each month. A place that is not in the list does not offer the type |
+| `places.<place>.largest` | The most gigabytes that one can hold there |
+| `places.<place>.speaks` | What the code needs to talk to it, such as `PostgreSQL`. A project sees this word. When one place has it, every place of the type needs it |
+| `places.<place>.backups` | Whether it is backed up there, when it differs from the place |
+| `places.<place>.makes` | What makes it there, for the tool that does. Atrium does not read it |
 
-`resources` counts for new storage only. What exists stays where its file says, in `runs`, because its data is there. To
+`keeper` counts for new storage only. What exists stays where its file says, in `runs`, because its data is there. To
 stop new storage at a place, name another one and leave the offer: storage whose offer is gone counts as free.
 
 What only one provider needs is in the file of a resource, under `provider` and the name of that provider. Atrium keeps
 it as it is and never reads it. For example, a database that runs elsewhere says there how Cloudflare reaches it. Atrium
-cannot write that. So when a place offers databases that are only made by hand, name another place in
-`resources.database`, and Atrium never chooses it.
+cannot write that. So when a place offers databases that are only made by hand, name another place as the `keeper` of
+the type, and Atrium never chooses it.
 [Decision 16](../decisions/0016-a-type-for-each-need-not-for-each-product.md) says why.
 
 ## The life of a path
@@ -234,19 +253,22 @@ tests.
 
 ## Where everything is kept
 
-Git holds the truth: `infra` for the clusters, their add-ons and the types, `gitops-tenants` for the projects. Atrium
+Git holds the truth: `infra` for the clusters and their add-ons, `gitops-tenants` for the platform, its
+types and the projects. Atrium
 keeps an index of it, so that a page never waits for Git, and can build that index again. Values of secrets pass
 through Atrium once, to the secret store, and are never written to a commit or a log.
 
 | File in Git | What it holds |
 |---|---|
-| `platform.yaml` | The places with what they offer and cost, and whether they make backups, who keeps new storage (`resources`), the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
+| `platform.yaml` | The places, and whether they make previews and backups, the domains, the addresses that nobody can take (`reserved`), the limits, how long retired data is kept |
+| `types/components/<type>.yaml`, `types/resources/<type>.yaml` | What a type is, which places offer it and at what price |
 | `groups/<group>.yaml` | The limits of what the group owns together, and whether its people run the platform |
 | `people/<person>.yaml` | An exception: limits of their own, or that they run the platform |
 | `projects/<project>/project.yaml` | The owner and the members, each a person or a group, the privacy, where it runs, when it started |
 | `projects/<project>/components/<component>.yaml` | The type, the repository or image, what it uses |
 | `projects/<project>/resources/<resource>.yaml` | The type, the size, and who keeps it (`runs`), written by Atrium. What only one provider needs (`provider`), written by hand |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
+| `projects/<project>/releases/<component>.yaml` | For a component on a cluster: the image that runs, with its version and its digest. Atrium checks the file, and does not write it yet |
 
 A project is a domain, in the sense of domain-driven design: what belongs together because it serves one purpose. It
 is named after the purpose, and an app is a component in it. [Decision 13](../decisions/0013-a-project-is-a-domain.md) says why, and how to
@@ -264,13 +286,14 @@ spec:
   openTo: internet
 ```
 
-The kind is Platform, Person, Group, Project, Component, Resource or Endpoint. It must fit the folder, and
+The kind is Platform, ComponentType, ResourceType, Person, Group, Project, Component, Resource, Endpoint or Release. It must fit the folder, and
 `metadata.name` must be the name in the path; the platform is called `platform`. The project of a component is only in
 its path. These files are not for a cluster: no cluster knows these kinds, and Argo CD must leave them alone. What runs,
 and how well, is never written in them, so they have no `status`.
 
 [Decision 5](../decisions/0005-one-file-for-each-thing.md) says why. A file that cannot be read stops the paths of its
-own project only, and Atrium names the file and its fault. A field with a typo, such as `limit` for `limits`, is a fault
+own project only, and Atrium names the file and its fault. When it is the file of a type, that holds for each project
+that has something of this type. A field with a typo, such as `limit` for `limits`, is a fault
 too; any other field that Atrium does not know is kept. It also stops what would cost its owner more, because their
 costs cannot be counted. When a project file does not even say who owns it, that holds for everyone with a limit.
 
@@ -302,7 +325,8 @@ leaves or changes team needs no commit. [Decision 7](../decisions/0007-people-ou
   projects together. A person without a file, and a group whose file names no limits, have the limits in
   `platform.yaml`.
 * Storage that keeps data counts in the limit until its data is deleted, so also while it is retired, alone or with its
-  project. Every type keeps data, except a queue, a cache and an event stream. Everything else stops counting when it is
+  project. A type keeps data unless its file says what can be lost (`loss`), as those of a queue,
+  a cache and an event stream do. Everything else stops counting when it is
   retired.
 * A group needs a file before it can own a project. Many tools let anybody make a group, and each one would bring a new
   limit.

@@ -14,7 +14,7 @@ const withFile = (file: Json, at = path) => new Map([...documents(), [at, file]]
 it("reads a file in the shape of a Kubernetes resource", () => {
   const { components, faults } = read(withFile(orders));
   expect(faults).toEqual([]);
-  expect(components.get("orders")).toMatchObject({ project: "shop", type: "service" });
+  expect(components.get("orders")).toMatchObject({ project: "shop", type: { id: "service" } });
 });
 
 it.each([
@@ -25,6 +25,9 @@ it.each([
   ["projects/garden/components/plants.yaml", "Component", "plants"],
   ["projects/garden/resources/plants-db.yaml", "Resource", "plants-db"],
   ["projects/garden/endpoints/garden.example.com.yaml", "Endpoint", "garden.example.com"],
+  ["projects/garden/releases/plants.yaml", "Release", "plants"],
+  ["types/components/service.yaml", "ComponentType", "service"],
+  ["types/resources/queue.yaml", "ResourceType", "queue"],
 ])("writes %s as a %s called %s", (file, kind, name) => {
   const made = { apiVersion, kind, metadata: { name }, spec: { note: "by hand" } };
   expect(filesOf({ [file]: { note: "by hand" } })).toEqual({ [file]: made });

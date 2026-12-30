@@ -6,7 +6,7 @@ Proposed in December 2026.
 one when it owns projects or runs the platform, and a person only as an exception, as
 [decision 7](0007-people-outside-git-rules-inside.md) says. Atrium adds or
 changes these files, keeps the fields it does not know, and never writes the settings of a tool. What the platform
-offers, and at what price, is one more file, `platform.yaml`. Something retired keeps its file, with a mark that says
+offers is in `platform.yaml` and in one file for each type, as [decision 17](0017-each-type-is-a-file.md) says. Something retired keeps its file, with a mark that says
 until when its data is kept.
 
 **The shape.** Each file looks like a Kubernetes resource: `apiVersion: platform.gsuquet.com/v1alpha1`, `kind`,

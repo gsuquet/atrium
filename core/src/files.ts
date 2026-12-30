@@ -16,18 +16,26 @@ const partKinds = {
   components: "Component",
   resources: "Resource",
   endpoints: "Endpoint",
+  releases: "Release",
 } as const;
+
+const typeKinds = { components: "ComponentType", resources: "ResourceType" } as const;
 
 export type Specs = Readonly<Record<string, Document>>;
 
 type PartFolder = keyof typeof partKinds;
-export type PartKind = (typeof partKinds)[PartFolder];
+type PartKind = (typeof partKinds)[PartFolder];
+type TypeFolder = keyof typeof typeKinds;
 
 export type Described =
-  | { kind: "Platform" | "Person" | "Group" | "Project"; name: string }
+  | {
+      kind: "Platform" | "Person" | "Group" | "Project" | (typeof typeKinds)[TypeFolder];
+      name: string;
+    }
   | { kind: PartKind; name: string; project: string };
 
 export const platformPath = "platform.yaml";
+export const typePath = (folder: TypeFolder, type: string) => `types/${folder}/${type}.yaml`;
 export const personPath = (person: string) => `people/${person}.yaml`;
 export const groupPath = (group: string) => `groups/${group}.yaml`;
 export const projectPath = (project: string) => `projects/${project}/project.yaml`;
@@ -48,10 +56,13 @@ export const holderAt = (path: string): string | undefined => {
 const personFile = /^people\/([^/]+)\.yaml$/;
 const groupFile = /^groups\/([^/]+)\.yaml$/;
 const projectFile = /^projects\/([^/]+)\/project\.yaml$/;
-const partFile = /^projects\/([^/]+)\/(components|resources|endpoints)\/([^/]+)\.yaml$/;
+const partFile = /^projects\/([^/]+)\/(components|resources|endpoints|releases)\/([^/]+)\.yaml$/;
+const typeFile = /^types\/(components|resources)\/([^/]+)\.yaml$/;
 
 export function describedAt(path: string): Described | undefined {
   if (path === platformPath) return { kind: "Platform", name: "platform" };
+  const [, types, type] = typeFile.exec(path) ?? [];
+  if (types && type) return { kind: typeKinds[types as TypeFolder], name: type };
   const person = personFile.exec(path)?.[1];
   if (person) return { kind: "Person", name: person };
   const group = groupFile.exec(path)?.[1];

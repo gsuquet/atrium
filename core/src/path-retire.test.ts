@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shop, worldFor } from "./example.test-support.ts";
+import { keptBy, shop, worldFor } from "./example.test-support.ts";
 import {
   type Changes,
   documentOf,
@@ -374,7 +374,7 @@ describe("Storage that is retired", () => {
     const changes = {
       [shopDb]: { ...paidDb, retired },
       "people/lea.yaml": limited(5, 10),
-      "platform.yaml": { ...documentOf("platform.yaml"), resources: { database: "paid" } },
+      ...keptBy({ database: "paid" }),
     };
     const more = { project: "shop", what: "database", use: ["storefront"] };
     expect(prepareAs("lea", "resource", more, changes).obstacle?.title).toBe(

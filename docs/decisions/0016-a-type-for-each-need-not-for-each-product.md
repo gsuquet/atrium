@@ -18,4 +18,4 @@ So it is a setting of that database, under `provider.cloudflare`, and `runs` sti
 does not show in Atrium, only in the checks of the pull request. A missing password shows later still: the job that makes
 the storage fails, and names what waits. Atrium also cannot tell that a provider does not make a type yet, or that it
 waits for a secret, so the platform offers only what its tools can make. A
-place whose databases are made by hand has to offer them too, and `resources.database` then names another one.
+place whose databases are made by hand has to offer them too, and the `keeper` of the type then names another one.

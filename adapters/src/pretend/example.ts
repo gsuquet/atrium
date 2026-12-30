@@ -1,46 +1,132 @@
 import { type Document, filesOf, type Versions } from "@atrium/core";
 import type { People } from "./sign-in.ts";
 
-const everythingFor = (component: number, resource: number, database: Document) => ({
-  "web-app": component,
-  service: component,
-  "background-job": component,
-  "scheduled-task": component,
-  database: { cost: resource, ...database },
-  "file-storage": resource,
-  queue: resource,
-  cache: resource,
-  "event-stream": resource,
-  analytics: resource,
-  "git-storage": resource,
+const placesFor = (component: number) => ({
+  cloudflare: { cost: 0 },
+  home: { cost: 0 },
+  "google-cloud": { cost: component },
 });
 
+const componentType = (order: number, name: string, hint: string, answers: boolean): Document => ({
+  name,
+  hint,
+  order,
+  answers,
+  places: placesFor(3),
+});
+
+const resourceType = (
+  order: number,
+  name: string,
+  hint: string,
+  suffix: string,
+  more: Document,
+): Document => ({ name, hint, order, suffix, places: placesFor(9), ...more });
+
+const sizes = [1, 5, 20];
+
+const types = {
+  "types/components/web-app.yaml": componentType(
+    1,
+    "Web app",
+    "People open it in a browser.",
+    true,
+  ),
+  "types/components/service.yaml": componentType(
+    2,
+    "Service",
+    "Other components or programs call it.",
+    true,
+  ),
+  "types/components/background-job.yaml": componentType(
+    3,
+    "Background job",
+    "It works all the time, and nobody calls it.",
+    false,
+  ),
+  "types/components/scheduled-task.yaml": componentType(
+    4,
+    "Scheduled task",
+    "It runs at set times, then stops.",
+    false,
+  ),
+  "types/resources/database.yaml": resourceType(
+    1,
+    "Database",
+    "For data your components read and change.",
+    "db",
+    {
+      settings: { gigabytes: { sizes, usual: 1 } },
+      places: {
+        cloudflare: { cost: 0, largest: 0.5, speaks: "SQLite" },
+        home: { cost: 0, speaks: "PostgreSQL" },
+        "google-cloud": { cost: 9, speaks: "PostgreSQL" },
+      },
+    },
+  ),
+  "types/resources/file-storage.yaml": resourceType(
+    2,
+    "File storage",
+    "For photos, documents and other files.",
+    "files",
+    { settings: { gigabytes: { sizes, usual: 10 } }, keeper: "cloudflare" },
+  ),
+  "types/resources/queue.yaml": resourceType(3, "Queue", "For work that can wait.", "queue", {
+    loss: "What waits in it can be lost",
+  }),
+  "types/resources/cache.yaml": resourceType(
+    4,
+    "Cache",
+    "For answers you want fast. It can be lost.",
+    "cache",
+    { loss: "It can be lost" },
+  ),
+  "types/resources/event-stream.yaml": resourceType(
+    5,
+    "Event stream",
+    "For events that several components read, in their order.",
+    "events",
+    { loss: "Its events can be lost" },
+  ),
+  "types/resources/analytics.yaml": resourceType(
+    6,
+    "Analytics",
+    "For events you count and compare later.",
+    "analytics",
+    { settings: { gigabytes: { sizes } } },
+  ),
+  "types/resources/git-storage.yaml": resourceType(
+    7,
+    "Git storage",
+    "For files that keep their whole history.",
+    "git",
+    { settings: { gigabytes: { sizes } } },
+  ),
+};
+
 export const documents: Readonly<Record<string, Document>> = filesOf({
+  ...types,
   "platform.yaml": {
     domains: ["example.com"],
     first: "cheapest",
     limits: { projects: 5, cost: 25 },
     retiredDays: 30,
     notRetired: ["atrium"],
-    resources: { "file-storage": "cloudflare" },
     places: {
       cloudflare: {
         name: "Cloudflare",
         previews: true,
         backups: true,
-        offers: everythingFor(0, 0, { largest: 0.5, speaks: "SQLite" }),
       },
       home: {
         name: "At home",
         home: true,
         images: true,
-        offers: everythingFor(0, 0, { speaks: "PostgreSQL" }),
       },
       "google-cloud": {
         name: "Google Cloud",
         images: true,
         backups: true,
-        offers: everythingFor(3, 9, { speaks: "PostgreSQL" }),
       },
     },
   },

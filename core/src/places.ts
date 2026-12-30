@@ -1,5 +1,6 @@
-import type { Offer, Place, Platform, ResourceType, Type } from "./description.ts";
-import { lower, typeNames } from "./words.ts";
+import type { Place, Platform } from "./description.ts";
+import type { Offer, Type } from "./types.ts";
+import { lower } from "./words.ts";
 
 export interface Needs {
   types: readonly Type[];
@@ -24,31 +25,21 @@ export interface Where {
 }
 
 export const offerAt = (place: Place, type: Type): Offer =>
-  place.offers.get(type) ?? { cost: 0, backups: place.backups };
+  type.offers.get(place.id) ?? { cost: 0, backups: place.backups };
 
 const costAt = (place: Place, types: readonly Type[]) =>
   types.reduce((sum, type) => sum + offerAt(place, type).cost, 0);
 
-const losses: Record<ResourceType, string | undefined> = {
-  database: undefined,
-  "file-storage": undefined,
-  queue: "What waits in it can be lost",
-  cache: "It can be lost",
-  "event-stream": "Its events can be lost",
-  analytics: undefined,
-  "git-storage": undefined,
-};
+export const lossOf = (type: Type) => ("loss" in type ? type.loss : undefined);
 
-export const lossOf = (type: Type) => (type in losses ? losses[type as ResourceType] : undefined);
-
-export const keepsData = (type: Type) => type in losses && lossOf(type) === undefined;
+export const keepsData = (type: Type) => "suffix" in type && lossOf(type) === undefined;
 
 function obstacle(place: Place, needs: Needs): string | undefined {
   if (needs.stayHome && !place.home) return "It would leave your home";
   if (needs.devices && !place.home) return "It cannot reach devices at home";
   if (needs.image && !place.images) return "It does not run ready-made images yet";
-  const missing = needs.types.find((type) => !place.offers.has(type));
-  return missing && `It has no ${lower(typeNames[missing])} yet`;
+  const missing = needs.types.find((type) => !type.offers.has(place.id));
+  return missing && `It has no ${lower(missing.name)} yet`;
 }
 
 export function whereItRuns(platform: Platform, needs: Needs): Where {

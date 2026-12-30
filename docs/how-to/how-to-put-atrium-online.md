@@ -98,13 +98,13 @@ This starts a project in a repository of yours, and tells how long each part too
 1. Create a private repository for it, such as `atrium-test`. In its settings, switch on **Automatically delete head
    branches**, or the branch of each change stays after its merge. Do not use `gitops-tenants`: the project that you
    start stays in Git.
-2. Add two files to its `main` branch: `platform.yaml`, and a file named after your GitHub login, which says that you
-   run the platform. Anybody else who may write to the repository comes in without a file.
+2. Add three files to its `main` branch: `platform.yaml`, the type of a web app, and a file named after your GitHub
+   login, which says that you run the platform. Anybody else who may write to the repository comes in without a file.
 
     ```sh
     gh repo clone <your login>/atrium-test ../atrium-test
     cd ../atrium-test
-    mkdir people
+    mkdir -p people types/components
     login="$(gh api user --jq .login)"
     cat > "people/$login.yaml" <<YAML
     apiVersion: platform.gsuquet.com/v1alpha1
@@ -132,8 +132,20 @@ This starts a project in a repository of yours, and tells how long each part too
           name: Cloudflare
           previews: true
           backups: true
-          offers:
-            web-app: 0
+    YAML
+    cat > types/components/web-app.yaml <<'YAML'
+    apiVersion: platform.gsuquet.com/v1alpha1
+    kind: ComponentType
+    metadata:
+      name: web-app
+    spec:
+      name: Web app
+      hint: People open it in a browser.
+      order: 1
+      answers: true
+      places:
+        cloudflare:
+          cost: 0
     YAML
     git add . && git commit -m "feat: describe the platform" && git push
     cd -

@@ -1,11 +1,122 @@
 import { readDocuments } from "./description.ts";
 import { type Document, type Documents, isDocument, type Json } from "./documents.ts";
-import { describedAt, filesOf } from "./files.ts";
+import { describedAt, filesOf, typePath } from "./files.ts";
 import { worldOf } from "./world.ts";
 
 export const shop = "projects/shop";
 
+const componentTypes: Record<string, Document> = {
+  "web-app": { name: "Web app", hint: "People open it in a browser.", answers: true },
+  service: { name: "Service", hint: "Other components or programs call it.", answers: true },
+  "background-job": {
+    name: "Background job",
+    hint: "It works all the time, and nobody calls it.",
+    answers: false,
+  },
+  "scheduled-task": {
+    name: "Scheduled task",
+    hint: "It runs at set times, then stops.",
+    answers: false,
+  },
+};
+
+const sizes = [1, 5, 20];
+
+const resourceTypes: Record<string, Document> = {
+  database: {
+    name: "Database",
+    hint: "For data your components read and change.",
+    suffix: "db",
+    settings: { gigabytes: { sizes, usual: 1 } },
+  },
+  "file-storage": {
+    name: "File storage",
+    hint: "For photos, documents and other files.",
+    suffix: "files",
+    settings: { gigabytes: { sizes, usual: 10 } },
+  },
+  queue: {
+    name: "Queue",
+    hint: "For work that can wait.",
+    suffix: "queue",
+    loss: "What waits in it can be lost",
+  },
+  cache: {
+    name: "Cache",
+    hint: "For answers you want fast. It can be lost.",
+    suffix: "cache",
+    loss: "It can be lost",
+  },
+  "event-stream": {
+    name: "Event stream",
+    hint: "For events that several components read, in their order.",
+    suffix: "events",
+    loss: "Its events can be lost",
+  },
+  analytics: {
+    name: "Analytics",
+    hint: "For events you count and compare later.",
+    suffix: "analytics",
+    settings: { gigabytes: { sizes } },
+  },
+  "git-storage": {
+    name: "Git storage",
+    hint: "For files that keep their whole history.",
+    suffix: "git",
+    settings: { gigabytes: { sizes } },
+  },
+};
+
+type Offers = Readonly<Record<string, Document>>;
+
+export function typesAt(offers: Offers, keepers: Readonly<Record<string, string>> = {}) {
+  const files = (folder: "components" | "resources", types: Record<string, Document>) =>
+    Object.entries(types).map(([id, type], index): [string, Document] => {
+      const places = Object.entries(offers).flatMap(([place, offered]): [string, Json][] => {
+        const offer = offered[id];
+        return offer === undefined
+          ? []
+          : [[place, typeof offer === "number" ? { cost: offer } : offer]];
+      });
+      const keeper = keepers[id];
+      return [
+        typePath(folder, id),
+        {
+          ...type,
+          order: index + 1,
+          ...(keeper === undefined ? {} : { keeper }),
+          places: Object.fromEntries(places),
+        },
+      ];
+    });
+  return Object.fromEntries([
+    ...files("components", componentTypes),
+    ...files("resources", resourceTypes),
+  ]);
+}
+
+const everyType = (component: number, resource: number): Document => ({
+  ...Object.fromEntries(Object.keys(componentTypes).map((id) => [id, component])),
+  ...Object.fromEntries(Object.keys(resourceTypes).map((id) => [id, resource])),
+});
+
+export const everyOffer = {
+  home: everyType(0, 0),
+  cloud: everyType(0, 0),
+  paid: everyType(3, 9),
+};
+
+export const keptBy = (keepers: Readonly<Record<string, string>>) => typesAt(everyOffer, keepers);
+
+export const offering = (changes: Partial<Record<keyof typeof everyOffer, Document>>) =>
+  typesAt({
+    home: { ...everyOffer.home, ...changes.home },
+    cloud: { ...everyOffer.cloud, ...changes.cloud },
+    paid: { ...everyOffer.paid, ...changes.paid },
+  });
+
 const everything: Record<string, Document> = {
+  ...typesAt(everyOffer),
   "platform.yaml": {
     domains: ["example.com"],
     first: "cheapest",
@@ -17,54 +128,15 @@ const everything: Record<string, Document> = {
         name: "At home",
         home: true,
         images: true,
-        offers: {
-          "web-app": 0,
-          service: 0,
-          "background-job": 0,
-          "scheduled-task": 0,
-          database: 0,
-          "file-storage": 0,
-          queue: 0,
-          cache: 0,
-          "event-stream": 0,
-          analytics: 0,
-          "git-storage": 0,
-        },
       },
       cloud: {
         name: "Cloudflare",
         previews: true,
         backups: true,
-        offers: {
-          "web-app": 0,
-          service: 0,
-          "background-job": 0,
-          "scheduled-task": 0,
-          database: 0,
-          "file-storage": 0,
-          queue: 0,
-          cache: 0,
-          "event-stream": 0,
-          analytics: 0,
-          "git-storage": 0,
-        },
       },
       paid: {
         name: "Google Cloud",
         images: true,
-        offers: {
-          "web-app": 3,
-          service: 3,
-          "background-job": 3,
-          "scheduled-task": 3,
-          database: 9,
-          "file-storage": 9,
-          queue: 9,
-          cache: 9,
-          "event-stream": 9,
-          analytics: 9,
-          "git-storage": 9,
-        },
       },
     },
   },

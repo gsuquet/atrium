@@ -11,7 +11,7 @@ export interface Entry {
   object: (Partial<Blob> & { entries?: Entry[] }) | null;
 }
 
-const described = /^((platform|projects\/.+)\.yaml|(people|groups)\/.+\.ya?ml)$/;
+const described = /^((platform|projects\/.+)\.yaml|(people|groups|types)\/.+\.ya?ml)$/;
 
 const mayBeInexact = /[\da-f_]{14}|\.(inf|nan)/i;
 

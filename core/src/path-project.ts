@@ -129,7 +129,7 @@ export const project: Path = {
     const chosen = askPlace(
       whereItRuns(world.description.platform, {
         types: [],
-        likely: ["web-app"],
+        likely: [...world.description.componentTypes.values()].slice(0, 1),
         stayHome: home,
         devices: need === "devices",
         onlyMe: yours && audience === "me",

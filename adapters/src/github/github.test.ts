@@ -80,6 +80,8 @@ describe("What GitHub reads", () => {
         "groups/makers.yaml": "{}\n",
         "people/kim.yml": "{}\n",
         "projects/shop/ci.yml": "{}\n",
+        "types/resources/queue.yaml": "name: Queue\n",
+        "types/queue.yml": "{}\n",
         "projects/shop/project.yaml": "owner: lea\n",
         "projects/shop/components/web.yaml": "type: web-app\n",
         "projects/shop/components/deep/er.yaml": "type: web-app\n",
@@ -90,6 +92,8 @@ describe("What GitHub reads", () => {
     expect(revision).toBe(github.head()?.oid);
     expect(Object.fromEntries(documents)).toEqual({
       "platform.yaml": { domains: ["example.com"] },
+      "types/resources/queue.yaml": { name: "Queue" },
+      "types/queue.yml": {},
       "people/sam.yaml": { runsPlatform: true },
       "groups/makers.yaml": {},
       "people/kim.yml": {},

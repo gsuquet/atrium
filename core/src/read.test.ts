@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
-import type { Document } from "./documents.ts";
-import { documents, shop } from "./example.test-support.ts";
+import { documents, everyOffer, keptBy, shop, typesAt } from "./example.test-support.ts";
 import { change, tools } from "./example-tools.test-support.ts";
-import { specIn } from "./files.ts";
 import { isObstacle, type Obstacle } from "./path.ts";
 import type { Versions } from "./ports.ts";
 import { me, platform, projects } from "./read.ts";
@@ -315,6 +313,7 @@ it("shows the platform only to who runs it", async () => {
   expect(partOf(seen.places, "Google Cloud")?.offers).toContainEqual({
     type: "database",
     name: "Database",
+    keepsData: true,
     cost: 9,
     backups: false,
   });
@@ -335,10 +334,7 @@ it("tells who runs the platform where everything is kept, also in projects of ot
       gigabytes: 1,
       runs: "paid",
     },
-    "platform.yaml": {
-      ...specIn(documents().get("platform.yaml")),
-      resources: { "file-storage": "paid" },
-    },
+    ...keptBy({ "file-storage": "paid" }),
     [`${shop}/resources/shop-db.yaml`]: {
       type: "database",
       runs: "cloud",
@@ -389,15 +385,8 @@ it("still shows the platform, and what is kept, when the file of a project has a
 });
 
 it("says what a project's code needs, from the platform", async () => {
-  const base = specIn(documents().get("platform.yaml"));
-  const places = base.places as Record<string, { offers: Document }>;
-  const offers = {
-    ...places.cloud?.offers,
-    database: { cost: 0, speaks: "SQLite", backups: false },
-  };
-  const changes = {
-    "platform.yaml": { ...base, places: { cloud: { ...places.cloud, offers } } },
-  };
+  const database = { cost: 0, speaks: "SQLite", backups: false };
+  const changes = typesAt({ cloud: { ...everyOffer.cloud, database } });
   expect((await shopFor("lea", changes)).resources).toMatchObject([
     { name: "shop-db", speaks: "SQLite", backups: false },
   ]);

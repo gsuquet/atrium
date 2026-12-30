@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Document } from "./documents.ts";
-import { shop } from "./example.test-support.ts";
+import { everyOffer, keptBy, offering, shop, typesAt } from "./example.test-support.ts";
 import {
   documentOf,
   homeShop,
@@ -253,7 +253,10 @@ it("says why no place can run it", () => {
     "lea",
     "component",
     { ...answers, ...image },
-    { "platform.yaml": { ...platform, places: { cloud: cloud ?? {} } } },
+    {
+      "platform.yaml": { ...platform, places: { cloud: cloud ?? {} } },
+      ...typesAt({ cloud: everyOffer.cloud }),
+    },
   );
   expect(obstacle?.text).toContain("Cloudflare: it does not run ready-made images yet.");
 });
@@ -329,30 +332,12 @@ it.each([
   expect(JSON.stringify(press?.edit)).toContain(value);
 });
 
-const sqlite = { cost: 0, largest: 0.5, speaks: "SQLite", backups: false };
-
-function platformWith(cloud: Document, paid: Document, resources: Document = {}) {
-  const platform = documentOf("platform.yaml");
-  const places = platform.places as Record<string, { offers: Document }>;
-  return {
-    "platform.yaml": {
-      ...platform,
-      resources,
-      places: {
-        ...places,
-        cloud: { ...places.cloud, offers: { ...places.cloud?.offers, ...cloud } },
-        paid: { ...places.paid, offers: { ...places.paid?.offers, ...paid } },
-      },
-    },
-  };
-}
-
 it("keeps its database where the platform says, and counts both costs", () => {
   const { written, row, question } = prepareAs(
     "lea",
     "component",
     { ...answers, stores: "database" },
-    platformWith({}, {}, { database: "paid" }),
+    keptBy({ database: "paid" }),
   );
   expect(written).toMatchObject({
     [file]: { runs: "cloud" },
@@ -367,12 +352,10 @@ it("keeps its database where the platform says, and counts both costs", () => {
 });
 
 it("keeps its database beside itself, when that speaks the language of its code", () => {
-  const { "platform.yaml": base } = platformWith(
-    { database: sqlite },
-    { database: { cost: 9, speaks: "PostgreSQL" } },
-  );
-  const { home: _, ...places } = base.places as Record<string, Document>;
-  const changes = { "platform.yaml": { ...base, places } };
+  const changes = typesAt({
+    cloud: { "web-app": 0, database: { cost: 0, largest: 0.5, speaks: "SQLite", backups: false } },
+    paid: { "web-app": 3, database: { cost: 9, speaks: "PostgreSQL" } },
+  });
   const asked = { ...answers, stores: "database" };
   expect(prepareAs("lea", "component", asked, changes).fault("speaks")).toBe(
     "Choose what your code speaks.",
@@ -388,7 +371,7 @@ it("keeps its database beside itself, when that speaks the language of its code"
 });
 
 it("takes a place that holds the usual size before a smaller one beside it", () => {
-  const changes = platformWith({ database: { cost: 0, largest: 0.1 } }, {});
+  const changes = offering({ cloud: { database: { cost: 0, largest: 0.1 } } });
   const asked = { ...answers, stores: "database" };
   const { written, row, question } = prepareAs("lea", "component", asked, changes);
   expect(written).toMatchObject({
@@ -410,20 +393,55 @@ it.each(["cloud", "paid", "home"])("shows the price in %s with its database", (p
 });
 
 it("runs where there is no database, when another place keeps it", () => {
-  const platform = documentOf("platform.yaml");
-  const places = platform.places as Record<string, Document>;
-  const cloud = { ...places.cloud, offers: { "web-app": 0 } };
   const asked = { ...answers, stores: "database" };
-  const { written } = prepareAs("lea", "component", asked, {
-    "platform.yaml": { ...platform, places: { ...places, cloud } },
-  });
+  const cloud = { "web-app": 0 };
+  const { written } = prepareAs("lea", "component", asked, typesAt({ ...everyOffer, cloud }));
   expect(written).toMatchObject({
     [file]: { runs: "cloud" },
     [`${shop}/resources/gift-cards-db.yaml`]: { runs: "paid" },
   });
-  expect(
-    prepareAs("lea", "component", asked, {
-      "platform.yaml": { ...platform, places: { cloud } },
-    }).obstacle?.title,
-  ).toBe("Nothing can hold this yet");
+  expect(prepareAs("lea", "component", asked, typesAt({ cloud })).obstacle?.title).toBe(
+    "Nothing can hold this yet",
+  );
+});
+
+it("adds a type that only its file knows, and makes with it the storage that has a usual size", () => {
+  const changes = {
+    "types/components/robot.yaml": {
+      name: "API gateway",
+      hint: "It guards the others.",
+      order: 1,
+      answers: false,
+      places: { cloud: { cost: 2 } },
+    },
+    "types/resources/vault.yaml": {
+      name: "Vault",
+      hint: "For what nobody else may read.",
+      order: 9,
+      suffix: "safe",
+      loss: "It can be lost",
+      settings: { gigabytes: { sizes: [3], usual: 3 } },
+      places: { cloud: { cost: 1 } },
+    },
+  };
+  const asked = { ...answers, what: "robot", stores: "vault" };
+  const { question, choices, written, shown, row, done } = prepareAs(
+    "lea",
+    "component",
+    asked,
+    changes,
+  );
+  expect(question("what")?.choices).toContainEqual({
+    value: "robot",
+    text: "API gateway",
+    hint: "It guards the others.",
+  });
+  expect(choices("stores")).toEqual(["nothing", "database", "file-storage", "vault"]);
+  expect(shown?.summary).toBe("Add an API gateway called gift-cards to shop");
+  expect(row("Cost")).toBe("About €3 a month");
+  expect(done("Who can reach it")).toBeUndefined();
+  expect(written).toMatchObject({
+    [file]: { type: "robot" },
+    [`${shop}/resources/gift-cards-safe.yaml`]: { type: "vault", gigabytes: 3 },
+  });
 });

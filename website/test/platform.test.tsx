@@ -116,7 +116,7 @@ it("shows who provides each kind of storage, how to set it, and where everything
     "Who provides new storage",
     "DatabaseAtrium chooses",
     "File storageOn Cloudflare",
-    "resources in platform.yaml",
+    "keeper in the file of the type",
     "What is kept now",
     "only its language and sizes",
   );
