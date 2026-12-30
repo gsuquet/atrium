@@ -22,7 +22,6 @@
   "workspaces": [
     "core",
     "adapters",
-    "apply",
     "api",
     "website"
   ]

@@ -69,14 +69,6 @@ export {
   press,
 } from "./run.ts";
 export * from "./status.ts";
-export {
-  type Ended,
-  type Wanted,
-  type WantedComponent,
-  type WantedEndpoint,
-  type WantedResource,
-  wantedOn,
-} from "./wanted.ts";
 export type { Next, Unsettled } from "./what-runs.ts";
 export { euros, list, lower, onPlace, peopleOf, privacyNames, upper } from "./words.ts";
 export { type Check, unreadVersions } from "./world.ts";

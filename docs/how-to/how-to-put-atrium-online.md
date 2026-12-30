@@ -82,7 +82,7 @@ This starts a project in a repository of yours, and tells how long each part too
     mkdir people
     login="$(gh api user --jq .login)"
     cat > "people/$login.yaml" <<YAML
-    apiVersion: atrium.gsuquet.com/v1alpha1
+    apiVersion: platform.gsuquet.com/v1alpha1
     kind: Person
     metadata:
       name: "$login"
@@ -90,7 +90,7 @@ This starts a project in a repository of yours, and tells how long each part too
       runsPlatform: true
     YAML
     cat > platform.yaml <<'YAML'
-    apiVersion: atrium.gsuquet.com/v1alpha1
+    apiVersion: platform.gsuquet.com/v1alpha1
     kind: Platform
     metadata:
       name: platform

@@ -63,10 +63,9 @@ the commit as its tag, which `wrangler deploy --tag` writes. The Worker has the 
 says anything about one of the components of a change, and none failed, Atrium says that it has no report, never that
 it works.
 
-What the files ask for is made by a program of its own, [`apply/`](../../apply/src/main.ts), which GitHub Actions will
-run in `gitops-tenants`. The core tells it what Git wants on Cloudflare, and it alone holds the key that changes
-Cloudflare. No workflow runs it yet.
-[Decision 12](../decisions/0012-a-program-applies-the-files-to-cloudflare.md) says what it does and what it never does.
+What the files ask for is made without Atrium, by the Terraform of
+[`gitops-tenants`](https://github.com/gsuquet/gitops-tenants), which holds the key that changes Cloudflare. No workflow
+lets it change anything yet. [Decision 15](../decisions/0015-the-platform-works-without-atrium.md) says why.
 
 The core does not know Cloudflare or Google Cloud either. The places where a component can run, what each one offers
 and what it costs are written in `platform.yaml`, in Git.
@@ -243,7 +242,7 @@ tell where something belongs.
 Each file has the shape of a Kubernetes resource, for example:
 
 ```yaml
-apiVersion: atrium.gsuquet.com/v1alpha1
+apiVersion: platform.gsuquet.com/v1alpha1
 kind: Endpoint
 metadata:
   name: shop.example.com

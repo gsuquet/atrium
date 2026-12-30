@@ -1,6 +1,7 @@
 # 12. A program applies the files to Cloudflare
 
-Proposed in December 2026.
+Proposed in December 2026. Replaced by [decision 15](0015-the-platform-works-without-atrium.md) before it ran on an
+account, and the program is gone.
 
 **Decision.** A program in `apply/` reads the files of the projects, compares them with Cloudflare, and says what it
 would change. It changes it only when it is told to with `--change`. GitHub Actions runs it in the repository of the

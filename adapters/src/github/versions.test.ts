@@ -287,6 +287,10 @@ describe("The small file that names the projects of a repository", () => {
     ["is empty", ""],
     ["has no list", belonging("site", "garden")],
     ["is of another kind", belonging("site", "[garden]", "Project")],
+    [
+      "is written as a file of the projects",
+      belonging("site", "[garden]").replace("atrium.gsuquet.com", "platform.gsuquet.com"),
+    ],
     ["is the one of another repository", belonging("other", "[garden]")],
     ["names another project", belonging("site", "[shop]")],
     ["has a name that is no text", belonging("{ toString: 1, valueOf: 1 }", "[garden]")],

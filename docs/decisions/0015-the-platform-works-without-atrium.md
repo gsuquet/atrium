@@ -1,0 +1,22 @@
+# 15. The platform works without Atrium
+
+Agreed in December 2026. Replaces [decision 12](0012-a-program-applies-the-files-to-cloudflare.md).
+
+**Decision.** Atrium is one way to write the files of the projects, and nothing else needs it. Terraform in the
+repository of the projects makes what they ask for on Cloudflare, and GitHub Actions runs it there. The program in
+`apply/` is gone. What runs in a cluster will come from Git through Argo CD.
+
+**The files belong to the platform.** Their `apiVersion` is `platform.gsuquet.com/v1alpha1`, and their schemas are next
+to them. Atrium still checks each file that it reads. `.github/atrium.yaml` keeps `atrium.gsuquet.com/v1alpha1`,
+because with it a repository lets Atrium move its versions.
+
+**Why.** Another repository had to clone Atrium to run its program, so the platform depended on its own website.
+Terraform needs far fewer lines, `infra` uses it already, and it remembers what it made, so nothing needs a tag.
+
+**What Atrium still knows.** It follows the job called `cloudflare`, and a notice of that job with the title
+`cloudflare`. The notice holds `{"failed":[],"waits":[]}`: the projects that failed, and the addresses that wait for the
+first code of their component. Without it, Atrium goes by how the job ended.
+
+**The price.** The rules for an address are now written twice: in the core, which tells a person before the press, and
+in the Terraform, which refuses a mistake that was written by hand. A mistake in one project stops the changes of all of
+them until it is corrected. The checks of the pull request make that rare.

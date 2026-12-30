@@ -147,60 +147,6 @@
           }
         }
       }
-    },
-    {
-      "includes": [
-        "api/src/**"
-      ],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "patterns": [
-                  {
-                    "group": [
-                      "@atrium/apply",
-                      "@atrium/apply/**",
-                      "**/apply/src/**"
-                    ],
-                    "message": "The API never changes Cloudflare: GitHub Actions runs apply/"
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "includes": [
-        "apply/src/**"
-      ],
-      "linter": {
-        "rules": {
-          "style": {
-            "noRestrictedImports": {
-              "level": "error",
-              "options": {
-                "patterns": [
-                  {
-                    "group": [
-                      "@atrium/**",
-                      "!@atrium/core",
-                      "!@atrium/adapters/github/files",
-                      "!@atrium/adapters/github/report",
-                      "../../**"
-                    ],
-                    "message": "This program knows the core, the files and Cloudflare only"
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
     }
   ]
 }

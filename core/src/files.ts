@@ -10,7 +10,7 @@ import {
 } from "./documents.ts";
 import { asGroup, groupIn } from "./owners.ts";
 
-export const apiVersion = "atrium.gsuquet.com/v1alpha1";
+export const apiVersion = "platform.gsuquet.com/v1alpha1";
 
 const partKinds = {
   components: "Component",

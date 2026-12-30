@@ -5,7 +5,7 @@ import { documents, shop } from "./example.test-support.ts";
 import { prepareAs } from "./example-paths.test-support.ts";
 import { filesOf } from "./files.ts";
 
-const apiVersion = "atrium.gsuquet.com/v1alpha1";
+const apiVersion = "platform.gsuquet.com/v1alpha1";
 const path = `${shop}/components/orders.yaml`;
 const spec = { type: "service", repository: "a.example/lea/orders", runs: "cloud" };
 const orders = { apiVersion, kind: "Component", metadata: { name: "orders" }, spec };

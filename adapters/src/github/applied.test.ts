@@ -2,7 +2,7 @@ import type { MergedChange, Pressed } from "@atrium/core";
 import { describe, expect, it } from "vitest";
 import { exampleGitHub, type GitHubStart } from "./example-github.test-support.ts";
 import { createGitHub } from "./index.ts";
-import { type Report, reportIn, reportLine } from "./report.ts";
+import { type Report, reportIn } from "./report.ts";
 
 const job = { name: "cloudflare", whyFailed: "It was not applied" };
 const failed = {
@@ -11,6 +11,8 @@ const failed = {
   error: "It was not applied",
   stillRuns: false,
 };
+
+const lineOf = (report: Report) => `::notice title=cloudflare::${JSON.stringify(report)}`;
 
 const changeOf = (revision: string, more: Partial<Pressed> = {}): MergedChange => ({
   ...{ id: revision, revision, state: "merged", at: "2026-12-29T12:00:00Z" },
@@ -144,7 +146,7 @@ describe("The job that applies the files", () => {
 
 describe("What the job tells about each project", () => {
   const ends = (github: ReturnType<typeof start>["github"], end: string, report: Report) =>
-    github.runJob("cloudflare", end, undefined, reportLine(report));
+    github.runJob("cloudflare", end, undefined, lineOf(report));
 
   it("does not take the failure of another project for its own", async () => {
     const { github, progressOf, push } = start();
@@ -234,22 +236,17 @@ describe("What the job tells about each project", () => {
 });
 
 describe("A report", () => {
-  it("comes back as it was written, whatever the names hold", () => {
-    const report = { failed: ["100%25", "a::b\n::error::x"], waits: ["é.example.com"] };
-    const line = reportLine(report) ?? "";
-    expect(line).not.toContain("\n");
-    const message = line.replace("::notice title=atrium::", "").replaceAll("%25", "%");
-    expect(reportIn([{ title: "atrium", message }])).toEqual(report);
-  });
-
-  it("is not written when GitHub would cut it", () => {
-    expect(reportLine({ failed: ["a".repeat(5000)], waits: [] })).toBeUndefined();
+  it("is the notice that has the name of the job", () => {
+    const report = { failed: ["blog"], waits: ["é.example.com"] };
+    const message = JSON.stringify(report);
+    expect(reportIn([{ title: "cloudflare", message }])).toEqual(report);
+    expect(reportIn([{ title: "atrium", message }])).toBeUndefined();
   });
 
   it.each(["{", "null", "[]", '{"failed":[1],"waits":[]}', '{"failed":[]}'])(
     "is not believed as %s",
     (message) => {
-      expect(reportIn([{ title: "atrium", message }])).toBeUndefined();
+      expect(reportIn([{ title: "cloudflare", message }])).toBeUndefined();
       expect(reportIn([{ title: null, message }])).toBeUndefined();
     },
   );

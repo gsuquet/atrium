@@ -8,14 +8,7 @@ export interface Annotation {
   message: string;
 }
 
-const title = "atrium";
-const longest = 4096;
-
-export function reportLine({ failed, waits }: Report): string | undefined {
-  const message = JSON.stringify({ failed, waits });
-  if (message.length > longest) return undefined;
-  return `::notice title=${title}::${message.replaceAll("%", "%25")}`;
-}
+const title = "cloudflare";
 
 const isNames = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((one) => typeof one === "string");
