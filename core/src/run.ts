@@ -135,8 +135,26 @@ async function unconfirmed(
   return { outcome: "confirm", ask: found.value.ask };
 }
 
-export async function press(
+async function toPress(
   adapters: Adapters,
+  { name }: Who,
+): Promise<Adapters | { obstacle: Obstacle }> {
+  if (!adapters.code.toPress) return adapters;
+  const known = await answered(adapters["sign-in"].groupsOf(name));
+  if (!known?.value) return adapters;
+  const found = await answered(adapters.code.toPress(name));
+  if (!found) return { obstacle: silent(adapters, unchanged) };
+  if (found.value !== "too-many") return { ...adapters, code: found.value };
+  return {
+    obstacle: {
+      title: "You pressed many times in a short while",
+      text: "Nothing changed. Try again in an hour at most.",
+    },
+  };
+}
+
+export async function press(
+  shown: Adapters,
   asked: Asked & { seen: string; typed?: string; proof?: string },
 ): Promise<PressAnswer> {
   if (asked.who.agent) {
@@ -148,6 +166,8 @@ export async function press(
       },
     };
   }
+  const adapters = await toPress(shown, asked.who);
+  if ("obstacle" in adapters) return { outcome: "refused", obstacle: adapters.obstacle };
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     const { preparation, press: ready, base } = await prepared(adapters, asked);
     if (preparation.state === "blocked" && preparation.obstacle.silent) {

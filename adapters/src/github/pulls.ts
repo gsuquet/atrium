@@ -11,6 +11,7 @@ interface Check {
 }
 
 export interface Pull {
+  id: string;
   number: number;
   state: "OPEN" | "CLOSED" | "MERGED";
   title: string;
@@ -37,7 +38,7 @@ export interface Main {
 }
 
 export const pull = `
-  number state title headRefName isCrossRepository viewerDidAuthor createdAt
+  id number state title headRefName isCrossRepository viewerDidAuthor createdAt
   autoMergeRequest { enabledAt } mergedAt mergeCommit { oid }
   commits(first: 1) { nodes { commit { message parents(first: 1) { nodes { oid } } } } }
   statusCheckRollup { state contexts(first: 100) { nodes {
@@ -48,14 +49,18 @@ export const pull = `
 export const branchPrefix = "atrium/";
 export const cameLate = "Another change came first";
 export const notMerged = "GitHub did not merge this";
+const stoppedByCheck = "A check failed";
+const stoppedByAnother = "Git changed first";
 
 const fine = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 const waiting = ["PENDING", "EXPECTED"];
+const notStarted = "9999";
 const longestWithoutMerge = 60_000;
 const longestAfterHiddenFailure = 3_600_000;
 
 function failedCheck(checks: (Check | null)[], mustPass: readonly string[]): string | undefined {
-  const startOf = ({ startedAt, createdAt }: Check) => startedAt ?? createdAt ?? "";
+  const startOf = ({ startedAt, createdAt, conclusion }: Check) =>
+    startedAt ?? createdAt ?? (conclusion ? "" : notStarted);
   const last = new Map<string, Check>();
   for (const check of checks) {
     if (!check) continue;
@@ -75,8 +80,15 @@ function hasHiddenFailure({ statusCheckRollup: checks }: Pull): boolean {
   return checks.state === "FAILURE" || checks.state === "ERROR";
 }
 
+export function whyLeft(change: Change): string | undefined {
+  if (change.state !== "stopped") return undefined;
+  const { because } = change;
+  if (because === "check") return stoppedByCheck;
+  return because === "moved" ? stoppedByAnother : notMerged;
+}
+
 function whyClosed(title: string): "moved" | "stuck" | "closed" {
-  if (title.startsWith(cameLate)) return "moved";
+  if (title.startsWith(cameLate) || title.startsWith(stoppedByAnother)) return "moved";
   return title.startsWith(notMerged) ? "stuck" : "closed";
 }
 
@@ -97,13 +109,16 @@ export function withItsCommit(found: Pull, last: Landed[]): Pull {
 function stateOf(found: Pull, base: string | undefined, main: Main, now: number): ChangeState {
   const { state, title, mergedAt, mergeCommit, statusCheckRollup } = found;
   if (state === "MERGED") {
-    return { state: "merged", at: mergedAt ?? "", revision: mergeCommit?.oid ?? "" };
+    if (!mergedAt || !mergeCommit) return { state: "checking" };
+    return { state: "merged", at: mergedAt, revision: mergeCommit.oid };
   }
+  const check = failedCheck(statusCheckRollup?.contexts.nodes ?? [], main.mustPass);
   if (state === "CLOSED") {
-    return { state: "stopped", because: whyClosed(title) };
+    return check && title.startsWith(stoppedByCheck)
+      ? { state: "stopped", because: "check", check }
+      : { state: "stopped", because: whyClosed(title) };
   }
   if (base !== main.head) return { state: "stopped", because: "moved" };
-  const check = failedCheck(statusCheckRollup?.contexts.nodes ?? [], main.mustPass);
   if (check) return { state: "stopped", because: "check", check };
   const age = now - Date.parse(found.createdAt);
   const isStuck =
@@ -112,11 +127,14 @@ function stateOf(found: Pull, base: string | undefined, main: Main, now: number)
   return isStuck ? { state: "stopped", because: "stuck" } : { state: "checking" };
 }
 
-export const isCameLate = ({ state, title }: Pull) =>
+export const isCameLate = ({ state, title }: Pick<Pull, "state" | "title">) =>
   state === "CLOSED" && title.startsWith(cameLate);
 
+export const isOfAtrium = (one: Pick<Pull, "isCrossRepository" | "headRefName">) =>
+  !one.isCrossRepository && one.headRefName.startsWith(branchPrefix);
+
 export function changeIn(found: Pull, main: Main, now: number): Change | undefined {
-  if (found.isCrossRepository || !found.headRefName.startsWith(branchPrefix)) return undefined;
+  if (!isOfAtrium(found)) return undefined;
   const [first] = found.commits.nodes;
   const pressed = pressedIn(first?.commit.message ?? "");
   if (!pressed) return undefined;

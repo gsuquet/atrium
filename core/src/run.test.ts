@@ -52,6 +52,67 @@ describe("the press", () => {
     expect(saved).toEqual([]);
   });
 
+  it("reads the tool itself when the code port shows a copy", async () => {
+    const copy = tools();
+    const itself = tools();
+    const asked: string[] = [];
+    copy.adapters.code.toPress = async (person) => {
+      asked.push(person);
+      return itself.adapters.code;
+    };
+    const read = itself.adapters.code.read;
+    itself.adapters.code.read = async () => ({ ...(await read()), revision: "r2" });
+    const seen = await seenBy(sam);
+    expect(await press(copy.adapters, { ...garden, who: sam, seen })).toMatchObject({
+      outcome: "saved",
+    });
+    expect(copy.saved).toEqual([]);
+    expect(itself.saved).toMatchObject([{ base: "r2" }]);
+    expect(asked).toEqual(["sam"]);
+  });
+
+  it("asks for nothing fresh for somebody who has no access", async () => {
+    const { adapters, saved } = tools();
+    let asked = 0;
+    adapters["sign-in"].groupsOf = async () => undefined;
+    adapters.code.toPress = async () => {
+      asked += 1;
+      return adapters.code;
+    };
+    const kim = { name: "kim", agent: false };
+    const answer = await press(adapters, { ...garden, who: kim, seen: "" });
+    expect(answer).toMatchObject({
+      preparation: { obstacle: { title: "kim has no access yet" } },
+    });
+    expect(asked).toBe(0);
+    expect(saved).toEqual([]);
+  });
+
+  it("waits when a person pressed too often", async () => {
+    const { adapters, saved } = tools();
+    adapters.code.toPress = async () => "too-many";
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toEqual({
+      outcome: "refused",
+      obstacle: {
+        title: "You pressed many times in a short while",
+        text: "Nothing changed. Try again in an hour at most.",
+      },
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it("changes nothing when it cannot tell how often a person pressed", async () => {
+    const { adapters, saved } = tools();
+    adapters.code.toPress = noAnswer;
+    const answer = await press(adapters, { ...garden, who: sam, seen: await seenBy(sam) });
+    expect(answer).toMatchObject({
+      outcome: "refused",
+      obstacle: { title: "The code tool does not answer", silent: true },
+    });
+    expect(saved).toEqual([]);
+  });
+
   it("saves nothing that is not ready", async () => {
     const { adapters, saved } = tools();
     const answer = await press(adapters, { ...garden, answers: {}, who: sam, seen: "" });

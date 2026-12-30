@@ -1,5 +1,7 @@
 {
   "cliCompressedKilobytes": 15000,
+  "closingTimerCallsToGitHub": 10,
+  "firstTimerCallsToGitHub": 6,
   "lighthouse": {
     "accessibility": 100,
     "best-practices": 100,
@@ -7,6 +9,10 @@
   },
   "routeCallsToGitHub": 8,
   "routeProcessorMilliseconds": 10,
+  "routeRowsReadFromIndex": 60,
+  "timerCallsToGitHub": 4,
+  "timerProcessorMilliseconds": 10,
+  "timerRowsWritten": 2,
   "websiteEveryPageCompressedKilobytes": 200,
   "websiteFirstVisitCompressedKilobytes": 132,
   "websiteMainContentMilliseconds": 2000,

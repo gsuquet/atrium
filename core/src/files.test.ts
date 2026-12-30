@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readDocuments as read } from "./description.ts";
+import { readDocuments as read, repositoriesIn } from "./description.ts";
 import type { Json } from "./documents.ts";
 import { documents, shop } from "./example.test-support.ts";
 import { prepareAs } from "./example-paths.test-support.ts";
@@ -206,4 +206,10 @@ it("keeps what it does not know, around the fields too", () => {
     kind: "write",
     documents: { [file]: { ...held, spec: { ...held.spec, openTo: "nobody" } } },
   });
+});
+
+it("names each repository that a component comes from once", () => {
+  const again = { ...orders, metadata: { name: "again" } };
+  const files = new Map([...withFile(orders), ...withFile(again, `${shop}/components/again.yaml`)]);
+  expect(repositoriesIn(files).filter((one) => one === spec.repository)).toEqual([spec.repository]);
 });

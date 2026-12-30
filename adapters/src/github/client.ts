@@ -39,7 +39,13 @@ export const isForbidden = (error: unknown) =>
 export const isMissing = (error: unknown, about: string) =>
   error instanceof GitHubFault && error.type === "NOT_FOUND" && error.about === about;
 
-const isHidden = (path: (string | number)[] = [], message = "") =>
+export const pullName = "pull_";
+
+const isOneMissing = (path: (string | number)[], type?: string) =>
+  type === "NOT_FOUND" && String(path.at(-1)).startsWith(pullName);
+
+const isHidden = (path: (string | number)[] = [], message = "", type?: string) =>
+  isOneMissing(path, type) ||
   path.includes("statusCheckRollup") ||
   (path.at(-1) === "rules" && message.startsWith("Upgrade to GitHub"));
 
@@ -69,7 +75,7 @@ export function connectTo({
       signal: AbortSignal.timeout(patience),
     });
     const { data, errors } = await answerOf(response);
-    const first = errors?.find(({ path, message }) => !isHidden(path, message));
+    const first = errors?.find(({ path, message, type }) => !isHidden(path, message, type));
     if (first) throw new GitHubFault(first.message, first.type, first.path?.at(-1));
     return data as Data;
   }

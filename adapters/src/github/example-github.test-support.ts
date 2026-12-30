@@ -17,7 +17,7 @@ interface Commit {
 interface Check {
   name: string;
   conclusion: string | null;
-  startedAt: string;
+  startedAt: string | null;
   isStatus?: boolean;
 }
 

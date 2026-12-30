@@ -15,12 +15,16 @@ tools, and an example GitHub that answers with GitHub's own published schema. Th
 | Is the website good? | Lighthouse as a phone, on three pages, the middle of 5 runs | `mise run check:lighthouse` |
 | | Every page with axe, light and dark, on a phone and a laptop | `mise run check:journeys` |
 | Is it light? | Compressed size of the first visit, of every page together, the Worker and the CLI | `mise run check:sizes` |
-| | Processor time and calls to GitHub of every route, with 10 projects of 4 components and 400 pull requests, the middle of 31 runs | `mise run check:routes` |
+| | Processor time and calls to GitHub of every route, with 10 projects of 4 components and at least 300 pull requests, the middle of 31 runs | `mise run check:routes` |
+| | Rows of the index that a page reads and a refresh writes, on a real D1 with 1,000 changes | `mise run test` |
+| | Processor time and calls to GitHub of the timer, also when it fills an empty index or closes what stopped, and of a page with the refresh behind it | `mise run check:routes` |
 | Is it safe? | Known holes with a repair, in npm packages and in Go, and the licences of what we ship. Every night too | `mise run check:packages` |
 | | No secret in any commit, every version pinned | `pre-commit run --all-files` |
 
-A route may ask GitHub eight times: the two keys of the App, to read and to write, the files, three pages of pull
-requests, the proposal and its merge. A change that GitHub does not take at once asks more, and is not in this check.
+With Atrium's own key, a page may not wait for GitHub at all once the index is filled. A press may ask eight times, and
+asks five: the two keys of the App, to read and to write, the last pull requests, the proposal and its merge. It asks
+once more when a change still waits, and once more when Git changed. A change that GitHub does not take at once asks
+more, and is not in this check.
 The free plan of Cloudflare stops a request after 50 calls.
 
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has
@@ -40,7 +44,6 @@ Each one is agreed, and arrives with the first code it can check:
 | Check | Arrives with |
 |---|---|
 | API v1 compared with the last release | The first release |
-| Processor time of the timer, and rows for each page | The first database |
 | Sizes compared with `main` | The first release |
 | Scan of the container image and of our own code | The container image |
-| Database steps that can be undone | The first database |
+| Database steps that can be undone | The first data that Git does not hold and that changes its shape. The index is filled again instead ([decision 10](../decisions/0010-pages-read-an-index.md)) |

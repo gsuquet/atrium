@@ -1,12 +1,14 @@
+import type { Database } from "@atrium/adapters/indexed";
 import { openPretend } from "@atrium/adapters/pretend";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   audience,
   exampleAccess,
   team,
 } from "../../adapters/src/cloudflare-access/example-access.test-support.ts";
+import { exampleDatabase } from "../../adapters/src/indexed/example-database.test-support.ts";
 import limits from "../../limits.json" with { type: "json" };
-import { createAtrium } from "../src/atrium.ts";
+import { createAtrium, createRefresh, type Setting } from "../src/atrium.ts";
 import {
   answers,
   appSettings,
@@ -43,7 +45,7 @@ for (let project = 0; project < projects; project += 1) {
 const another = { ...answers, name: "meadow" };
 const endpoint = { what: "web-0-0", name: "web.example.com", who: "sign-in" };
 const pullRequestsOfOthers = 300;
-const changes = 100;
+const changesOf = { "a GitHub key": 100, "its own key": 300 };
 
 const access = await exampleAccess(Date.now);
 const pass = await access.sign({ email: "sam@example.com" });
@@ -55,23 +57,22 @@ const noPasskeys = {
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+const aloneWith = (fetch: Fetch, index: Database): Setting => ({
+  pretend,
+  repository,
+  fetch: (url, init) => (url.startsWith(team) ? access.fetch(url) : fetch(url, init)),
+  alone: {
+    app: settings,
+    access: { team, audience, people: { "sam@example.com": "sam" } },
+    passkeys: noPasskeys,
+    index,
+    memory: { keys: new Map(), certificates: new Map() },
+  },
+});
+
 const waysIn = {
   "a GitHub key": (fetch: Fetch) => createAtrium({ pretend, repository, fetch }, () => {}),
-  "its own key": (fetch: Fetch) =>
-    createAtrium(
-      {
-        pretend,
-        repository,
-        fetch: (url, init) => (url.startsWith(team) ? access.fetch(url) : fetch(url, init)),
-        alone: {
-          app: settings,
-          access: { team, audience, people: { "sam@example.com": "sam" } },
-          passkeys: noPasskeys,
-          memory: { keys: new Map(), certificates: new Map() },
-        },
-      },
-      () => {},
-    ),
+  "its own key": (fetch: Fetch, index: Database) => createAtrium(aloneWith(fetch, index), () => {}),
 };
 
 type WayIn = keyof typeof waysIn;
@@ -88,64 +89,103 @@ async function busyGitHub(wayIn: WayIn) {
   const github = exampleGitHub({ files, people, app, checks: isAlone ? ["files"] : [] });
   const author = isAlone ? "atrium[bot]" : "sam";
   github.wait(Date.now() - github.time());
-  const atrium = waysIn[wayIn](github.fetch);
+  const index = exampleDatabase().kept;
+  const atrium = waysIn[wayIn](github.fetch, index);
   const prepared = await atrium(sendBy(wayIn, "paths/project/prepare", { answers }));
   const { seen } = (await prepared.json()) as { seen: string };
   await atrium(sendBy(wayIn, "paths/project/press", { answers, seen }));
   if (isAlone) github.finishChecks("1");
+  const proposeByHand = (count: number) => {
+    github.branch("by-hand");
+    for (let made = 0; made < count; made += 1) {
+      github.propose({ branch: "by-hand", body: "A long story. ".repeat(500) });
+    }
+  };
   const [first] = github.pulls;
   const record = github.head()?.message ?? "";
-  for (let made = 1; made < changes; made += 1) {
+  for (let made = 1; made < changesOf[wayIn]; made += 1) {
     github.branch(`atrium/${made}`);
     github.push({}, record, `atrium/${made}`);
-    github.propose({ branch: `atrium/${made}`, author }).state = first?.state ?? "OPEN";
+    const { state = "OPEN", mergedAt, mergeCommit } = first ?? {};
+    const ended = mergedAt && mergeCommit ? { mergedAt, mergeCommit } : {};
+    Object.assign(github.propose({ branch: `atrium/${made}`, author }), { state, ...ended });
   }
-  github.branch("by-hand");
-  for (let made = 0; made < pullRequestsOfOthers; made += 1) {
-    github.propose({ branch: "by-hand", body: "A long story. ".repeat(500) });
+  proposeByHand(isAlone ? 1 : pullRequestsOfOthers);
+  if (isAlone) await createRefresh(aloneWith(github.fetch, index), () => {})("timer");
+  return { github, index };
+}
+
+function recording<Asked extends unknown[]>(answers: string[], ask: (...asked: Asked) => unknown) {
+  return async (...asked: Asked) => {
+    const answer = await ask(...asked);
+    answers.push(answer instanceof Response ? await answer.clone().text() : JSON.stringify(answer));
+    return answer as never;
+  };
+}
+
+function replaying(answers: readonly string[]) {
+  let next = 0;
+  return () => {
+    next += 1;
+    return answers[(next - 1) % answers.length] ?? "";
+  };
+}
+
+function recordedBy({ github, index }: Awaited<ReturnType<typeof busyGitHub>>) {
+  const answersOfGitHub: string[] = [];
+  const answersOfIndex: string[] = [];
+  const fetch: Fetch = recording(answersOfGitHub, github.fetch);
+  const database: Database = { ...index, batch: recording(answersOfIndex, index.batch) };
+  const forget = () => {
+    answersOfGitHub.length = 0;
+    answersOfIndex.length = 0;
+  };
+  const replayed = (): [Fetch, Database] => {
+    const gitHub = replaying(answersOfGitHub);
+    const kept = replaying(answersOfIndex);
+    return [
+      async () => new Response(gitHub()),
+      { ...index, batch: async () => JSON.parse(kept()) },
+    ];
+  };
+  return { fetch, database, forget, replayed, calls: () => answersOfGitHub.length };
+}
+
+async function middleTimeOf(prepare: () => Promise<() => Promise<void>>): Promise<number> {
+  const times: number[] = [];
+  for (let run = 0; run < runs; run += 1) {
+    const work = await prepare();
+    const start = process.cpuUsage();
+    await work();
+    const { user, system } = process.cpuUsage(start);
+    times.push((user + system) / 1000);
   }
-  return github;
+  times.sort((one, other) => one - other);
+  return times[(runs - 1) / 2] ?? Number.POSITIVE_INFINITY;
 }
 
 async function measured(wayIn: WayIn, address: string, asked?: Record<string, string>) {
-  const github = await busyGitHub(wayIn);
-  const answersOfGitHub: string[] = [];
-  const recorded = () =>
-    waysIn[wayIn](async (url, init) => {
-      const answer = await github.fetch(url, init);
-      answersOfGitHub.push(await answer.clone().text());
-      return answer;
-    });
+  const { fetch, database, forget, replayed, calls } = recordedBy(await busyGitHub(wayIn));
+  const atrium = () => waysIn[wayIn](fetch, database);
   const body = asked && { answers: asked, seen: "" };
   if (body && address.endsWith("press")) {
-    const prepared = await recorded()(sendBy(wayIn, address.replace("press", "prepare"), body));
+    const prepared = await atrium()(sendBy(wayIn, address.replace("press", "prepare"), body));
     Object.assign(body, await prepared.json(), { answers: asked });
   }
-  answersOfGitHub.length = 0;
-  const first = await recorded()(sendBy(wayIn, address, body));
+  forget();
+  const first = await atrium()(sendBy(wayIn, address, body));
   expect(first.status).toBe(200);
   if (address.endsWith("press")) expect(await first.json()).toMatchObject({ outcome: "saved" });
-  const calls = answersOfGitHub.length;
 
-  let next = 0;
-  const replayed = () =>
-    waysIn[wayIn](async () => {
-      next += 1;
-      return new Response(answersOfGitHub[(next - 1) % calls]);
-    });
-  const times: number[] = [];
-  for (let run = 0; run < runs; run += 1) {
-    const atrium = replayed();
+  const milliseconds = await middleTimeOf(async () => {
+    const again = waysIn[wayIn](...replayed());
     const request = sendBy(wayIn, address, body);
-    const start = process.cpuUsage();
-    const answer = await atrium(request);
-    const { user, system } = process.cpuUsage(start);
-    times.push((user + system) / 1000);
-    expect(answer.status).toBe(200);
-  }
-  times.sort((one, other) => one - other);
-  return { calls, milliseconds: times[(runs - 1) / 2] ?? Number.POSITIVE_INFINITY };
+    return async () => expect((await again(request)).status).toBe(200);
+  });
+  return { calls: calls(), milliseconds };
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe.each(Object.keys(waysIn) as WayIn[])("With %s", (wayIn) => {
   it.each([
@@ -164,7 +204,86 @@ describe.each(Object.keys(waysIn) as WayIn[])("With %s", (wayIn) => {
   ] as [string, Record<string, string>?][])("%s stays under the limits", async (...route) => {
     const { calls, milliseconds } = await measured(wayIn, ...route);
     console.log(`${wayIn}, ${route[0]}: ${calls} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
-    expect(calls).toBeLessThanOrEqual(limits.routeCallsToGitHub);
+    const isPage = wayIn === "its own key" && !route[0].endsWith("press");
+    expect(calls).toBeLessThanOrEqual(isPage ? 0 : limits.routeCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
+  });
+});
+
+describe("A page with the refresh behind it", () => {
+  it.each(["projects", "paths", "changes"])("%s stays under the limits", async (address) => {
+    const { fetch, database, forget, replayed } = recordedBy(await busyGitHub("its own key"));
+    const now = Date.now() + 11_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const open = async (...tools: [Fetch, Database]) => {
+      const setting = aloneWith(...tools);
+      const { status } = await createAtrium(setting, () => {})(sendBy("its own key", address));
+      expect(status).toBe(200);
+      await createRefresh(setting, () => {})("page");
+    };
+    forget();
+    await open(fetch, database);
+    const milliseconds = await middleTimeOf(async () => {
+      const tools = replayed();
+      return () => open(...tools);
+    });
+    console.log(`${address}, with the refresh behind it: ${milliseconds.toFixed(1)} ms`);
+    expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
+  });
+});
+
+describe("The timer", () => {
+  it.each([
+    ["when nothing changed", {}],
+    ["when Git changed", { "people/kim.yaml": file("Person", "kim", "runsPlatform: false") }],
+  ])("stays under the limits %s", async (when, added) => {
+    const busy = await busyGitHub("its own key");
+    if (Object.keys(added).length > 0) busy.github.push(added);
+    const { fetch, database, replayed, calls } = recordedBy(busy);
+    const lines: string[] = [];
+    const log = (line: string) => void lines.push(line);
+    await createRefresh(aloneWith(fetch, database), log)("timer");
+    const milliseconds = await middleTimeOf(async () => {
+      const refresh = createRefresh(aloneWith(...replayed()), log);
+      return () => refresh("timer");
+    });
+    console.log(`The timer, ${when}: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    expect(lines.join()).not.toContain("fault");
+    expect(calls()).toBeLessThanOrEqual(limits.timerCallsToGitHub);
+    expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
+  });
+
+  it("closes what stopped under the limits", async () => {
+    const { github } = await busyGitHub("its own key");
+    const busy = { github, index: exampleDatabase().kept };
+    for (const pull of github.pulls.slice(-21, -1)) pull.state = "OPEN";
+    await createRefresh(aloneWith(github.fetch, busy.index), () => {})("timer");
+    const now = Date.now() + 300_000;
+    github.wait(300_000);
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const { fetch, database, replayed, calls } = recordedBy(busy);
+    await createRefresh(aloneWith(fetch, database), () => {})("timer");
+    const milliseconds = await middleTimeOf(async () => {
+      const refresh = createRefresh(aloneWith(...replayed()), () => {});
+      return () => refresh("timer");
+    });
+    console.log(`The timer that closes: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    expect(github.pulls.filter(({ state }) => state === "OPEN")).toHaveLength(1 + 15);
+    expect(calls()).toBeLessThanOrEqual(limits.closingTimerCallsToGitHub);
+    expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
+  });
+
+  it("fills an empty index under the limits", async () => {
+    const { github } = await busyGitHub("its own key");
+    const busy = { github, index: exampleDatabase().kept };
+    const { fetch, database, replayed, calls } = recordedBy(busy);
+    await createRefresh(aloneWith(fetch, database), () => {})("timer");
+    const milliseconds = await middleTimeOf(async () => {
+      const refresh = createRefresh(aloneWith(...replayed()), () => {});
+      return () => refresh("timer");
+    });
+    console.log(`The first time: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    expect(calls()).toBeLessThanOrEqual(limits.firstTimerCallsToGitHub);
+    expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
   });
 });

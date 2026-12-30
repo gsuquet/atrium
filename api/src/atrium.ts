@@ -1,11 +1,14 @@
 import type { Told } from "@atrium/adapters/github";
 import type { Obstacle } from "@atrium/core";
 import { createApp } from "./app.ts";
-import { type Setting as Opened, openWith } from "./open.ts";
+import { type Setting as Opened, openWith, refreshIndex } from "./open.ts";
 
 export interface Setting extends Opened {
   version?: string | undefined;
+  later?: ((work: Promise<void>) => void) | undefined;
 }
+
+type Log = (line: string) => void;
 
 const noAnswer: Obstacle = {
   title: "GitHub does not answer",
@@ -23,12 +26,24 @@ const notSetUp = (missing: readonly string[]): Obstacle => ({
 
 const nameOf = (doing: string) => doing.replaceAll(" ", "-");
 
-export function createAtrium(
-  { version, ...setting }: Setting,
-  log: (line: string) => void = console.log,
-) {
+export function createRefresh(setting: Setting, log: Log = console.log) {
   const { alone } = setting;
-  const open = openWith(setting);
+  return async (by: "timer" | "page" | "press"): Promise<void> => {
+    if (!alone || "missing" in alone) return;
+    const told: Told[] = [];
+    try {
+      await refreshIndex(alone, setting, (one) => void told.push(one), by);
+    } catch (error) {
+      told.push({ doing: "refresh", milliseconds: 0, fault: String(error) });
+    }
+    if (told.length > 0) log(JSON.stringify({ refresh: by, told }));
+  };
+}
+
+export function createAtrium(setting: Setting, log: Log = console.log) {
+  const { alone, version, later = () => {} } = setting;
+  const refresh = createRefresh(setting, log);
+  const open = openWith(setting, (by) => later(refresh(by)));
   return async (request: Request): Promise<Response> => {
     if (alone && "missing" in alone) {
       return Response.json(
