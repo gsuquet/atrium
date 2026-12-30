@@ -134,8 +134,20 @@ func TestTwoProgramsNeverChangeTheKeychainAtOnce(t *testing.T) {
 	}
 }
 
+func TestNobodyWaitsForeverForTheKeychain(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	silent, _ := keychainWith(t, "linux", "secret-tool", "#!/bin/sh\nexec sleep 20\n")
+	hasty := silent.(linuxKeychain)
+	hasty.tool.limit, hasty.oneAtATime.limit = 50*time.Millisecond, 50*time.Millisecond
+	_, err := hasty.read("https://atrium.example.com")
+	stops(t, err, "Unlock it")
+	err = hasty.alone(func() error { return hasty.alone(func() error { return nil }) })
+	stops(t, err, "Another atrium command")
+}
+
 func TestAComputerWithoutAKeychainSaysSo(t *testing.T) {
-	for _, keychain := range []keychain{keychainOf("windows"), linuxKeychain{program: "/nowhere/secret-tool"}, macKeychain{program: "/nowhere/security"}} {
+	for _, keychain := range []keychain{keychainOf("windows"), linuxKeychain{tool: tool{"/nowhere/secret-tool", time.Minute}}, macKeychain{tool: tool{"/nowhere/security", time.Minute}}} {
 		_, err := keychain.read("https://atrium.example.com")
 		if !errors.Is(err, errNoKeychain) {
 			t.Errorf("got %v", err)

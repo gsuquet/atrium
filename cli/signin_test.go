@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -394,14 +396,14 @@ func TestSignInAsksFirstWhetherAnAddressIsYours(t *testing.T) {
 		one := f.cli(person, person, true)
 		one.open = func(string) error { t.Error("it opened a browser"); return nil }
 		stops(t, one.run([]string{"sign-in"}), "not signed in")
-		says(t, person.saw(), "never signed in to "+f.url)
+		says(t, person.saw(), "no session for "+f.url)
 	}
 	f.signedIn()
 	out, err := f.runs(f.browser(nil), true, "sign-in")
 	if err != nil {
 		t.Fatal(err)
 	}
-	saysNot(t, out, "never signed in")
+	saysNot(t, out, "no session for")
 }
 
 func TestAnAnswerWithoutTheNameOfTheServiceIsRefusedWhenItPromisesOne(t *testing.T) {
@@ -542,6 +544,7 @@ func TestACommandTakesTheSessionThatAnotherOneRenewed(t *testing.T) {
 
 func TestAnOddAnswerOfTheServiceEndsNoSession(t *testing.T) {
 	for name, odd := range map[string]reply{
+		"odd kind":   ok(`{"access_token":"a","token_type":"mac"}`),
 		"cut":        ok(`{"access_tok`),
 		"empty":      ok(`{}`),
 		"a wall":     {http.StatusForbidden, "<html>"},
@@ -554,13 +557,87 @@ func TestAnOddAnswerOfTheServiceEndsNoSession(t *testing.T) {
 			f := closed(t).signedIn()
 			f.now, f.odd = f.now.Add(time.Hour), &odd
 			_, err := f.runs(nil, false, "status")
-			stops(t, err, "sign-in service does not answer")
+			stops(t, err, "sign-in service")
+			saysNot(t, err.Error(), "has ended")
 			f.odd = nil
 			if _, err := f.runs(nil, false, "status"); err != nil {
 				t.Error(err)
 			}
 		})
 	}
+}
+
+func TestASessionWithoutARenewalJustEnds(t *testing.T) {
+	f := closed(t)
+	f.odd = &reply{http.StatusOK, `{"access_token":"access-1","token_type":"Bearer","expires_in":900}`}
+	f.good = "access-1"
+	f.answers["me"] = ok(`{"name":"sam"}`)
+	if _, err := f.runs(f.browser(nil), true, "sign-in"); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Hour)
+	_, err := f.runs(nil, false, "status")
+	stops(t, err, "session has ended")
+	f.keptNothing()
+}
+
+func TestARenewalWithoutANewOneKeepsTheOld(t *testing.T) {
+	f := closed(t).signedIn()
+	f.odd = &reply{http.StatusOK, `{"access_token":"access-1","token_type":"Bearer"}`}
+	f.now = f.now.Add(time.Hour)
+	for range 2 {
+		if _, err := f.runs(nil, false, "status"); err != nil {
+			t.Fatal(err)
+		}
+		f.now = f.now.Add(time.Hour)
+	}
+	f.odd, f.good = nil, "another"
+	if _, err := f.runs(nil, false, "status"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAWaitingCommandDoesNotGoOnAsSomebodyElse(t *testing.T) {
+	f := closed(t).signedIn()
+	_, err := f.presses(func() {
+		f.answers["me"] = ok(`{"name":"lea"}`)
+		if _, err := f.runs(f.browser(nil), true, "sign-in"); err != nil {
+			t.Error(err)
+		}
+	})
+	stops(t, err, "Nothing changed", "Somebody else signed in")
+}
+
+func TestTheKeychainStaysClosedForAnAddressThatIsNotPrivate(t *testing.T) {
+	fake := atriumWith(t, map[string][]reply{"GET status": {{http.StatusUnauthorized, "{}"}}})
+	one := cliFor(fake.url, strings.NewReader(""), io.Discard, false)
+	one.keychain = &fakeKeychain{kept: map[string]string{fake.url: `{"token":"a"}`}, broken: errors.New("it was read")}
+	err := one.run([]string{"status"})
+	stops(t, err, "atrium sign-in")
+	saysNot(t, err.Error(), "it was read")
+}
+
+func TestAnInterruptWaitsUntilTheRenewedSessionIsKept(t *testing.T) {
+	if os.Getenv("ATRIUM_TEST_INTERRUPTS") != "" {
+		_ = heldBack(func() error {
+			self, _ := os.FindProcess(os.Getpid())
+			_ = self.Signal(os.Interrupt)
+			time.Sleep(50 * time.Millisecond)
+			_, _ = os.Stdout.WriteString("it is kept")
+			return nil
+		})
+		_, _ = os.Stdout.WriteString("it went on")
+		return
+	}
+	again := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+	again.Env = append(os.Environ(), "ATRIUM_TEST_INTERRUPTS=1")
+	out, err := again.Output()
+	var ended *exec.ExitError
+	if !errors.As(err, &ended) || ended.ExitCode() != interrupted {
+		t.Errorf("got %v", err)
+	}
+	says(t, string(out), "it is kept")
+	saysNot(t, string(out), "it went on")
 }
 
 func TestManyCommandsAtOnceLoseNoSession(t *testing.T) {

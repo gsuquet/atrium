@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -253,8 +254,8 @@ func (a *api) ask(method, address string, body []byte, limit time.Duration, foun
 	}
 	if a.session == nil {
 		err := a.once("", method, address, body, limit, found)
-		if errors.Is(err, errSignIn) && a.keychainFault != nil {
-			return a.keychainFault
+		if errors.Is(err, errSignIn) {
+			return notSent{cmp.Or(a.keychainFault, errSignIn)}
 		}
 		return err
 	}
@@ -267,7 +268,7 @@ func (a *api) ask(method, address string, body []byte, limit time.Duration, foun
 	}
 	err = a.once(a.session.Token, method, address, body, limit, found)
 	if errors.Is(err, errSignIn) {
-		return errNotLetIn
+		return notSent{errNotLetIn}
 	}
 	return err
 }

@@ -8,20 +8,27 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"os/signal"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
-const almostOver = 30 * time.Second
+const (
+	almostOver  = 30 * time.Second
+	interrupted = 130
+)
 
 var (
 	errSignIn     = errors.New("This Atrium asks you to sign in: atrium sign-in")
 	errEnded      = errors.New("Your session has ended. Sign in again: atrium sign-in")
 	errNoService  = fmt.Errorf("%w: its sign-in service does not answer", errNoAnswer)
 	errNotRevoked = errors.New("The session is gone from this computer, but the sign-in service did not say that it ended. A copy of it works until it ends by itself")
-	errRefused    = errors.New("The sign-in service refuses this. Try again: atrium sign-in")
-	errOver       = fmt.Errorf("%w", errRefused)
+	errRefused    = errors.New("The sign-in service gave no session. Try again: atrium sign-in")
+	errOver       = fmt.Errorf("%w: the one you had is over", errRefused)
+	errOther      = errors.New("Somebody else signed in to this Atrium on this computer in the meantime. Look again")
 	errNotLetIn   = errors.New("You are signed in, but this Atrium does not let you in. Ask the people who run it")
 	isHost        = regexp.MustCompile(`^[a-z0-9.:\[\]-]+$`)
 )
@@ -31,6 +38,7 @@ type notSent struct{ error }
 func (n notSent) Unwrap() error { return n.error }
 
 type session struct {
+	Name    string    `json:"name"`
 	Client  string    `json:"client"`
 	TokenAt string    `json:"tokenAt"`
 	EndAt   string    `json:"endAt"`
@@ -109,33 +117,64 @@ func (a *api) renew(place string) error {
 }
 
 func (a *api) renewAlone(place string) error {
-	old := a.session.Token
+	old := a.session
 	kept, err := a.readSession(place)
 	if err != nil {
 		return err
+	}
+	if kept != nil && kept.Name != old.Name {
+		return errOther
 	}
 	a.session = kept
 	if kept == nil {
 		return errEnded
 	}
-	if kept.Token != old && !a.isOver(kept) {
+	if kept.Token != old.Token && !a.isOver(kept) {
 		return nil
+	}
+	return heldBack(func() error { return a.replaceTokens(place, kept) })
+}
+
+func heldBack(do func() error) error {
+	came := make(chan os.Signal, 1)
+	for _, one := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
+		if !signal.Ignored(one) {
+			signal.Notify(came, one)
+		}
+	}
+	err := do()
+	signal.Stop(came)
+	select {
+	case <-came:
+		os.Exit(interrupted)
+	default:
+	}
+	return err
+}
+
+func (a *api) replaceTokens(place string, kept *session) error {
+	if kept.Renewal == "" {
+		return a.forget(place)
 	}
 	found, err := a.tokens(kept.TokenAt, url.Values{
 		"grant_type": {"refresh_token"}, "refresh_token": {kept.Renewal}, "client_id": {kept.Client},
 	})
 	if errors.Is(err, errOver) {
-		a.session = nil
-		return errors.Join(errEnded, a.keychain.remove(place))
+		return a.forget(place)
 	}
 	if err != nil {
-		return errNoService
+		return err
 	}
 	a.session = kept.with(found, a.now())
 	if err := a.keep(place, a.session); err != nil {
 		return fmt.Errorf("%w\n%w", err, errEnded)
 	}
 	return nil
+}
+
+func (a *api) forget(place string) error {
+	a.session = nil
+	return errors.Join(errEnded, a.keychain.remove(place))
 }
 
 func (s session) with(found *given, now time.Time) *session {

@@ -68,6 +68,9 @@ func (c *cli) signIn() error {
 		return err
 	}
 	about, err := c.asksToSignIn()
+	if errors.Is(err, errNoTerminal) && !isPrivate(place) {
+		return errNotPrivate
+	}
 	if err != nil {
 		return err
 	}
@@ -78,7 +81,11 @@ func (c *cli) signIn() error {
 	if !isPrivate(place) {
 		return errNotPrivate
 	}
-	before, err := c.readSession(place)
+	var before *session
+	err = c.keychain.alone(func() (err error) {
+		before, err = c.readSession(place)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -93,14 +100,13 @@ func (c *cli) signIn() error {
 	if err != nil {
 		return err
 	}
-	name, err := c.nameWith(one)
-	if err == nil {
+	if one.Name, err = c.nameWith(one); err == nil {
 		before, err = c.replace(place, one)
 	}
 	if err != nil {
 		return errors.Join(err, c.revoke(one))
 	}
-	c.line("You are signed in as %s, to %s", name, place)
+	c.line("You are signed in as %s, to %s", one.Name, place)
 	if before != nil && c.revoke(before) != nil {
 		c.line("The sign-in service did not say that your session before this one ended")
 	}
@@ -110,7 +116,7 @@ func (c *cli) signIn() error {
 func (c *cli) isYours(place string) bool {
 	c.listen()
 	c.forgetWhatWasTyped()
-	typed, err := c.hear("You never signed in to " + place + " here. Type yes if it is your Atrium, or nothing to stop: ")
+	typed, err := c.hear("This computer has no session for " + place + ". Type yes if it is your Atrium, or nothing to stop: ")
 	return err == nil && typed == "yes"
 }
 
@@ -130,6 +136,9 @@ func (c *cli) nameWith(one *session) (string, error) {
 		Name string `json:"name"`
 	}
 	err := c.once(one.Token, http.MethodGet, "me", nil, c.readLimit, &me)
+	if errors.Is(err, errSignIn) {
+		return "", errNotLetIn
+	}
 	return me.Name, err
 }
 
@@ -157,9 +166,12 @@ func isAt(address, place string) bool {
 	return err == nil && placeOf(at) == place
 }
 
-func isTrusted(address string) bool {
+func trusted(address string) (*url.URL, error) {
 	at, err := addressIn(address)
-	return err == nil && isPrivate(placeOf(at))
+	if err != nil || !isPrivate(placeOf(at)) {
+		return nil, errNoTerminal
+	}
+	return at, nil
 }
 
 func (c *cli) serviceOf(place, about string) (*service, error) {
@@ -173,22 +185,26 @@ func (c *cli) serviceOf(place, about string) (*service, error) {
 	if err := c.learn(about, &resource); err != nil {
 		return nil, err
 	}
-	if !isAt(resource.Resource, place) || len(resource.Services) == 0 || !isTrusted(resource.Services[0]) {
+	if !isAt(resource.Resource, place) || len(resource.Services) == 0 {
 		return nil, errNoTerminal
 	}
-	issuer, err := addressIn(strings.TrimRight(resource.Services[0], "/"))
+	issuer, err := trusted(strings.TrimRight(resource.Services[0], "/"))
 	if err != nil {
-		return nil, errNoTerminal
+		return nil, err
 	}
 	found := service{resource: resource.Resource}
 	if err := c.learn(placeOf(issuer)+"/.well-known/oauth-authorization-server"+issuer.EscapedPath(), &found); err != nil {
 		return nil, err
 	}
-	isWhole := isTrusted(found.Page) && isTrusted(found.TokenAt) && isTrusted(found.Register) && slices.Contains(found.Methods, "S256")
-	if !isWhole || strings.TrimRight(found.Issuer, "/") != issuer.String() {
+	for _, address := range []string{found.Page, found.TokenAt, found.Register} {
+		if _, err := trusted(address); err != nil {
+			return nil, err
+		}
+	}
+	if !slices.Contains(found.Methods, "S256") || strings.TrimRight(found.Issuer, "/") != issuer.String() {
 		return nil, errNoTerminal
 	}
-	if !isTrusted(found.EndAt) {
+	if _, err := trusted(found.EndAt); err != nil {
 		found.EndAt = ""
 	}
 	return &found, nil
@@ -215,9 +231,9 @@ func (c *cli) confirmed(from *service) (*session, error) {
 	}
 	state := rand.Text()
 	secret, challenge := newChallenge()
-	page, err := url.Parse(from.Page)
+	page, err := trusted(from.Page)
 	if err != nil {
-		return nil, errNoTerminal
+		return nil, err
 	}
 	asked := page.Query()
 	for key, value := range map[string]string{
@@ -285,13 +301,17 @@ type answer struct {
 func (a answer) isIn(r *http.Request, host string) bool {
 	said := r.URL.Query()
 	isSame := subtle.ConstantTimeCompare([]byte(said.Get("state")), []byte(a.state)) == 1
-	return r.Method == http.MethodGet && r.Host == host && r.URL.Path == "/" && isSame &&
-		(!a.namesIt && !said.Has("iss") || said.Get("iss") == a.issuer)
+	return r.Method == http.MethodGet && r.Host == host && r.URL.Path == "/" && isSame
+}
+
+func (a answer) comesFromTheService(said url.Values) bool {
+	return !a.namesIt && !said.Has("iss") || said.Get("iss") == a.issuer
 }
 
 type waiting struct {
-	came chan url.Values
-	stop func()
+	wanted answer
+	came   chan url.Values
+	stop   func()
 }
 
 func listenFor(wanted answer, listener net.Listener) waiting {
@@ -312,7 +332,7 @@ func listenFor(wanted answer, listener net.Listener) waiting {
 		_, _ = w.Write([]byte("Go back to your terminal. You can close this page.\n"))
 	})}
 	go func() { _ = server.Serve(listener) }()
-	return waiting{came: came, stop: func() {
+	return waiting{wanted: wanted, came: came, stop: func() {
 		patience, stop := context.WithTimeout(context.Background(), time.Second)
 		defer stop()
 		_ = server.Shutdown(patience)
@@ -322,6 +342,9 @@ func listenFor(wanted answer, listener net.Listener) waiting {
 func (w waiting) within(limit time.Duration) (string, error) {
 	select {
 	case said := <-w.came:
+		if !w.wanted.comesFromTheService(said) {
+			return "", fmt.Errorf("%w. The answer comes from another sign-in service", errNotSignedIn)
+		}
 		if code := said.Get("code"); code != "" {
 			return code, nil
 		}

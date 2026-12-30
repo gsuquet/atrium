@@ -2,14 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 const (
+	longestWait    = time.Minute
 	keptAs         = "atrium"
 	longestMacLine = 4096
 	nothingOnMac   = 44
@@ -17,10 +20,12 @@ const (
 )
 
 var (
-	errNoKeychain = errors.New("The CLI keeps your session in the keychain of the computer, and finds none here. On Linux, install secret-tool. On Windows, use Atrium in a browser")
-	errTooLong    = errors.New("The keychain cannot keep the session: it is too long. Use Atrium in a browser")
-	errNotKept    = errors.New("The keychain did not keep the session")
-	errNoLock     = errors.New("The CLI cannot make its lock in the cache folder of your account")
+	errNoKeychain     = errors.New("The CLI keeps your session in the keychain of the computer, and finds none here. On Linux, install secret-tool. On Windows, use Atrium in a browser")
+	errTooLong        = errors.New("The keychain cannot keep the session: it is too long. Use Atrium in a browser")
+	errNotKept        = errors.New("The keychain did not keep the session")
+	errSilentKeychain = errors.New("The keychain does not answer. Unlock it, then try again")
+	errBusy           = errors.New("Another atrium command is changing the session, and does not end. Try again when it has")
+	errNoLock         = errors.New("The CLI cannot make its lock in the cache folder of your account")
 )
 
 type keychain interface {
@@ -30,14 +35,19 @@ type keychain interface {
 	alone(do func() error) error
 }
 
+type tool struct {
+	program string
+	limit   time.Duration
+}
+
 type macKeychain struct {
 	oneAtATime
-	program string
+	tool
 }
 
 type linuxKeychain struct {
 	oneAtATime
-	program string
+	tool
 }
 
 type noKeychain struct{}
@@ -45,9 +55,9 @@ type noKeychain struct{}
 func keychainOf(system string) keychain {
 	switch system {
 	case "darwin":
-		return macKeychain{program: "/usr/bin/security"}
+		return macKeychain{oneAtATime{longestWait}, tool{"/usr/bin/security", longestWait}}
 	case "linux":
-		return linuxKeychain{program: "secret-tool"}
+		return linuxKeychain{oneAtATime{longestWait}, tool{"secret-tool", longestWait}}
 	}
 	return noKeychain{}
 }
@@ -69,12 +79,19 @@ func isNothingOnLinux(err error) bool {
 	return errors.As(err, &found) && found == failure{code: nothingOnLinux}
 }
 
-func tell(program, input string, args ...string) (string, error) {
-	asked := exec.Command(program, args...)
+func (t tool) tell(input string, args ...string) (string, error) {
+	patience, stop := context.WithTimeout(context.Background(), t.limit)
+	defer stop()
+	asked := exec.CommandContext(patience, t.program, args...)
+	asked.WaitDelay = time.Second
+	leaveAlone(asked)
 	asked.Stdin = strings.NewReader(input)
 	var out, fault bytes.Buffer
 	asked.Stdout, asked.Stderr = &out, &fault
 	err := asked.Run()
+	if patience.Err() != nil {
+		return "", errSilentKeychain
+	}
 	var ended *exec.ExitError
 	if errors.As(err, &ended) {
 		return "", failure{ended.ExitCode(), strings.TrimSpace(fault.String())}
@@ -104,7 +121,7 @@ func isKept(k keychain, name, secret string) error {
 }
 
 func (m macKeychain) read(name string) (string, error) {
-	kept, err := tell(m.program, "", "find-generic-password", "-a", name, "-s", keptAs, "-w")
+	kept, err := m.tell("", "find-generic-password", "-a", name, "-s", keptAs, "-w")
 	if isNothingOnMac(err) {
 		return "", nil
 	}
@@ -116,14 +133,14 @@ func (m macKeychain) write(name, secret string) error {
 	if len(line) >= longestMacLine {
 		return errTooLong
 	}
-	if _, err := tell(m.program, line, "-i"); err != nil {
+	if _, err := m.tell(line, "-i"); err != nil {
 		return err
 	}
 	return isKept(m, name, secret)
 }
 
 func (m macKeychain) remove(name string) error {
-	_, err := tell(m.program, "", "delete-generic-password", "-a", name, "-s", keptAs)
+	_, err := m.tell("", "delete-generic-password", "-a", name, "-s", keptAs)
 	if isNothingOnMac(err) {
 		return nil
 	}
@@ -131,7 +148,7 @@ func (m macKeychain) remove(name string) error {
 }
 
 func (l linuxKeychain) read(name string) (string, error) {
-	kept, err := tell(l.program, "", "lookup", "service", keptAs, "address", name)
+	kept, err := l.tell("", "lookup", "service", keptAs, "address", name)
 	if isNothingOnLinux(err) {
 		return "", nil
 	}
@@ -139,14 +156,14 @@ func (l linuxKeychain) read(name string) (string, error) {
 }
 
 func (l linuxKeychain) write(name, secret string) error {
-	if _, err := tell(l.program, sealed(secret), "store", "--label=Atrium at "+name, "service", keptAs, "address", name); err != nil {
+	if _, err := l.tell(sealed(secret), "store", "--label=Atrium at "+name, "service", keptAs, "address", name); err != nil {
 		return err
 	}
 	return isKept(l, name, secret)
 }
 
 func (l linuxKeychain) remove(name string) error {
-	_, err := tell(l.program, "", "clear", "service", keptAs, "address", name)
+	_, err := l.tell("", "clear", "service", keptAs, "address", name)
 	if isNothingOnLinux(err) {
 		return nil
 	}

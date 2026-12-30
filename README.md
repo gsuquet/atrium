@@ -132,9 +132,10 @@ Get started with Atrium by running it on your computer.
 
     `atrium status` tells which tool is behind each part of Atrium, and whether it works.
 
-    An Atrium that asks you to sign in also asks the terminal, once somebody
-    [let it](docs/how-to/how-to-let-atrium-write-alone.md#let-a-terminal-sign-in). You confirm in your browser, on the same
-    computer, and the keychain keeps the session. Check the address of Atrium first: a false one could take your session. On Linux, this needs `secret-tool`. On Windows, use the website.
+    An Atrium that asks you to sign in also asks the terminal, once somebody [let
+    it](docs/how-to/how-to-let-atrium-write-alone.md#let-a-terminal-sign-in). You confirm in your browser, on the same
+    computer, and the keychain keeps the session. Check the address of Atrium first: a false one could take your
+    session. On Linux, this needs `secret-tool`. On Windows, use the website.
 
     ```sh
     export ATRIUM_URL=https://atrium.example.com

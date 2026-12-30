@@ -139,17 +139,18 @@ To put the versions of a component live as well, go on with
 
 ## Let a terminal sign in
 
-This is a choice: without it, everything works in a browser, and `atrium` in a terminal cannot sign in. Cloudflare calls it Managed
-OAuth, and it is in beta. No terminal has signed in to a real Atrium yet, so try it before you count on it.
+This is a choice: without it, everything works in a browser, and `atrium` in a terminal cannot sign in. Cloudflare
+calls it Managed OAuth, and it is in beta. No terminal has signed in to a real Atrium yet, so try it before you count
+on it.
 
-1. Ask everybody who signs in to add a passkey first, under **You**. Until then, whoever has a session of them, from a browser
-   or a terminal, can add their own.
-2. In **Zero Trust**, under **Access controls**, then **Applications**, edit the application of Atrium. Under **Advanced
-   settings**, switch on **Managed OAuth**.
-3. Switch on **Allow loopback clients**, so that the browser can answer the terminal on the same computer. Make sure that
-   **Allow localhost clients** and **Allow device authorization** are off, and allow no other address.
-4. Set **Access token lifetime** to 15 minutes, and **Grant session duration** to one week or less: this is how long
-   a terminal stays signed in. Then select **Save**.
+1. Ask everybody who signs in to add a passkey first, under **You**. Until then, whoever has their session, from a
+   browser or a terminal, can add their own.
+2. In **Zero Trust**, under **Access controls**, then **Applications**, edit the application of Atrium. Under
+   **Advanced settings**, switch on **Managed OAuth**.
+3. Switch on **Allow loopback clients**, so that the browser can answer the terminal on the same computer. Make sure
+   that **Allow localhost clients** and **Allow device authorization** are off, and allow no other address.
+4. Set **Access token lifetime** to 15 minutes, and **Grant session duration** to one week or less: this is how long a
+   terminal stays signed in. Then select **Save**.
 5. Try it, then open Atrium in a private window: it still has to ask you to sign in.
 
     ```sh
@@ -158,8 +159,9 @@ OAuth, and it is in beta. No terminal has signed in to a real Atrium yet, so try
     atrium status
     ```
 
-Whoever uses your computer as you can use the session, as with the browser. They can change what you can change without a
-passkey. Once you have a passkey, they cannot do what needs one.
+Confirm only a sign-in that you started yourself. Whoever uses your computer as you can use the session, as with the
+browser. They can change what you can change without a passkey. Once you have a passkey, they cannot do what needs
+one.
 
 ## When something goes wrong
 
@@ -185,10 +187,9 @@ passkey. Once you have a passkey, they cannot do what needs one.
   report only when the repository of the projects has a job called `cloudflare`, which applies them.
 * **You delete the repository and make it again.** Empty the index in the same way, and also do `DROP TABLE
   delivery_1;`: the numbers of its pull requests begin again at 1.
-* **Somebody lost a computer with a session.** In **Zero Trust**, open **Team & Resources**, then **Users**, and revoke the
-  sessions of that person. Then check that the
-  terminal has to sign in again: Cloudflare does not say that this ends the session of a terminal too. To be sure, switch
-  off **Managed OAuth**.
+* **Somebody lost a computer with a session.** In **Zero Trust**, open **Team & Resources**, then **Users**, and
+  revoke the sessions of that person. Then check that the terminal has to sign in again: Cloudflare does not say that
+  this ends the session of a terminal too. To be sure, switch off **Managed OAuth**.
 * **Somebody leaves.** Take them out of the policy of Access and out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:

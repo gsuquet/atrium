@@ -8,11 +8,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
-type oneAtATime struct{}
+const betweenTries = 20 * time.Millisecond
 
-func (oneAtATime) alone(do func() error) error {
+type oneAtATime struct{ limit time.Duration }
+
+func (o oneAtATime) alone(do func() error) error {
 	folder, err := os.UserCacheDir()
 	if err != nil {
 		return errors.Join(errNoLock, err)
@@ -26,13 +29,18 @@ func (oneAtATime) alone(do func() error) error {
 		return errors.Join(errNoLock, err)
 	}
 	defer func() { _ = lock.Close() }()
-	for err = syscall.EINTR; errors.Is(err, syscall.EINTR); {
-		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
+	for end := time.Now().Add(o.limit); ; time.Sleep(betweenTries) {
+		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return do()
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
+			return errors.Join(errNoLock, err)
+		}
+		if time.Now().After(end) {
+			return errBusy
+		}
 	}
-	if err != nil {
-		return errors.Join(errNoLock, err)
-	}
-	return do()
 }
 
-func leaveAlone(browser *exec.Cmd) { browser.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+func leaveAlone(program *exec.Cmd) { program.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
