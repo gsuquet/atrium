@@ -166,6 +166,19 @@ describe("What the job tells about each project", () => {
     expect(await progressOf(commit)).toEqual({ state: "works", at });
   });
 
+  it("failed when a later run does, though the address only waited before", async () => {
+    const { github, progressOf, push } = start();
+    const commit = push();
+    ends(github, "SUCCESS", { failed: [], waits: ["shop.example.com"] });
+    push();
+    ends(github, "FAILURE", { failed: ["shop"], waits: [] });
+    expect(await progressOf(commit)).toEqual(failed);
+    github.runJob("cloudflare", null);
+    expect(await progressOf(commit)).toEqual({ state: "building" });
+    ends(github, "SUCCESS", { failed: [], waits: ["shop.example.com"] });
+    expect(await progressOf(commit)).toEqual({ state: "starting" });
+  });
+
   it("goes by how the job ended when it told nothing that Atrium understands", async () => {
     const { github, progressOf, push } = start();
     const commit = push();

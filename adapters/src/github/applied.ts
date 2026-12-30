@@ -77,9 +77,12 @@ function progressAfter(
     )
     .sort();
   if (at !== undefined) return { state: "works", at };
-  const isAny = (wanted: Outcome) => all.some(([, outcome]) => outcome === wanted);
-  if (isAny("waits")) return { state: "starting" };
-  if (isAny("runs")) return { state: "building" };
+  const ended = all.flatMap(([{ completedAt }, outcome]) =>
+    completedAt ? [{ completedAt, outcome }] : [],
+  );
+  const last = ended.sort((one, other) => (one.completedAt < other.completedAt ? 1 : -1))[0];
+  if (last?.outcome === "waits") return { state: "starting" };
+  if (all.some(([, outcome]) => outcome === "runs")) return { state: "building" };
   return own.length > 0
     ? { state: "failed", while: "building", error: whyFailed, stillRuns: false }
     : undefined;

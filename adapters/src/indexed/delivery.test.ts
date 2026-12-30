@@ -173,6 +173,16 @@ describe("The refresh of delivery", () => {
     expect(asked).toHaveLength(3);
   });
 
+  it("still asks about an old change that was on its way, until it works", async () => {
+    const { told, refresh, wait, page } = await start(merged("1"));
+    told.set("1", { state: "starting" });
+    await refresh();
+    wait(8 * day);
+    told.set("1", works);
+    await refresh();
+    expect(await page()).toEqual({ "1": works });
+  });
+
   it("never takes back that a change works", async () => {
     const { told, refresh, page } = await start(merged("1"));
     told.set("1", works);

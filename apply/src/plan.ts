@@ -266,6 +266,11 @@ class Planner {
         `The sign-in “${other.name}” on the previews or the workers.dev address of ${name} was made by hand, and stays as it is`,
       );
     }
+    const old = doors.find((one) => one.earlier !== undefined);
+    if (!door && old) {
+      this.stops.push(notHandedOver("The sign-in", old, project, this.started));
+      return;
+    }
     if (!door && doors.length > 0) {
       this.notes.push(`The sign-in in front of ${name} was made by hand, and stays as it is`);
       return;

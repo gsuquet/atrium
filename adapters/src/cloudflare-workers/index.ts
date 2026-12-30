@@ -217,11 +217,11 @@ async function filesProgress(
   return answersOf(
     changes.map(async (change) => {
       const applied = reports.get(change.id);
-      if (applied?.state !== "works" || !startsComponents(change.pressed)) {
-        return toldOf(change, applied);
-      }
+      const isLed = applied?.state === "works" || applied?.state === "starting";
+      if (!isLed || !startsComponents(change.pressed)) return toldOf(change, applied);
       const parts = (await find(change)).map((worker) => worker?.firstProgress());
-      return toldOf(change, together([applied, ...(await Promise.all(parts))]));
+      const all = together([applied, ...(await Promise.all(parts))]);
+      return toldOf(change, all ?? (applied.state === "starting" ? applied : undefined));
     }),
   );
 }

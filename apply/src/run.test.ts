@@ -1436,6 +1436,28 @@ describe("a project with the name of a deleted one", () => {
     expect((await applied(cloudflare, again)).text).toContain("Nothing to change");
   });
 
+  it("leaves the old one alone, also when the file of the new one has a mistake", async () => {
+    const cloudflare = new ExampleCloudflare(ofBefore(running));
+    const wrong = { started: now, privacy: "everybody", retired: { on: "2026-12-02" } };
+    expect(await applied(cloudflare, withFile(project, wrong))).toMatchObject({ isFine: false });
+    expect(cloudflare.changes).toEqual([]);
+  });
+
+  it("names the sign-in of a Worker that was not handed over with it", async () => {
+    const { workers = [], databases = [], ...rest } = running;
+    const cloudflare = new ExampleCloudflare({
+      ...rest,
+      workers: workers.map((one) => ({ ...one, started: now })),
+      databases: databases.map((one) => ({ ...one, started: now })),
+      apps: (running.apps ?? []).map((one) =>
+        one.worker === undefined ? { ...one, started: now } : one,
+      ),
+    });
+    const { isFine, text } = await applied(cloudflare, again);
+    expect(isFine).toBe(false);
+    expect(text).toMatch(/The sign-in \S+ belongs to an earlier project called shop/);
+  });
+
   it("still closes when the file that says when it started has a mistake", async () => {
     const cloudflare = new ExampleCloudflare(ofBefore(running));
     await applied(cloudflare, {

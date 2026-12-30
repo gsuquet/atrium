@@ -9,7 +9,7 @@ import {
   type Resource,
   readDocuments,
 } from "./description.ts";
-import type { Documents } from "./documents.ts";
+import { type Documents, fieldsOf, isDocument, type Json } from "./documents.ts";
 import { describedAt, partPath, platformPath, projectPath, specIn } from "./files.ts";
 import { canHaveEndpoint, closedTo, isKept, takenAbove, underDomain } from "./path-endpoint.ts";
 
@@ -64,6 +64,16 @@ function endpointFault(platform: Platform, component: Component, address: string
   return underDomain(platform, address)
     ? undefined
     : `${address} is not under ${platform.domains.join(" or ")}`;
+}
+
+function startIn(document: Json | undefined): { started?: string } | undefined {
+  if (!isDocument(document) || !isDocument(document.spec)) return undefined;
+  try {
+    const fields = fieldsOf(document.spec);
+    return fields.has("started") ? { started: fields.moment("started") } : {};
+  } catch {
+    return undefined;
+  }
 }
 
 const nothing = {
@@ -131,9 +141,9 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     }
   }
 
-  const retired = [...documents.keys()].flatMap((path) => {
+  const named = [...documents.keys()].flatMap((path) => {
     const described = describedAt(path);
-    return described?.kind === "Project" && isRetired(path) ? [described.name] : [];
+    return described?.kind === "Project" ? [{ name: described.name, path }] : [];
   });
   const shut = [...documents.keys()].flatMap((path) => {
     const described = describedAt(path);
@@ -173,8 +183,13 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     }),
     endpoints,
     shut,
-    retired,
-    started: new Map([...projects.values()].map(({ name, started }) => [name, started])),
+    retired: named.flatMap(({ name, path }) => (isRetired(path) ? [name] : [])),
+    started: new Map(
+      named.flatMap(({ name, path }) => {
+        const start = startIn(documents.get(path));
+        return start ? [[name, start.started] as const] : [];
+      }),
+    ),
     faults,
   };
 }
