@@ -3,4 +3,4 @@ kind: Repository
 metadata:
   name: atrium
 spec:
-  projects: [atrium]
+  projects: [developer-platform]

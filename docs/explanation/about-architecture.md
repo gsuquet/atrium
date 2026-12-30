@@ -236,6 +236,10 @@ through Atrium once, to the secret store, and are never written to a commit or a
 | `projects/<project>/resources/<resource>.yaml` | The type, the size, and who keeps it (`runs`), written by Atrium |
 | `projects/<project>/endpoints/<address>.yaml` | Where the address leads, and who can reach it |
 
+A project is a domain: what belongs together because it serves one purpose. It is named after the purpose, and an app
+or a repository is a component in it. [Decision 13](../decisions/0013-a-project-is-a-domain.md) says why, and how to
+tell where something belongs.
+
 Each file has the shape of a Kubernetes resource, for example:
 
 ```yaml
