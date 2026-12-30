@@ -252,12 +252,13 @@ describe("The versions of a repository on GitHub", () => {
       (state: string, ...address: (string | null)[]) =>
       (place: Example) =>
         place.deploy("photos", state, ...address);
-    const address = "https://photos.example.com";
     expect(await previewAfter(() => {})).not.toHaveProperty("works");
-    expect(await previewAfter(deployed("SUCCESS", address))).toMatchObject({
-      works: true,
-      address,
-    });
+    for (const address of ["https://photos.example.com", "https://photos.example.com/"]) {
+      expect(await previewAfter(deployed("SUCCESS", address))).toMatchObject({
+        works: true,
+        address: "photos.example.com",
+      });
+    }
     for (const wrong of ["javascript:alert(1)", "http://photos.example.com", "photos", null]) {
       expect(await previewAfter(deployed("SUCCESS", wrong))).not.toHaveProperty("address");
     }
