@@ -17,6 +17,7 @@ import {
   type Open,
   overlap,
   ruleNames,
+  startMark,
   type Thing,
   zoneOf,
 } from "./found.ts";
@@ -34,6 +35,7 @@ export interface ProjectPlan {
   closes: Step[];
   steps: Step[];
   waits: string[];
+  notOpen: string[];
   stops: string[];
   notes: string[];
 }
@@ -58,10 +60,33 @@ const isStoreName = (name: string, type: ResourceType) =>
 const badName = (name: string, least: number) =>
   `${name} cannot be a name on Cloudflare: use ${least} to 63 small letters, numbers and dashes`;
 
-const notHandedOver = (what: string, { name, project: other }: Thing, project: string) =>
-  other === undefined
-    ? `${what} ${name} exists already, and Atrium did not make it. To hand it over, give it the tag ${mark} with the value ${project} on Cloudflare`
-    : `${what} ${name} belongs to the project ${other}, as its tag ${mark} says`;
+const speaksThere: Record<ResourceType, string> = {
+  database: "SQLite",
+  "file-storage": "S3",
+  queue: "Cloudflare Queues",
+  cache: "Workers KV",
+};
+const isSpoken = (type: ResourceType, speaks = speaksThere[type]) =>
+  speaks.toLowerCase() === speaksThere[type].toLowerCase();
+
+function notHandedOver(
+  what: string,
+  { name, project: other, earlier }: Thing,
+  project: string,
+  started: string | undefined,
+) {
+  if (other !== undefined) {
+    return `${what} ${name} belongs to the project ${other}, as its tag ${mark} says`;
+  }
+  const tags = [`${mark} with the value ${project}`];
+  if (started !== undefined) tags.push(`${startMark} with the value ${started}`);
+  const handOver = `give it the tag ${tags.join(" and the tag ")}`;
+  if (earlier !== undefined) {
+    const only = started === undefined ? `, without the tag ${startMark}` : "";
+    return `${what} ${name} belongs to an earlier project called ${earlier}, as its tags say. Choose another name. If it is really of this project, ${handOver}${only} on Cloudflare`;
+  }
+  return `${what} ${name} exists already, and Atrium did not make it. To hand it over, ${handOver} on Cloudflare`;
+}
 
 const missingRule = (open: Open) =>
   `Cloudflare Access needs exactly one policy called “${ruleNames[open]}” that ${open === "internet" ? "bypasses" : "allows"}`;
@@ -96,14 +121,22 @@ class Planner {
   readonly workers: Step[] = [];
   readonly attaches: Step[] = [];
   readonly waits: string[] = [];
+  readonly notOpen: string[] = [];
   readonly stops: string[] = [];
   readonly notes: string[] = [];
   readonly project: string;
+  readonly started: string | undefined;
   readonly found: Found;
   readonly endpoints: readonly WantedEndpoint[];
 
-  constructor(project: string, found: Found, endpoints: readonly WantedEndpoint[]) {
+  constructor(
+    project: string,
+    started: string | undefined,
+    found: Found,
+    endpoints: readonly WantedEndpoint[],
+  ) {
     this.project = project;
+    this.started = started;
     this.found = found;
     this.endpoints = endpoints;
   }
@@ -134,7 +167,7 @@ class Planner {
     const worker = found.workers.find((one) => one.name === name);
     if (elsewhere && !this.mine(name)) return;
     if (worker && worker.project !== project) {
-      this.stops.push(notHandedOver("The Worker", worker, project));
+      this.stops.push(notHandedOver("The Worker", worker, project, this.started));
     } else if (retired) {
       if (!worker) return;
       this.retire(worker);
@@ -233,6 +266,11 @@ class Planner {
         `The sign-in “${other.name}” on the previews or the workers.dev address of ${name} was made by hand, and stays as it is`,
       );
     }
+    const old = doors.find((one) => one.earlier !== undefined);
+    if (!door && old) {
+      this.stops.push(notHandedOver("The sign-in", old, project, this.started));
+      return;
+    }
     if (!door && doors.length > 0) {
       this.notes.push(`The sign-in in front of ${name} was made by hand, and stays as it is`);
       return;
@@ -264,7 +302,7 @@ class Planner {
     this.workers.push(step);
   }
 
-  resource({ name, type, retired, notOffered }: WantedResource) {
+  resource({ name, type, speaks, retired, notOffered }: WantedResource) {
     const { project, found } = this;
     const what = `The ${storeWords[type]}`;
     const store = found.stores[type].find((one) => one.name === name);
@@ -281,9 +319,14 @@ class Planner {
     } else if (!isStoreName(name, type)) {
       this.stops.push(badName(name, type === "file-storage" ? 3 : 1));
     } else if (store && store.project !== project) {
-      this.stops.push(notHandedOver(what, store, project));
+      this.stops.push(notHandedOver(what, store, project, this.started));
     } else if (!store) {
       if (notOffered) this.stops.push(notInOffer(name, type));
+      if (!isSpoken(type, speaks)) {
+        this.stops.push(
+          `Cloudflare cannot make ${name}: platform.yaml promises a ${storeWords[type]} that speaks ${speaks}, and the one of Cloudflare speaks ${speaksThere[type]}`,
+        );
+      }
       this.makes.push({ do: "make store", name, type });
     }
   }
@@ -368,8 +411,8 @@ class Planner {
       stops.push(`${address} leads somewhere else already, as its DNS records on Cloudflare say`);
     }
     const other = doors.find((one) => one.project !== project);
-    if (other?.project !== undefined) {
-      stops.push(notHandedOver("The sign-in", other, project));
+    if (other?.project !== undefined || other?.earlier !== undefined) {
+      stops.push(notHandedOver("The sign-in", other, project, this.started));
     } else if (other) {
       stops.push(
         `The sign-in “${other.name}” on Cloudflare is about ${address}, and Atrium did not make it. Delete it, or keep the address out of Git`,
@@ -395,6 +438,7 @@ class Planner {
     const worker = this.mine(to);
     if (!worker?.hasCode) {
       this.waits.push(`${address} opens once ${to} has its code`);
+      this.notOpen.push(address);
       return;
     }
     const domain = leads.find((lead) => lead.domain);
@@ -419,12 +463,13 @@ class Planner {
     const closes = [...this.shuts, ...this.narrows];
     const stops = [...new Set(this.stops)];
     return stops.length > 0
-      ? { project, closes, steps: [], waits: [], stops, notes }
+      ? { project, closes, steps: [], waits: [], notOpen: [], stops, notes }
       : {
           project,
           closes,
           steps: [...this.makes, ...this.addresses, ...this.workers, ...this.attaches],
           waits: this.waits,
+          notOpen: this.notOpen,
           stops,
           notes,
         };
@@ -455,7 +500,14 @@ function leftOver(
       !endpoints.some((one) => one.address === address)
     );
   });
+  const earlier = [...found.workers, ...Object.values(found.stores).flat()].filter(
+    (one) => one.earlier !== undefined,
+  );
   return [
+    ...earlier.map(
+      (one) =>
+        `${one.name} is of an earlier project called ${one.earlier}. It stays as it is: delete it by hand on Cloudflare when nobody needs it`,
+    ),
     ...[...workers, ...stores]
       .filter(isLeft)
       .map(
@@ -470,7 +522,7 @@ function leftOver(
 }
 
 export function planOf(wanted: Wanted, found: Found): Plan {
-  const { components, resources, endpoints, retired, faults } = wanted;
+  const { components, resources, endpoints, retired, started, faults } = wanted;
   const orphans = found.workers.flatMap(({ name, project }) =>
     project !== undefined &&
     retired.includes(project) &&
@@ -486,7 +538,7 @@ export function planOf(wanted: Wanted, found: Found): Plan {
   );
   const projects = [...names].sort().map((project) => {
     const isIts = (one: { project?: string }) => one.project === project;
-    const planner = new Planner(project, found, endpoints.filter(isIts));
+    const planner = new Planner(project, started.get(project), found, endpoints.filter(isIts));
     planner.stops.push(...faults.filter(isIts).map(({ path, text }) => `${path}: ${text}`));
     for (const one of components.filter(isIts)) planner.component(one);
     for (const { name } of shut.filter(isIts)) planner.shut(name);

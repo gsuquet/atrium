@@ -190,6 +190,7 @@
                       "@atrium/**",
                       "!@atrium/core",
                       "!@atrium/adapters/github/files",
+                      "!@atrium/adapters/github/report",
                       "../../**"
                     ],
                     "message": "This program knows the core, the files and Cloudflare only"

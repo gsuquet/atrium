@@ -134,6 +134,18 @@ describe("what a person is told", () => {
     ).toEqual(["your-results"]);
   });
 
+  it("tells of no component that was added once it is retired, whatever was kept", async () => {
+    const adds = {
+      path: "component",
+      things: ["storefront", "live:storefront", "shop-db"],
+      summary: "Add storefront",
+    };
+    const ends = { things: ["storefront", "live:storefront"] };
+    expect(await story(["works", ends], ["works", adds])).toEqual(["your-results"]);
+    expect(await story(["works", ends], ["failed", adds])).toEqual(["your-results"]);
+    expect(await story(["failed", ends], ["works", adds])).toEqual(["needs-you", "your-results"]);
+  });
+
   it("does not forget a broken Live because the way back failed its check", async () => {
     const back = { ...live, path: "back", summary: "Take storefront back" };
     const failed = { state: "failed", while: "starting", error: "No", stillRuns: false } as const;

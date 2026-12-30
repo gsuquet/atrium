@@ -1,6 +1,6 @@
-import type { ResourceType } from "@atrium/core";
+import type { ResourceType, Wanted } from "@atrium/core";
 import type { Cloudflare } from "cloudflare";
-import { type Found, mark, storeTags, type Tag } from "./found.ts";
+import { type Found, mark, startMark, storeTags, type Tag } from "./found.ts";
 import type { Step } from "./plan.ts";
 
 type App = Cloudflare.ZeroTrust.Access.ApplicationCreateParams;
@@ -10,18 +10,31 @@ const location = "weur";
 
 export type Act = (project: string, step: Step) => Promise<void>;
 
-export function actOn(cloudflare: Cloudflare, account_id: string, { workers }: Found): Act {
+export function actOn(
+  cloudflare: Cloudflare,
+  account_id: string,
+  { workers, leads }: Found,
+  { started }: Wanted,
+): Act {
   const { access } = cloudflare.zeroTrust;
   const workerIds = new Map(workers.map(({ name, id }) => [name, id]));
   const doorIds = new Map<string, string>();
 
-  const give = async (project: string, resource_type: Tag, resource_id: string | undefined) => {
+  const give = async (
+    project: string,
+    resource_type: Tag,
+    resource_id: string | undefined,
+    behind?: string,
+  ) => {
     if (!resource_id) throw new Error("Cloudflare gave no ID for what it made");
+    const since = started.has(project)
+      ? started.get(project)
+      : workers.find((one) => one.project === project && one.name === behind)?.started;
     await cloudflare.resourceTagging.accountTags.update({
       account_id,
       resource_id,
       resource_type,
-      tags: { [mark]: project },
+      tags: { [mark]: project, ...(since === undefined ? {} : { [startMark]: since }) },
     });
     return resource_id;
   };
@@ -41,6 +54,7 @@ export function actOn(cloudflare: Cloudflare, account_id: string, { workers }: F
     project: string,
     { door, rule }: { door?: string; rule?: string },
     name: string,
+    behind: string | undefined,
     where: Pick<Extract<App, { domain: string }>, "destinations"> & { domain?: string },
   ) => {
     const app = {
@@ -59,7 +73,7 @@ export function actOn(cloudflare: Cloudflare, account_id: string, { workers }: F
     const made = await access.applications.create(app);
     const id = ("id" in made && made.id) || "";
     try {
-      doorIds.set(name, await give(project, "access_application", id));
+      doorIds.set(name, await give(project, "access_application", id, behind));
     } catch (error) {
       if (id) await access.applications.delete(id, { account_id });
       throw error;
@@ -83,13 +97,16 @@ export function actOn(cloudflare: Cloudflare, account_id: string, { workers }: F
       case "guard address": {
         const { address } = step;
         const destinations = [{ type: "public" as const, uri: address }];
-        await guard(project, step, address, { domain: address, destinations });
+        const behind = leads.find((lead) => lead.address === address)?.worker;
+        await guard(project, step, address, behind, { domain: address, destinations });
         return;
       }
       case "guard worker": {
         const worker_id = workerIds.get(step.worker);
         if (!worker_id) throw new Error(`Cloudflare has no Worker called ${step.worker}`);
-        await guard(project, step, step.worker, { destinations: [{ type: "worker", worker_id }] });
+        await guard(project, step, step.worker, step.worker, {
+          destinations: [{ type: "worker", worker_id }],
+        });
         return;
       }
       case "attach": {

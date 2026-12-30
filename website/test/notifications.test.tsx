@@ -122,6 +122,21 @@ it("does not tell what you look at, what was over before, or what others did", a
   expect(texts(root, ".result-message > div")).toEqual([]);
 });
 
+it("does not tell that a change is done when a later one of yours replaced it", async () => {
+  const { walk, deliver, visit } = atrium();
+  const first = await walk("live", { what: "storefront", version: "c4" });
+  deliver(first, { state: "building" });
+  const root = visit("/projects");
+  await vi.waitFor(() => find(root, ".bell"));
+  const at = new Date().toISOString();
+  deliver(await walk("back", { what: "storefront", version: "c3" }), { state: "works", at });
+  deliver(first, { state: "works", at });
+  refresh();
+  await vi.waitFor(() => expect(find(root, ".bell").getAttribute("aria-label")).toContain("new"));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(texts(root, ".result-message > div")).toEqual([]);
+});
+
 it("does not tell the end of a change of somebody else", async () => {
   const { adapters, finishChecks, visit } = atrium({ checks: "wait" });
   const asked = {

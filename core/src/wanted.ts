@@ -9,7 +9,7 @@ import {
   type Resource,
   readDocuments,
 } from "./description.ts";
-import type { Documents } from "./documents.ts";
+import { type Documents, fieldsOf, isDocument, type Json } from "./documents.ts";
 import { describedAt, partPath, platformPath, projectPath, specIn } from "./files.ts";
 import { canHaveEndpoint, closedTo, isKept, takenAbove, underDomain } from "./path-endpoint.ts";
 
@@ -32,6 +32,7 @@ export interface WantedResource {
   name: string;
   project: string;
   type: Resource["type"];
+  speaks?: string;
   notOffered?: true;
   retired?: Ended;
 }
@@ -52,6 +53,7 @@ export interface Wanted {
   endpoints: WantedEndpoint[];
   shut: { name: string; project: string }[];
   retired: string[];
+  started: ReadonlyMap<string, string | undefined>;
   faults: FaultSeen[];
 }
 
@@ -64,7 +66,24 @@ function endpointFault(platform: Platform, component: Component, address: string
     : `${address} is not under ${platform.domains.join(" or ")}`;
 }
 
-const nothing = { components: [], resources: [], endpoints: [], shut: [], retired: [] };
+function startIn(document: Json | undefined): { started?: string } | undefined {
+  if (!isDocument(document) || !isDocument(document.spec)) return undefined;
+  try {
+    const fields = fieldsOf(document.spec);
+    return fields.has("started") ? { started: fields.moment("started") } : {};
+  } catch {
+    return undefined;
+  }
+}
+
+const nothing = {
+  components: [],
+  resources: [],
+  endpoints: [],
+  shut: [],
+  retired: [],
+  started: new Map(),
+};
 
 export function wantedOn(documents: Documents, place: string, today: string): Wanted {
   const description = readDocuments(documents);
@@ -122,9 +141,9 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     }
   }
 
-  const retired = [...documents.keys()].flatMap((path) => {
+  const named = [...documents.keys()].flatMap((path) => {
     const described = describedAt(path);
-    return described?.kind === "Project" && isRetired(path) ? [described.name] : [];
+    return described?.kind === "Project" ? [{ name: described.name, path }] : [];
   });
   const shut = [...documents.keys()].flatMap((path) => {
     const described = describedAt(path);
@@ -158,11 +177,19 @@ export function wantedOn(documents: Documents, place: string, today: string): Wa
     }),
     resources: resources.map((resource) => {
       const { name, project, type } = resource;
-      return { name, project, type, ...offered(resource), ...ended(resource) };
+      const speaks = found.offers.get(type)?.speaks;
+      const language = speaks === undefined ? {} : { speaks };
+      return { name, project, type, ...language, ...offered(resource), ...ended(resource) };
     }),
     endpoints,
     shut,
-    retired,
+    retired: named.flatMap(({ name, path }) => (isRetired(path) ? [name] : [])),
+    started: new Map(
+      named.flatMap(({ name, path }) => {
+        const start = startIn(documents.get(path));
+        return start ? [[name, start.started] as const] : [];
+      }),
+    ),
     faults,
   };
 }

@@ -13,6 +13,8 @@ export interface Thing {
   id: string;
   name: string;
   project?: string;
+  earlier?: string;
+  started?: string;
 }
 
 export interface FoundWorker extends Thing {
@@ -46,6 +48,7 @@ export interface Found {
 }
 
 export const mark = "atrium-project";
+export const startMark = "atrium-started";
 
 export const storeTags = {
   database: "d1_database",
@@ -107,7 +110,7 @@ function covers(one: string, other: string): boolean {
 
 export const overlap = (one: string, other: string) => covers(one, other) || covers(other, one);
 
-function doorOf(app: App, project: { project?: string }): Door {
+function doorOf(app: App, owner: Pick<Thing, "project" | "earlier" | "started">): Door {
   const { domain } = app;
   const destinations = app.destinations ?? [];
   const self_hosted_domains = app.self_hosted_domains ?? [];
@@ -133,7 +136,7 @@ function doorOf(app: App, project: { project?: string }): Door {
       ...rules.map((rule) => rule.id ?? "made by hand"),
       ...(isChanged ? ["made by hand"] : []),
     ],
-    ...(isPlain ? project : {}),
+    ...(isPlain ? owner : {}),
   };
 }
 
@@ -193,12 +196,17 @@ async function marksIn(cloudflare: Cloudflare, account_id: string): Promise<Mark
 export async function findIn(
   cloudflare: Cloudflare,
   account_id: string,
-  { resources, endpoints }: Wanted,
+  { resources, endpoints, started }: Wanted,
 ): Promise<Found> {
   const marks = await marksIn(cloudflare, account_id);
   const projectOf = (type: Tag, id: string) => {
-    const project = marks.find((one) => one.type === type && one.id === id)?.tags[mark];
-    return project === undefined ? {} : { project };
+    const tags = marks.find((one) => one.type === type && one.id === id)?.tags;
+    const project = tags?.[mark];
+    if (project === undefined) return {};
+    const isIts = !started.has(project) || started.get(project) === tags?.[startMark];
+    if (!isIts) return { earlier: project };
+    const since = tags?.[startMark];
+    return since === undefined ? { project } : { project, started: since };
   };
 
   const unread = new Map<string, string>();

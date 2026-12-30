@@ -26,8 +26,16 @@ component closes for a moment, so that nobody reaches a component that was never
 * It deletes no database, bucket, queue, cache or Worker. When the time of something retired is over, it says so.
 * It touches nothing that it did not make. What it makes has the tag `atrium-project`, and a person hands over what
   exists already by giving it that tag.
+* It gives a project nothing of an older one with the same name. When the file of a project says when it `started`, what
+  the program makes also has the tag `atrium-started`, and both have to match.
+* It makes no storage that speaks something else than `platform.yaml` promises: a D1 database speaks SQLite.
 * It undoes nothing because a file is missing. To close an address, Git has to say `nobody`.
 * It deploys no code. The repository of the component does, and its `wrangler.jsonc` names the resources that it uses.
+
+**Each project for itself.** A Worker without code, and an address that waits for it, are no failure. A project that is
+stopped is one, but only for itself. So the program ends by writing one line that says which projects failed and which
+addresses still wait. GitHub keeps it as a notice of the job, and the `delivery` adapter reads it there. Without that
+line, Atrium goes by how the job ended.
 
 **Retired.** The addresses close and nobody passes the sign-in of Atrium any more. The Worker and its data stay, so
 bringing it back is the same in reverse. Its cron triggers go on until its code is taken away.

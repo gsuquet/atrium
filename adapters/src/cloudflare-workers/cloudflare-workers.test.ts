@@ -54,7 +54,7 @@ keepsTheContractOfDelivery("Cloudflare", (): DeliveryStart => {
     async deliver(id, progress) {
       const change = await adapters.code.change(id);
       if (change?.state !== "merged") throw new Error(`Change ${id} is not merged`);
-      if (!change.repository) files.set(change.revision, progress);
+      if (!change.repository) files.set(change.id, progress);
       else if (progress.state === "building") {
         cloudflare.build("storefront", change.revision, "running");
       } else if (progress.state === "works") {
@@ -302,9 +302,9 @@ describe("A component that was just added", () => {
   const added = async (
     prepare: (cloudflare: ReturnType<typeof exampleCloudflare>) => void,
     path = "component",
+    applied: Progress = { state: "works", at: "2026-12-29T12:01:00Z" },
   ) => {
-    const applied: Progress = { state: "works", at: "2026-12-29T12:01:00Z" };
-    const { cloudflare, delivery } = start({ files: async () => new Map([["f1", applied]]) });
+    const { cloudflare, delivery } = start({ files: async () => new Map([["1", applied]]) });
     prepare(cloudflare);
     const change = filesChange("f1");
     const pressed = { path, things: ["live:shop"] } as unknown as Pressed;
@@ -346,6 +346,17 @@ describe("A component that was just added", () => {
     expect(found).toMatchObject({ state: "failed", stillRuns: false });
   });
 
+  it("shows a failed first build also while its address waits for the code", async () => {
+    const waits: Progress = { state: "starting" };
+    const fails = (one: ReturnType<typeof exampleCloudflare>) => {
+      one.add("shop");
+      one.build("shop", "c1", "fail");
+    };
+    expect(await added(fails, "bring", waits)).toMatchObject({ state: "failed" });
+    expect(await added((one) => one.add("shop"), "bring", waits)).toEqual(waits);
+    expect(await added(() => undefined, "bring", waits)).toEqual(waits);
+  });
+
   it("gives no report when Cloudflare has no such Worker", async () => {
     expect(await added(() => undefined)).toBeUndefined();
   });
@@ -353,7 +364,7 @@ describe("A component that was just added", () => {
 
 describe("What it asks", () => {
   it("asks nothing when no version moved", async () => {
-    const files = async () => new Map<string, Progress>([["f1", { state: "building" }]]);
+    const files = async () => new Map<string, Progress>([["7", { state: "building" }]]);
     const { cloudflare, delivery } = start({ files });
     expect(await delivery.progress([filesChange("f1", "7")])).toEqual(
       new Map([["7", { state: "building" }]]),
@@ -399,7 +410,7 @@ describe("What it asks", () => {
 
   it("asks nobody whether a retired component has its first code", async () => {
     const works: Progress = { state: "works", at: "2026-12-29T12:03:00Z" };
-    const { cloudflare, delivery } = start({ files: async () => new Map([["f1", works]]) });
+    const { cloudflare, delivery } = start({ files: async () => new Map([["1", works]]) });
     const pressed = { path: "retire", things: ["live:shop"] } as unknown as Pressed;
     const found = await delivery.progress([{ ...filesChange("f1"), pressed }]);
     expect(found.get("1")).toEqual(works);
@@ -435,7 +446,7 @@ describe("What it asks", () => {
 
   it("still tells the rest when one tool does not answer", async () => {
     const works: Progress = { state: "works", at: "2026-12-29T12:03:00Z" };
-    const { cloudflare, delivery, told } = start({ files: async () => new Map([["f1", works]]) });
+    const { cloudflare, delivery, told } = start({ files: async () => new Map([["1", works]]) });
     for (const name of ["shop", "admin"]) {
       cloudflare.add(name);
       cloudflare.build(name, "c1", "running");

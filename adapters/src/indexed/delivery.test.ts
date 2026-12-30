@@ -18,9 +18,9 @@ const failed: Progress = {
   stillRuns: true,
 };
 
-const merged = (id: string, at = begins): MergedChange => {
+const merged = (id: string, at = begins, things: string[] = [id]): MergedChange => {
   const time = new Date(at).toISOString();
-  const pressed = { by: "sam", at: time, project: "garden", things: [] } as unknown as Pressed;
+  const pressed = { by: "sam", at: time, project: "garden", things } as unknown as Pressed;
   return { id, pressed, state: "merged", at: time, revision: `r${id}` };
 };
 
@@ -154,7 +154,7 @@ describe("What a page knows about delivery", () => {
 });
 
 describe("The refresh of delivery", () => {
-  it("asks once about all merged changes, then about those of the last week that do not work yet", async () => {
+  it("asks once about all merged changes, then about those that do not work yet", async () => {
     const waiting: Change = { ...merged("3"), state: "checking" };
     const long = merged("4", begins - 8 * day);
     const nearly = merged("5", begins - 6 * day);
@@ -164,13 +164,110 @@ describe("The refresh of delivery", () => {
     await refresh();
     expect(asked.map((ids) => ids.sort())).toEqual([
       ["1", "2", "4", "5"],
-      ["2", "5"],
+      ["2", "4", "5"],
     ]);
-    told.set("5", works);
+    told.set("4", works).set("5", works);
     told.set("2", works);
     await refresh();
     await refresh();
     expect(asked).toHaveLength(3);
+  });
+
+  it("still asks about an old change that was on its way, until it works", async () => {
+    const { told, refresh, wait, page } = await start(merged("1"));
+    told.set("1", { state: "starting" });
+    await refresh();
+    wait(8 * day);
+    told.set("1", works);
+    await refresh();
+    expect(await page()).toEqual({ "1": works });
+  });
+
+  it("still asks about old files that failed, because every run applies them again", async () => {
+    const version = { ...merged("2"), repository: "example/shop" };
+    const { told, refresh, wait, asked } = await start(merged("1"), version);
+    told.set("1", failed).set("2", failed);
+    await refresh();
+    wait(8 * day);
+    await refresh();
+    expect(asked.at(-1)).toEqual(["1"]);
+  });
+
+  const replaced = async (before: Progress) => {
+    const opens = merged("1", begins, ["shop.example.com"]);
+    const closes = merged("2", begins + minute, ["shop.example.com", "storefront"]);
+    const all = await start(opens);
+    all.told.set("1", before);
+    await all.refresh();
+    await keptInD1(all.database.kept, place).keep({
+      ...{ askedAt: begins + minute, isWhole: true, works: true, isMoving: false, gone: [] },
+      changes: [closes, opens].map((change) => ({ change, isOpen: false })),
+    });
+    all.told.set("1", works).set("2", works);
+    await all.refresh();
+    all.wait(day);
+    return Object.fromEntries(await all.delivery.progress([closes, opens]));
+  };
+
+  it("does not take what undid a failed change for its success", async () => {
+    expect(await replaced(failed)).toEqual({ "1": failed, "2": works });
+  });
+
+  it.each<[string, Partial<MergedChange>, string[], string]>([
+    ["is about a version", { repository: "example/shop" }, ["shop.example.com"], "garden"],
+    ["shares only some of its things", {}, ["shop.example.com"], "garden"],
+    ["is of another project", {}, ["shop.example.com", "shop"], "yard"],
+  ])("still asks about a failed change when the next one %s", async (_, more, things, project) => {
+    const next = merged("2", begins + minute, things);
+    const failing = merged(
+      "1",
+      begins,
+      "repository" in more ? things : ["shop.example.com", "shop"],
+    );
+    const pressed = { ...next.pressed, project };
+    const { told, refresh, asked } = await start({ ...next, ...more, pressed }, failing);
+    told.set("1", failed);
+    await refresh();
+    await refresh();
+    expect(asked.at(-1)).toContain("1");
+  });
+
+  it.each<[string, Progress | undefined]>([
+    ["has no code", { state: "starting" }],
+    ["was deleted", undefined],
+  ])("no longer waits for a retired component whose Worker %s", async (_, says) => {
+    const on = (path: string, change: MergedChange): MergedChange => ({
+      ...change,
+      pressed: { ...change.pressed, path } as Pressed,
+    });
+    const retires = on("retire", merged("3", begins + minute, ["shop", "live:shop"]));
+    const other = on("component", merged("2", begins, ["blog", "live:blog"]));
+    const adds = on("component", merged("1", begins, ["shop", "live:shop", "shop-db"]));
+    const { told, refresh, asked, page } = await start(retires, other, adds);
+    told.set("1", { state: "starting" }).set("2", { state: "starting" }).set("3", building);
+    await refresh();
+    expect(await page()).toMatchObject({ "1": { state: "starting" } });
+    told.set("3", works).delete("1");
+    if (says) told.set("1", says);
+    await refresh();
+    expect(await page()).toEqual({ "1": works, "2": { state: "starting" }, "3": works });
+    await refresh();
+    expect(asked.at(-1)).toEqual(["2"]);
+  });
+
+  it("does not leave a change on its way for ever once another one replaced it", async () => {
+    expect(await replaced({ state: "starting" })).toEqual({ "1": works, "2": works });
+  });
+
+  it("still asks about a change that is applied while the next one goes in", async () => {
+    const { told, refresh, asked } = await start(
+      merged("2", begins + minute, ["shop"]),
+      merged("1", begins, ["shop"]),
+    );
+    told.set("1", building);
+    await refresh();
+    await refresh();
+    expect(asked.at(-1)).toEqual(["2", "1"]);
   });
 
   it("never takes back that a change works", async () => {

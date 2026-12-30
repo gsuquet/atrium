@@ -218,6 +218,26 @@ it("says what the place does not offer", () => {
   expect(components[0]).not.toHaveProperty("notOffered");
 });
 
+it("says what a resource speaks, and when its project started", () => {
+  const { spec } = documents().get("platform.yaml") as { spec: Record<string, Json> };
+  const offers = { "web-app": 0, service: 0, database: { cost: 0, speaks: "SQLite" } };
+  const places = { cloud: { name: "Cloudflare", offers } };
+  const { resources, started } = on({
+    "platform.yaml": { ...spec, places },
+    [`${shop}/project.yaml`]: { ...project, started: "2026-12-01T10:00:00Z" },
+    "projects/art/project.yaml": { ...project, started: "yesterday" },
+    "projects/blog/project.yaml": { ...project, owner: 5, started: "2026-12-02T10:00:00Z" },
+  });
+  expect(resources).toMatchObject([{ name: "shop-db", speaks: "SQLite" }]);
+  expect(started.get("shop")).toBe("2026-12-01T10:00:00.000Z");
+  expect(started.get("blog")).toBe("2026-12-02T10:00:00.000Z");
+  expect([started.has("atrium"), started.get("atrium"), started.has("art")]).toEqual([
+    true,
+    undefined,
+    false,
+  ]);
+});
+
 it("finds no mistake in a retired project that stays at home", () => {
   const { faults } = on({ [`${shop}/project.yaml`]: { ...project, privacy: "home", retired } });
   expect(faults).toEqual([]);
