@@ -54,7 +54,10 @@ so check that one yourself.
 
 The Terraform of `gitops-tenants` already put a sign-in in front of Atrium.
 
-1. Say in its file of the address who may come in. Ask for a second factor in the sign-in service itself.
+1. Choose who may come in with `openTo`, in `projects/developer-platform/endpoints/atrium.gsuquet.com.yaml` of
+   `gitops-tenants`: `platform` lets in the owner of the platform, and `sign-in` the household too. Never choose
+   `internet`. The people behind each group are in `access_groups` of `accounts/cloudflare` in `infra`, outside Git: add
+   somebody there, and apply it. Ask for a second factor in the sign-in service itself.
 2. Copy the **Application Audience (AUD) tag** of the sign-in of this address: the summary of the Terraform run shows it.
    The team domain is `https://<your team>.cloudflareaccess.com`.
 
@@ -186,7 +189,7 @@ one.
 * **Somebody lost a computer with a session.** In **Zero Trust**, open **Team & Resources**, then **Users**, and
   revoke the sessions of that person. Then check that the terminal has to sign in again: Cloudflare does not say that
   this ends the session of a terminal too. To be sure, switch off **Managed OAuth**.
-* **Somebody leaves.** Take them out of the sign-in, where Git says who may come in, and out of `PEOPLE`. Without a name, they can do nothing
+* **Somebody leaves.** Take them out of `access_groups` in `infra`, apply it, and take them out of `PEOPLE`. Without a name, they can do nothing
   from the next request on, also with a session that is still open.
 * **A person lost every passkey.** Make sure that it is them, then delete theirs in the console of the database:
   `DELETE FROM passkeys WHERE person = 'lea'`. They add a new first one.
