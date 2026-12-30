@@ -11,9 +11,9 @@ const failed = {
   stillRuns: false,
 };
 
-const changeOf = (revision: string, more: Partial<Pressed> = {}): MergedChange => ({
+const changeOf = (revision: string): MergedChange => ({
   ...{ id: revision, revision, state: "merged", at: "2026-12-29T12:00:00Z" },
-  pressed: { project: "shop", things: ["shop.example.com"], ...more } as Pressed,
+  pressed: { project: "shop" } as unknown as Pressed,
 });
 
 function start(more?: GitHubStart) {
@@ -28,8 +28,8 @@ function start(more?: GitHubStart) {
     },
   });
   const applied = appliedBy(job);
-  const progressOf = async (revision: string, more?: Partial<Pressed>) =>
-    (await applied([changeOf(revision, more)])).get(revision);
+  const progressOf = async (revision: string) =>
+    (await applied([changeOf(revision)])).get(revision);
   return {
     github,
     calls: () => calls,
@@ -113,6 +113,26 @@ describe("The job that applies the files", () => {
     github.runJob("cloudflare", "FAILURE");
     const at = github.runJob("cloudflare", "SUCCESS");
     expect(await progressOf(commit)).toEqual({ state: "works", at });
+  });
+
+  it("works after its own failure once a later commit does", async () => {
+    const { github, progressOf, push } = start();
+    const commit = push();
+    github.runJob("cloudflare", "FAILURE");
+    push();
+    const at = github.runJob("cloudflare", "SUCCESS");
+    expect(await progressOf(commit)).toEqual({ state: "works", at });
+  });
+
+  it("asks once, however many commits there are", async () => {
+    const { github, applied, push, calls } = start();
+    const commits = Array.from({ length: 20 }, () => {
+      const commit = push();
+      github.runJob("cloudflare", "SUCCESS");
+      return changeOf(commit);
+    });
+    expect((await applied(commits)).size).toBe(20);
+    expect(calls()).toBe(1);
   });
 
   it("counts a later commit, which applies the files of the ones before", async () => {

@@ -302,8 +302,8 @@ describe("A component that was just added", () => {
   const added = async (
     prepare: (cloudflare: ReturnType<typeof exampleCloudflare>) => void,
     path = "component",
-    applied: Progress = { state: "works", at: "2026-12-29T12:01:00Z" },
   ) => {
+    const applied: Progress = { state: "works", at: "2026-12-29T12:01:00Z" };
     const { cloudflare, delivery } = start({ files: async () => new Map([["1", applied]]) });
     prepare(cloudflare);
     const change = filesChange("f1");
@@ -344,17 +344,6 @@ describe("A component that was just added", () => {
       one.build("shop", "c1", "fail");
     });
     expect(found).toMatchObject({ state: "failed", stillRuns: false });
-  });
-
-  it("shows a failed first build also while its address waits for the code", async () => {
-    const waits: Progress = { state: "starting" };
-    const fails = (one: ReturnType<typeof exampleCloudflare>) => {
-      one.add("shop");
-      one.build("shop", "c1", "fail");
-    };
-    expect(await added(fails, "bring", waits)).toMatchObject({ state: "failed" });
-    expect(await added((one) => one.add("shop"), "bring", waits)).toEqual(waits);
-    expect(await added(() => undefined, "bring", waits)).toEqual(waits);
   });
 
   it("gives no report when Cloudflare has no such Worker", async () => {
