@@ -12,5 +12,6 @@ export const pages = [
   { address: "/you", heading: "You" },
   { address: "/platform", heading: "Platform" },
   { address: "/platform/places/home", heading: "At home" },
-  { address: "/platform/people/lea", heading: "lea" },
+  { address: "/platform/access", heading: "Platform" },
+  { address: "/platform/people/ana", heading: "ana" },
 ];

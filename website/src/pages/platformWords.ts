@@ -10,6 +10,3 @@ export const whatRunsIn = ({ components, resources }: PlaceSeen) =>
 
 export const limitsInWords = (limits: Me["limits"]) =>
   limits ? `${count(limits.projects, "project")}, ${euros(limits.cost)} a month` : "No limit";
-
-export const whatTheyDo = ({ runsPlatform }: { runsPlatform: boolean }) =>
-  runsPlatform ? "Runs the platform" : "Uses the platform";

@@ -48,13 +48,16 @@ function repositoryFault(world: World, project: Project, value: string): string 
   if (value.length > longestSource || !isRepository(value)) {
     return "Write a full address, for example code.example.com/lea/gift-cards.";
   }
-  return claimsOn(world, repositoryAt(value)).every(
+  const others = claimsOn(world, repositoryAt(value)).filter(
     (claim) =>
-      world.description.projects.get(claim.project)?.owner === project.owner &&
-      world.mayChange(claim.project),
-  )
-    ? undefined
-    : "A project of somebody else uses this repository. Choose another one, or add it to that project.";
+      world.description.projects.get(claim.project)?.owner !== project.owner ||
+      !world.mayChange(claim.project),
+  );
+  if (others.length === 0) return undefined;
+  const whose = others.every((claim) => world.mayChange(claim.project))
+    ? "A project with another owner"
+    : "A project of somebody else";
+  return `${whose} uses this repository. Choose another one, or add it to that project.`;
 }
 
 function imageFault(value: string): string | undefined {

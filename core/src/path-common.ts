@@ -1,5 +1,6 @@
 import type { Ask } from "./ask.ts";
 import type { Component, Place, Project, ResourceType, Type } from "./description.ts";
+import { whoOwns } from "./owners.ts";
 import { type Obstacle, row } from "./path.ts";
 import type { PlaceAnswer, Where } from "./places.ts";
 import type { Row, Undo, Way } from "./ports.ts";
@@ -48,7 +49,7 @@ export function noProject(world: World): Obstacle | undefined {
     return {
       title: "You can look, not change",
       text: seen
-        .map(({ name, owner }) => `Ask ${owner}, who owns ${name}, to let you change it.`)
+        .map(({ name, owner }) => `Ask ${whoOwns(owner, name)}, to let you change it.`)
         .join(" "),
       way: way("Start a project of your own", "project"),
     };

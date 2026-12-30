@@ -8,6 +8,7 @@ import {
   type Json,
   Unreadable,
 } from "./documents.ts";
+import { asGroup, groupIn } from "./owners.ts";
 
 export const apiVersion = "atrium.gsuquet.com/v1alpha1";
 
@@ -23,16 +24,29 @@ type PartFolder = keyof typeof partKinds;
 export type PartKind = (typeof partKinds)[PartFolder];
 
 export type Described =
-  | { kind: "Platform" | "Person" | "Project"; name: string }
+  | { kind: "Platform" | "Person" | "Group" | "Project"; name: string }
   | { kind: PartKind; name: string; project: string };
 
 export const platformPath = "platform.yaml";
 export const personPath = (person: string) => `people/${person}.yaml`;
+export const groupPath = (group: string) => `groups/${group}.yaml`;
 export const projectPath = (project: string) => `projects/${project}/project.yaml`;
 export const partPath = (project: string, folder: PartFolder, name: string) =>
   `projects/${project}/${folder}/${name}.yaml`;
 
+export const holderPath = (owner: string) => {
+  const group = groupIn(owner);
+  return group === undefined ? personPath(owner) : groupPath(group);
+};
+
+export const holderAt = (path: string): string | undefined => {
+  const described = describedAt(path);
+  if (described?.kind === "Person") return described.name;
+  return described?.kind === "Group" ? asGroup(described.name) : undefined;
+};
+
 const personFile = /^people\/([^/]+)\.yaml$/;
+const groupFile = /^groups\/([^/]+)\.yaml$/;
 const projectFile = /^projects\/([^/]+)\/project\.yaml$/;
 const partFile = /^projects\/([^/]+)\/(components|resources|endpoints)\/([^/]+)\.yaml$/;
 
@@ -40,6 +54,8 @@ export function describedAt(path: string): Described | undefined {
   if (path === platformPath) return { kind: "Platform", name: "platform" };
   const person = personFile.exec(path)?.[1];
   if (person) return { kind: "Person", name: person };
+  const group = groupFile.exec(path)?.[1];
+  if (group) return { kind: "Group", name: group };
   const project = projectFile.exec(path)?.[1];
   if (project) return { kind: "Project", name: project };
   const [, owner, folder, name] = partFile.exec(path) ?? [];

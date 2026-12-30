@@ -9,6 +9,13 @@ it("says who you are and what you can use", async () => {
   await see(root, "lea, uses the platform", "1 of 5 projects", "€12 of €25 a month");
 });
 
+it("tells your groups, and that what they own does not count for you", async () => {
+  await see(atrium({ person: "mia" }).visit("/you"), "0 of 5", "makers", "counts for the group");
+  const alone = atrium().visit("/you");
+  await see(alone, "1 of 5 projects");
+  expect(alone.textContent).not.toContain("Your groups");
+});
+
 it("says so when a person has no limit", async () => {
   const root = atrium({ person: "sam" }).visit("/you");
   await see(root, "sam, runs the platform", "No limit");

@@ -11,7 +11,7 @@ export interface Entry {
   object: (Partial<Blob> & { entries?: Entry[] }) | null;
 }
 
-const described = /^(platform|people\/.+|projects\/.+)\.yaml$/;
+const described = /^((platform|projects\/.+)\.yaml|(people|groups)\/.+\.ya?ml)$/;
 
 const mayBeTooLong = /[\da-f_]{14}/i;
 

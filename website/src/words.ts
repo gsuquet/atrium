@@ -1,4 +1,4 @@
-import { type Audience, euros, peopleOf, upper } from "@atrium/core";
+import { type Audience, called, euros, peopleOf, upper } from "@atrium/core";
 
 export { euros, list, lower, onPlace, privacyNames, upper } from "@atrium/core";
 
@@ -7,7 +7,7 @@ export const aMonth = (cost: number) => `${cost > 0 ? "About " : ""}${euros(cost
 export const count = (amount: number, one: string, many = `${one}s`) =>
   `${amount} ${amount === 1 ? one : many}`;
 
-export const by = (person: string, me: string) => (person === me ? "you" : person);
+export const by = (person: string, me: string) => (person === me ? "you" : called(person));
 
 const startOf = (moment: Date) =>
   new Date(moment.getFullYear(), moment.getMonth(), moment.getDate()).getTime();

@@ -132,8 +132,8 @@ export async function press(
       return {
         outcome: "refused",
         obstacle: {
-          title: "Git does not let you do this",
-          text: "Nothing changed. Ask the people who run the platform for the right to do it.",
+          title: "Git refused the change",
+          text: "Nothing changed. Tell the people who run the platform.",
         },
       };
     }

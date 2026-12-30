@@ -10,6 +10,7 @@ import {
   type Pressed,
   type Progress,
   type Saved,
+  type SignIn,
   type Version,
 } from "@atrium/core";
 import { describe, expect, it } from "vitest";
@@ -22,6 +23,30 @@ export function keepsTheContractOf(port: Port, adapter: Adapter) {
 
     it("says whether its tool works", async () => {
       expect(await adapter.works()).toBeTypeOf("boolean");
+    });
+  });
+}
+
+export interface SignInStart {
+  signIn: SignIn;
+  known: Readonly<Record<string, readonly string[]>>;
+  unknown: string;
+}
+
+export function keepsTheContractOfSignIn(tool: string, begin: () => SignInStart) {
+  describe(`${tool}, as the sign-in port, which knows who comes in`, () => {
+    it("gives the groups of each person who may come in, also when there is none", async () => {
+      const { signIn, known } = begin();
+      for (const [person, groups] of Object.entries(known)) {
+        expect(await signIn.groupsOf(person)).toEqual(groups);
+      }
+    });
+
+    it("does not know anybody else", async () => {
+      const { signIn, unknown } = begin();
+      for (const name of [unknown, "", "constructor"]) {
+        expect(await signIn.groupsOf(name)).toBeUndefined();
+      }
     });
   });
 }

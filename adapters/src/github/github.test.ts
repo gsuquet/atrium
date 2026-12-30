@@ -4,6 +4,7 @@ import {
   keepsTheContractOf,
   keepsTheContractOfChecks,
   keepsTheContractOfCode,
+  keepsTheContractOfSignIn,
   type Start,
 } from "../contract.ts";
 import { exampleGitHub, type GitHubStart } from "./example-github.test-support.ts";
@@ -16,7 +17,7 @@ function connect(start?: GitHubStart, token = key) {
   const github = exampleGitHub(start);
   const told: Told[] = [];
   const pauses: number[] = [];
-  const { code, person } = createGitHub({
+  const { code, visitor } = createGitHub({
     token,
     repository,
     fetch: github.fetch,
@@ -24,7 +25,7 @@ function connect(start?: GitHubStart, token = key) {
     pause: async (milliseconds) => void pauses.push(milliseconds),
     now: github.time,
   });
-  return { github, code, person, told, pauses };
+  return { github, code, visitor, told, pauses };
 }
 
 const begin = (start: GitHubStart) => (): Start => {
@@ -76,6 +77,9 @@ describe("What GitHub reads", () => {
         "platform.yaml": "domains: [example.com]\n",
         "people/sam.yaml": "runsPlatform: true\n",
         "people/notes.md": "notes",
+        "groups/makers.yaml": "{}\n",
+        "people/kim.yml": "{}\n",
+        "projects/shop/ci.yml": "{}\n",
         "projects/shop/project.yaml": "owner: lea\n",
         "projects/shop/components/web.yaml": "type: web-app\n",
         "projects/shop/components/deep/er.yaml": "type: web-app\n",
@@ -87,6 +91,8 @@ describe("What GitHub reads", () => {
     expect(Object.fromEntries(documents)).toEqual({
       "platform.yaml": { domains: ["example.com"] },
       "people/sam.yaml": { runsPlatform: true },
+      "groups/makers.yaml": {},
+      "people/kim.yml": {},
       "projects/shop/project.yaml": { owner: "lea" },
       "projects/shop/components/web.yaml": { type: "web-app" },
     });
@@ -418,13 +424,13 @@ describe("When something is in the way on GitHub", () => {
   });
 
   it("does not work without a good key", async () => {
-    const { code, person } = connect({}, "no-key");
+    const { code, visitor } = connect({}, "no-key");
     await expect(code.works()).rejects.toThrow("401");
-    expect(await person()).toBeUndefined();
+    expect(await visitor()).toBeUndefined();
   });
 
   it("lets nobody in with a key for another repository", async () => {
-    expect(await connect({ hides: "everything" }).person()).toBeUndefined();
+    expect(await connect({ hides: "everything" }).visitor()).toBeUndefined();
   });
 
   it("works in a private repository of a plan without rules", async () => {
@@ -433,12 +439,12 @@ describe("When something is in the way on GitHub", () => {
   });
 
   it("does not take a bad day of GitHub for a bad key or a missing change", async () => {
-    const { code, person } = createGitHub({
+    const { code, visitor } = createGitHub({
       token: key,
       repository,
       fetch: async () => new Response("Bad gateway", { status: 502 }),
     });
-    await expect(person()).rejects.toThrow("502");
+    await expect(visitor()).rejects.toThrow("502");
     await expect(code.change("1")).rejects.toThrow("502");
   });
 
@@ -554,6 +560,32 @@ describe("What GitHub lists", () => {
   });
 });
 
+const visit = async (start?: GitHubStart) => {
+  const found = await connect(start).visitor();
+  if (!found) throw new Error("Nobody signed in");
+  return found;
+};
+
+const { signIn: signInOfSam } = await visit();
+keepsTheContractOf("sign-in", signInOfSam);
+keepsTheContractOfSignIn("GitHub", () => ({
+  signIn: signInOfSam,
+  known: { sam: [] },
+  unknown: "lea",
+}));
+
 it("tells who the key belongs to", async () => {
-  expect(await connect().person()).toBe("sam");
+  expect((await visit()).name).toBe("sam");
+});
+
+it.each([
+  ["ADMIN", []],
+  ["MAINTAIN", []],
+  ["WRITE", []],
+  ["TRIAGE", undefined],
+  ["READ", undefined],
+  [null, undefined],
+])("lets in who may write to the repository: %s", async (permission, groups) => {
+  const people = { [key]: { login: "sam", rights: "read", permission } } as const;
+  expect(await (await visit({ people })).signIn.groupsOf("sam")).toEqual(groups);
 });

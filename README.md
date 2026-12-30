@@ -91,7 +91,7 @@ Get started with Atrium by running it on your computer.
    `ATRIUM_HOST` to `0.0.0.0` to let others reach it.
 
 3. Set `ATRIUM_PRETEND_PERSON` to see the pretend projects as somebody else: `sam` runs the platform, `lea` owns a shop,
-   and `ana` has nothing yet. Without it, you are `sam`.
+   `ana` has nothing yet, and `mia` is in a group that owns a workshop. Without it, you are `sam`.
 
 ### Run Atrium
 

@@ -1,4 +1,5 @@
 import type { Audience, Place, Privacy, Type } from "./description.ts";
+import { called } from "./owners.ts";
 
 export const typeNames: Record<Type, string> = {
   "web-app": "Web app",
@@ -30,7 +31,7 @@ export const privacyNames: Record<Privacy, string> = {
 
 export const peopleOf = (audience: Audience, owner: string): string =>
   ({
-    projects: `the other projects of ${owner}`,
+    projects: `the other projects of ${called(owner)}`,
     platform: "everyone on the platform",
     "sign-in": "everyone who signs in",
     internet: "everyone on the internet",

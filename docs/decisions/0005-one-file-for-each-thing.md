@@ -2,7 +2,9 @@
 
 Proposed in December 2026.
 
-**Decision.** Git describes each project, component, resource, endpoint and person in one small file. Atrium adds or
+**Decision.** Git describes each project, component, resource and endpoint in one small file. A group has
+one when it owns projects or runs the platform, and a person only as an exception, as
+[decision 7](0007-people-outside-git-rules-inside.md) says. Atrium adds or
 changes these files, keeps the fields it does not know, and never writes the settings of a tool. What the platform
 offers, and at what price, is one more file, `platform.yaml`. Something retired keeps its file, with a mark that says
 until when its data is kept.

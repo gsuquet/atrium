@@ -65,17 +65,27 @@ function Use() {
     if (!me().limits) return "No limit";
     return me().cost === undefined ? ofProjects() : `${ofProjects()}, ${cost()}`;
   };
+  const mistakes = () => {
+    const { projects: all, faults } = projects();
+    const others = all.filter(({ owner }) => owner !== me().name).map(({ name }) => name);
+    const mine = faults.filter(({ project }) => !others.includes(project ?? ""));
+    return mistakesOf(mine, all);
+  };
   return (
     <Fold title="What you can use" detail={detail()}>
       <Facts
         facts={[
           { name: "Yours", value: ofProjects() },
           { name: "Cost", value: cost() },
+          ...(me().groups.length > 0 ? [{ name: "Your groups", value: list(me().groups) }] : []),
         ]}
       />
+      <Show when={me().groups.length > 0}>
+        <p>What a group owns counts for the group, not for you.</p>
+      </Show>
       <Show when={me().cost === undefined}>
         <p>Your cost cannot be counted until each file is correct in Git.</p>
-        <Mistakes mistakes={mistakesOf(projects().faults, projects().projects)} />
+        <Mistakes mistakes={mistakes()} />
       </Show>
       <Show when={me().limits} fallback={<p>You have no limit.</p>}>
         <p>The people who run the platform decide your limits.</p>

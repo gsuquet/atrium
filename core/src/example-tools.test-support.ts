@@ -1,5 +1,5 @@
 import type { Documents } from "./documents.ts";
-import { documents } from "./example.test-support.ts";
+import { documents, groups } from "./example.test-support.ts";
 import type {
   Adapter,
   Adapters,
@@ -72,7 +72,7 @@ export function tools({
     },
     delivery: { ...working, progress: async () => new Map(Object.entries(progress)) },
     runtime: working,
-    "sign-in": working,
+    "sign-in": { ...working, tool: "The sign-in tool", groupsOf: async (who) => groups[who] },
     secrets: working,
     signals: working,
     cost: working,

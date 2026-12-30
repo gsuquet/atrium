@@ -1,5 +1,5 @@
-import type { FaultSeen, PlaceSeen, PlatformSeen } from "@atrium/core";
-import { createMemo, For, Match, Show, Switch } from "solid-js";
+import type { FaultSeen, HolderSeen, PlaceSeen, PlatformSeen } from "@atrium/core";
+import { createMemo, type Element, For, Match, Show, Switch } from "solid-js";
 import { api } from "../api.ts";
 import { useAtrium } from "../atrium.ts";
 import { Facts } from "../components/Facts.tsx";
@@ -96,7 +96,7 @@ function Rules(props: { seen: PlatformSeen }) {
             value: list(props.seen.domains) || "None",
           },
           {
-            name: "Each person may use",
+            name: "Each person or group may use",
             value: limitsInWords(props.seen.limits),
           },
           { name: "Retired data is kept", value: count(props.seen.retiredDays, "day") },
@@ -110,23 +110,67 @@ function Rules(props: { seen: PlatformSeen }) {
   );
 }
 
+const rowOf = ({ name, runsPlatform, limits }: HolderSeen) => ({
+  title: name,
+  detail: limitsInWords(limits),
+  end: runsPlatform ? "Runs the platform" : undefined,
+});
+
+function Holders(props: {
+  holders: readonly HolderSeen[];
+  folder: string;
+  faults: readonly FaultSeen[];
+  none: string;
+  children: (holder: HolderSeen) => Element;
+}) {
+  const isBroken = () => props.faults.some(({ path }) => path.startsWith(`${props.folder}/`));
+  return (
+    <>
+      <Show when={props.holders.length > 0}>
+        <Rows>
+          <For each={props.holders}>{props.children}</For>
+        </Rows>
+      </Show>
+      <Show when={isBroken()}>
+        <p>A file in {props.folder} has a mistake. Infrastructure says which one.</p>
+      </Show>
+      <Show when={props.holders.length === 0 && !isBroken()}>
+        <p>{props.none}</p>
+      </Show>
+    </>
+  );
+}
+
 function Access(props: { seen: PlatformSeen }) {
   return (
-    <Section title="Who may come in" detail="Each person has a file in people, in Git.">
-      <Rows>
-        <For each={props.seen.people}>
-          {({ name, runsPlatform, limits }) => (
-            <Row
-              title={name}
-              detail={limitsInWords(limits)}
-              icon="user"
-              end={runsPlatform ? "Runs the platform" : undefined}
-              href={hrefs.person(name)}
-            />
-          )}
-        </For>
-      </Rows>
-    </Section>
+    <Column>
+      <Section title="Who may come in">
+        <p>
+          The sign-in tool, {props.seen.signIn}, knows the people and their groups. Without a file
+          in Git, each person may use {limitsInWords(props.seen.limits)}.
+        </p>
+      </Section>
+      <Section title="Groups" detail="With a file in groups, in Git. They can own projects.">
+        <Holders
+          folder="groups"
+          faults={props.seen.faults}
+          holders={props.seen.groups}
+          none="No group has a file yet."
+        >
+          {(group) => <Row {...rowOf(group)} icon="users" />}
+        </Holders>
+      </Section>
+      <Section title="Exceptions" detail="People with a file of their own in people, in Git.">
+        <Holders
+          folder="people"
+          faults={props.seen.faults}
+          holders={props.seen.people}
+          none="Nobody has a file of their own."
+        >
+          {(person) => <Row {...rowOf(person)} icon="user" href={hrefs.person(person.name)} />}
+        </Holders>
+      </Section>
+    </Column>
   );
 }
 

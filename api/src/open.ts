@@ -26,14 +26,21 @@ export function openWith({ repository, pretend, fetch }: Setting) {
       if (!request.headers.has("Authorization")) return pretend();
       const token = keyIn(request);
       if (!token || !repository) return undefined;
-      const { code, person } = createGitHub({
+      const { code, visitor } = createGitHub({
         token,
         repository,
         tell,
         ...(fetch ? { fetch } : {}),
       });
-      const name = await person();
-      const adapters: Adapters = { ...pretend().adapters, code, delivery: notYet };
-      return name === undefined ? undefined : { adapters, who: { name, agent: false } };
+      const found = await visitor();
+      if (!found) return undefined;
+      const { name, signIn } = found;
+      const adapters: Adapters = {
+        ...pretend().adapters,
+        code,
+        delivery: notYet,
+        "sign-in": signIn,
+      };
+      return { adapters, who: { name, agent: false } };
     };
 }

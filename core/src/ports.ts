@@ -118,7 +118,12 @@ export interface Delivery extends Adapter {
   progress(changes: readonly MergedChange[]): Promise<ReadonlyMap<string, Progress>>;
 }
 
-export type Adapters = Record<Exclude<Port, "code" | "delivery">, Adapter> & {
+export interface SignIn extends Adapter {
+  groupsOf(person: string): Promise<readonly string[] | undefined>;
+}
+
+export type Adapters = Record<Exclude<Port, "code" | "delivery" | "sign-in">, Adapter> & {
+  "sign-in": SignIn;
   code: Code;
   delivery: Delivery;
 };

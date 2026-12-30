@@ -1,4 +1,4 @@
-import type { Me, ProjectSeen } from "@atrium/core";
+import { called, groupIn, type Me, type ProjectSeen } from "@atrium/core";
 import { For, Show } from "solid-js";
 import { useAtrium } from "../atrium.ts";
 import { Row, Rows } from "../components/Row.tsx";
@@ -10,7 +10,8 @@ import { by, euros, lower } from "../words.ts";
 
 function detailOf(project: ProjectSeen, me: string) {
   if (project.retired && isGone(project)) return `Retired by ${by(project.retired.by, me)}`;
-  const detail = `${holds(project)}, ${lower(costs(project))}`;
+  const whose = groupIn(project.owner) === undefined ? "" : `, for ${called(project.owner)}`;
+  const detail = `${holds(project)}, ${lower(costs(project))}${whose}`;
   return project.may === "look" ? `${detail}. You may only look` : detail;
 }
 

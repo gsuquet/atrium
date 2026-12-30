@@ -6,6 +6,7 @@ import {
   keepsTheContractOfChecks,
   keepsTheContractOfCode,
   keepsTheContractOfDelivery,
+  keepsTheContractOfSignIn,
   keepsTheContractOfVersions,
   keepsTheContractOfVersionsThatWait,
 } from "../contract.ts";
@@ -32,6 +33,11 @@ keepsTheContractOfVersions("pretend", begin("pass"));
 keepsTheContractOfVersions("pretend, with checks that take time", begin("wait"));
 keepsTheContractOfVersionsThatWait("pretend", begin("wait"));
 keepsTheContractOfDelivery("pretend", begin("pass"));
+keepsTheContractOfSignIn("pretend", () => {
+  const people = { sam: ["makers", "helpers"], lea: [] };
+  const { adapters } = createPretend({ people });
+  return { signIn: adapters["sign-in"], known: people, unknown: "noa" };
+});
 
 it("finishes the checks of a change once", () => {
   const { finishChecks } = createPretend({ checks: "wait" });

@@ -208,11 +208,18 @@ it("tells people about themselves", async () => {
   expect(await about("lea", { [`${shop}/resources/shop-db.yaml`]: paid })).toEqual({
     name: "lea",
     runsPlatform: false,
+    groups: [],
     limits: { projects: 5, cost: 25 },
     projects: 1,
     cost: 9,
   });
-  expect(await about("sam")).toEqual({ name: "sam", runsPlatform: true, projects: 2, cost: 0 });
+  expect(await about("sam")).toEqual({
+    name: "sam",
+    runsPlatform: true,
+    groups: [],
+    projects: 2,
+    cost: 0,
+  });
   const broken = { [`${shop}/components/orders.yaml`]: {} };
   expect(await about("lea", broken)).not.toHaveProperty("cost");
 });

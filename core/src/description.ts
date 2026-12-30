@@ -2,6 +2,9 @@ import { type Documents, type Fields, isDocument, type Json, Unreadable } from "
 import {
   type Described,
   describedAt,
+  groupPath,
+  holderAt,
+  holderPath,
   partPath,
   platformPath,
   projectPath,
@@ -9,6 +12,7 @@ import {
   specOf,
   textsAnywhere,
 } from "./files.ts";
+import { asGroup, groupIn, isGroupWord, meant, readName } from "./owners.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
 export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
@@ -46,7 +50,7 @@ export interface Platform {
   places: ReadonlyMap<string, Place>;
 }
 
-export interface Person {
+export interface Holder {
   name: string;
   runsPlatform: boolean;
   limits?: Limits;
@@ -110,7 +114,9 @@ export interface Claim {
 
 export interface Description {
   platform?: Platform;
-  people: ReadonlyMap<string, Person>;
+  people: ReadonlyMap<string, Holder>;
+  groups: ReadonlyMap<string, Holder>;
+  holderFor(owner: string): string;
   projects: ReadonlyMap<string, Project>;
   components: ReadonlyMap<string, Component>;
   resources: ReadonlyMap<string, Resource>;
@@ -170,7 +176,7 @@ function platformOf(fields: Fields): Platform {
   };
 }
 
-function personOf(name: string, fields: Fields, platform: Platform | undefined): Person {
+function holderOf(name: string, fields: Fields, platform: Platform | undefined): Holder {
   const runsPlatform = fields.flag("runsPlatform");
   if (fields.has("limits")) {
     return { name, runsPlatform, limits: limitsOf(fields.section("limits")) };
@@ -233,7 +239,13 @@ function sourceOf(fields: Fields): Component["source"] {
 
 function ownerIn(document: Json | undefined): string | undefined {
   const { owner } = specIn(document);
-  if (typeof owner === "string" && owner !== "") return owner;
+  if (typeof owner === "string" && owner !== "") return meant(owner);
+  if (isDocument(owner)) {
+    const [[key, name] = [], ...more] = Object.entries(owner);
+    if (key === undefined || typeof name !== "string" || more.length > 0) return undefined;
+    if (isGroupWord(key)) return meant(asGroup(name));
+    return key === "name" ? meant(name) : undefined;
+  }
   const named = textsAnywhere(document, "owner", ["metadata", "members"]).filter(Boolean);
   const [one, ...others] = new Set(named);
   return others.length === 0 ? one : undefined;
@@ -241,7 +253,10 @@ function ownerIn(document: Json | undefined): string | undefined {
 
 function changersIn(document: Json | undefined): string[] {
   const members = specIn(document).members ?? (isDocument(document) ? document.members : {});
-  return Object.entries(members ?? {}).flatMap(([name, may]) => (may === "change" ? [name] : []));
+  return Object.entries(members ?? {}).flatMap(([name, may]) => {
+    const known = may === "change" ? meant(name) : undefined;
+    return known === undefined ? [] : [known];
+  });
 }
 
 function claimedBy(component: Component | undefined, document: Json | undefined): string[] {
@@ -252,6 +267,7 @@ function claimedBy(component: Component | undefined, document: Json | undefined)
 const projectOf = (described: Described) =>
   "project" in described ? described.project : undefined;
 
+const strayHolder = /^(people|groups)\/.*\.ya?ml$/;
 const strayFile = /^projects\/([^/]+)\/.*\.ya?ml$/;
 
 const byProject = (one: string, other: string) => {
@@ -263,8 +279,16 @@ const byProject = (one: string, other: string) => {
   return first < second ? -1 : 1;
 };
 
+function holdersIn(documents: Documents): Description["holderFor"] {
+  const all = [...documents.keys()].flatMap((path) => holderAt(path) ?? []);
+  const exact = new Set(all);
+  const anyCase = new Map(all.map((holder) => [holder.toLowerCase(), holder]));
+  return (owner) => (exact.has(owner) ? owner : (anyCase.get(owner.toLowerCase()) ?? owner));
+}
+
 export function readDocuments(documents: Documents): Description {
   const faults: Fault[] = [];
+  const holderFor = holdersIn(documents);
   const read = <T>(path: string, described: Described, make: (fields: Fields) => T) => {
     const { kind, name } = described;
     try {
@@ -272,7 +296,8 @@ export function readDocuments(documents: Documents): Description {
       return make(specOf(documents.get(path), described));
     } catch (error) {
       if (!(error instanceof Unreadable)) throw error;
-      const owner = kind === "Project" ? ownerIn(documents.get(path)) : undefined;
+      const written = kind === "Project" ? ownerIn(documents.get(path)) : undefined;
+      const owner = written === undefined ? undefined : holderFor(written);
       const project = kind === "Project" ? name : projectOf(described);
       const changers = kind === "Project" ? changersIn(documents.get(path)) : [];
       faults.push({
@@ -292,7 +317,8 @@ export function readDocuments(documents: Documents): Description {
   };
 
   const platform = read(platformPath, { kind: "Platform", name: "platform" }, platformOf);
-  const people = new Map<string, Person>();
+  const people = new Map<string, Holder>();
+  const groups = new Map<string, Holder>();
   const projects = new Map<string, Project>();
   const components = new Map<string, Component>();
   const resources = new Map<string, Resource>();
@@ -304,17 +330,19 @@ export function readDocuments(documents: Documents): Description {
   for (const path of [...documents.keys()].sort(byProject)) {
     const described = describedAt(path);
     if (!described) {
+      const text = "Atrium does not know this kind of file here";
       const project = strayFile.exec(path)?.[1];
-      if (!project) continue;
-      mentioned.add(project);
-      faults.push({ path, project, text: "Atrium does not know this kind of file here" });
+      if (project) {
+        mentioned.add(project);
+        faults.push({ path, project, text });
+      } else if (strayHolder.test(path)) faults.push({ path, text });
       continue;
     }
     if (described.kind === "Platform") continue;
     const { kind, name } = described;
-    if (kind === "Person") {
-      const found = read(path, described, (fields) => personOf(name, fields, platform));
-      if (found) people.set(name, found);
+    if (kind === "Person" || kind === "Group") {
+      const found = read(path, described, (fields) => holderOf(name, fields, platform));
+      if (found) (kind === "Person" ? people : groups).set(name, found);
       continue;
     }
     const owner = "project" in described ? described.project : name;
@@ -366,6 +394,26 @@ export function readDocuments(documents: Documents): Description {
     }
   }
 
+  const ownerOf = (fields: Fields) => {
+    const owner = readName(fields.text("owner"), "spec.owner");
+    const holder = holderFor(owner);
+    if (holder !== owner) {
+      throw new Unreadable(
+        `spec.owner is “${owner}”, and the file with its limits is ${holderPath(holder)}`,
+      );
+    }
+    const group = groupIn(owner);
+    if (group === undefined) return owner;
+    const path = groupPath(group);
+    if (describedAt(path)?.kind !== "Group") {
+      throw new Unreadable(`spec.owner is “${owner}”, and the name of a group has no / in it`);
+    }
+    if (!documents.has(path)) {
+      throw new Unreadable(`spec.owner is “${owner}”, and ${path} is missing`);
+    }
+    return owner;
+  };
+
   for (const name of mentioned) {
     const path = projectPath(name);
     const found = read(path, { kind: "Project", name }, (fields): Project => {
@@ -373,9 +421,14 @@ export function readDocuments(documents: Documents): Description {
       return {
         name,
         path,
-        owner: fields.text("owner"),
+        owner: ownerOf(fields),
         members: new Map(
-          members.keys().map((member) => [member, members.oneOf(member, ["look", "change"])]),
+          members
+            .keys()
+            .map((member) => [
+              readName(member, "a name in spec.members"),
+              members.oneOf(member, ["look", "change"]),
+            ]),
         ),
         privacy: fields.oneOf("privacy", privacies),
         runs: placeOf(fields, platform),
@@ -385,5 +438,17 @@ export function readDocuments(documents: Documents): Description {
     if (found) projects.set(name, found);
   }
 
-  return { platform, people, projects, components, resources, endpoints, taken, faults, claims };
+  return {
+    platform,
+    people,
+    groups,
+    holderFor,
+    projects,
+    components,
+    resources,
+    endpoints,
+    taken,
+    faults,
+    claims,
+  };
 }

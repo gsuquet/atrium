@@ -1,6 +1,7 @@
 import type { Adapter, Adapters, MergedChange, Progress, Who } from "@atrium/core";
 import { type PretendStart, pretendCode } from "./code.ts";
-import { documents, versions } from "./example.ts";
+import { documents, people, versions } from "./example.ts";
+import { type People, pretendSignIn } from "./sign-in.ts";
 
 const adapter: Adapter = { tool: "pretend", works: async () => true };
 
@@ -19,8 +20,9 @@ function progressAt({ step, clock }: Pace, { at }: MergedChange): Progress {
 
 export function createPretend({
   pace = { step: 0, clock: Date.now },
+  people: known = people,
   ...start
-}: Partial<PretendStart> & { pace?: Pace } = {}) {
+}: Partial<PretendStart> & { pace?: Pace; people?: People } = {}) {
   const { code, finishChecks } = pretendCode({ documents, versions, checks: "pass", ...start });
   const delivered = new Map<string, Progress>();
   const adapters: Adapters = {
@@ -37,7 +39,7 @@ export function createPretend({
           ]),
         ),
     },
-    "sign-in": adapter,
+    "sign-in": pretendSignIn(known),
     secrets: adapter,
     signals: adapter,
     cost: adapter,

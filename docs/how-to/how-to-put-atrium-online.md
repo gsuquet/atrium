@@ -56,7 +56,8 @@ This starts a project in a repository of yours, and tells how long each part too
 1. Create a private repository for it, such as `atrium-test`. In its settings, switch on **Automatically delete head
    branches**, or the branch of each change stays after its merge. Do not use `gitops-tenants`: the project that you
    start stays in Git.
-2. Add two files to its `main` branch: `platform.yaml`, and a file about you, named after your GitHub login.
+2. Add two files to its `main` branch: `platform.yaml`, and a file named after your GitHub login, which says that you
+   run the platform. Anybody else who may write to the repository comes in without a file.
 
     ```sh
     gh repo clone <your login>/atrium-test ../atrium-test
