@@ -270,7 +270,8 @@ describe("The versions of a repository on GitHub", () => {
         address,
       });
     }
-    for (const wrong of ["javascript:alert(1)", "http://photos.example.com", "photos", null]) {
+    const misleading = "https://photos.example.com@example.org";
+    for (const wrong of ["javascript:x", "http://photos.example.com", misleading, "photos", null]) {
       expect(await previewAfter(deployed("SUCCESS", wrong))).not.toHaveProperty("address");
     }
     expect(await previewAfter(deployed("FAILURE"))).toMatchObject({ works: false });
