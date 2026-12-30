@@ -8,4 +8,4 @@ source .mise/tasks/_lib/common.sh
 
 require npx
 
-npx vitest run --project limits
+npx vitest run --project limits --no-file-parallelism

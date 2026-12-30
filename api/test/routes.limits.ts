@@ -25,10 +25,10 @@ import {
   repository,
   send,
 } from "./example-atrium.test-support.ts";
+import { processorTimeOf } from "./processor-time.test-support.ts";
 
 const projects = 10;
 const componentsOfEach = 4;
-const runs = 31;
 const pretend = openPretend();
 
 for (let project = 0; project < projects; project += 1) {
@@ -218,19 +218,6 @@ function recordedBy({ github, index }: Awaited<ReturnType<typeof busyGitHub>>) {
   return { fetch, database, forget, replayed, calls: () => answersOfGitHub.length };
 }
 
-async function middleTimeOf(prepare: () => Promise<() => Promise<void>>): Promise<number> {
-  const times: number[] = [];
-  for (let run = 0; run < runs; run += 1) {
-    const work = await prepare();
-    const start = process.cpuUsage();
-    await work();
-    const { user, system } = process.cpuUsage(start);
-    times.push((user + system) / 1000);
-  }
-  times.sort((one, other) => one - other);
-  return times[(runs - 1) / 2] ?? Number.POSITIVE_INFINITY;
-}
-
 interface Prepared {
   seen: string;
   questions: { key: string; value?: string }[];
@@ -256,12 +243,12 @@ async function measured(
   expect(first.status).toBe(200);
   if (address.endsWith("press")) expect(await first.json()).toMatchObject({ outcome: "saved" });
 
-  const milliseconds = await middleTimeOf(async () => {
+  const { milliseconds, said } = await processorTimeOf(async () => {
     const again = waysIn[wayIn](...replayed());
     const request = sendBy(wayIn, address, body);
     return async () => expect((await again(request)).status).toBe(200);
   });
-  return { calls: calls(), milliseconds };
+  return { calls: calls(), milliseconds, said };
 }
 
 const everyWay: [string, Record<string, string>?][] = [
@@ -292,8 +279,8 @@ describe.each([
   ["its own key", [...everyWay, ...withItsKey]],
 ] as const)("With %s", (wayIn, routes) => {
   it.each(routes)("%s stays under the limits", async (...route) => {
-    const { calls, milliseconds } = await measured(wayIn, ...route);
-    console.log(`${wayIn}, ${route[0]}: ${calls} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    const { calls, milliseconds, said } = await measured(wayIn, ...route);
+    console.log(`${wayIn}, ${route[0]}: ${calls} calls to GitHub, ${said}`);
     const isPage = wayIn === "its own key" && !route[0].endsWith("press");
     expect(calls).toBeLessThanOrEqual(isPage ? 0 : limits.routeCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
@@ -341,8 +328,13 @@ describe("After many versions went live", () => {
   it.each(["projects", "paths", "changes", "notices"])(
     "%s stays under the limits",
     async (address) => {
-      const { milliseconds } = await measured("its own key", address, undefined, manyVersions());
-      console.log(`After many versions, ${address}: ${milliseconds.toFixed(1)} ms`);
+      const { milliseconds, said } = await measured(
+        "its own key",
+        address,
+        undefined,
+        manyVersions(),
+      );
+      console.log(`After many versions, ${address}: ${said}`);
       expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
     },
   );
@@ -361,11 +353,11 @@ describe("A page with the refresh behind it", () => {
     };
     forget();
     await open(fetch, database);
-    const milliseconds = await middleTimeOf(async () => {
+    const { milliseconds, said } = await processorTimeOf(async () => {
       const tools = replayed();
       return () => open(...tools);
     });
-    console.log(`${address}, with the refresh behind it: ${milliseconds.toFixed(1)} ms`);
+    console.log(`${address}, with the refresh behind it: ${said}`);
     expect(milliseconds).toBeLessThanOrEqual(limits.routeProcessorMilliseconds);
   });
 });
@@ -381,11 +373,11 @@ describe("The timer", () => {
     const lines: string[] = [];
     const log = (line: string) => void lines.push(line);
     await createRefresh(aloneWith(fetch, database), log)("timer");
-    const milliseconds = await middleTimeOf(async () => {
+    const { milliseconds, said } = await processorTimeOf(async () => {
       const refresh = createRefresh(aloneWith(...replayed()), log);
       return () => refresh("timer");
     });
-    console.log(`The timer, ${when}: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    console.log(`The timer, ${when}: ${calls()} calls to GitHub, ${said}`);
     expect(lines.join()).not.toContain("fault");
     expect(calls()).toBeLessThanOrEqual(limits.timerCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
@@ -401,11 +393,11 @@ describe("The timer", () => {
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const { fetch, database, replayed, calls } = recordedBy(busy);
     await createRefresh(aloneWith(fetch, database), () => {})("timer");
-    const milliseconds = await middleTimeOf(async () => {
+    const { milliseconds, said } = await processorTimeOf(async () => {
       const refresh = createRefresh(aloneWith(...replayed()), () => {});
       return () => refresh("timer");
     });
-    console.log(`The timer that closes: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    console.log(`The timer that closes: ${calls()} calls to GitHub, ${said}`);
     expect(github.pulls.filter(({ state }) => state === "OPEN")).toHaveLength(1 + 15);
     expect(calls()).toBeLessThanOrEqual(limits.closingTimerCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
@@ -416,11 +408,11 @@ describe("The timer", () => {
     const busy = { github, index: exampleDatabase().kept };
     const { fetch, database, replayed, calls } = recordedBy(busy);
     await createRefresh(aloneWith(fetch, database), () => {})("timer");
-    const milliseconds = await middleTimeOf(async () => {
+    const { milliseconds, said } = await processorTimeOf(async () => {
       const refresh = createRefresh(aloneWith(...replayed()), () => {});
       return () => refresh("timer");
     });
-    console.log(`The first time: ${calls()} calls to GitHub, ${milliseconds.toFixed(1)} ms`);
+    console.log(`The first time: ${calls()} calls to GitHub, ${said}`);
     expect(calls()).toBeLessThanOrEqual(limits.firstTimerCallsToGitHub);
     expect(milliseconds).toBeLessThanOrEqual(limits.timerProcessorMilliseconds);
   });

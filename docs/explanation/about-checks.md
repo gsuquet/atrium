@@ -40,8 +40,13 @@ index. The free plan of Cloudflare stops a request after 50 calls.
 The routes are timed after a first run, as in a Worker that is already awake. The first request after a pause also has
 to start the code, and only the real Cloudflare can tell how long that takes.
 
-After a merge, Cloudflare puts the new version live, waits up to three minutes until that version answers, and goes
-back to the one before if it does not.
+The machines that GitHub gives are not equally fast. So the check also times a reference before each run: a fixed piece
+of work that uses no code of Atrium. A machine that needs twice as long for the reference counts for half. In
+`limits.json`, `referenceProcessorMilliseconds` is what the reference takes on a machine of GitHub of middling speed.
+Measure it again when Node.js changes, because the reference then changes speed too.
+
+After a merge, the new version goes live. If it does not answer within three minutes, Atrium goes back to the one
+before.
 [How to put Atrium online](../how-to/how-to-put-atrium-online.md) says how it is set up.
 
 A hole without a repair does not block. There is no goal for "percent covered": it is easy to reach with tests that
