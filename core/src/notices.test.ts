@@ -192,7 +192,7 @@ describe("what a person is told", () => {
   });
 
   it("tells no one who may only look about what is deleted in a retired project", async () => {
-    const retired = { on: "2026-12-01", until: "2027-01-01", by: "lea" };
+    const retired = { since: "2026-12-01", until: "2027-01-01", by: "lea" };
     const { adapters } = tools({
       documents: documents({
         [`${shop}/project.yaml`]: {
@@ -222,7 +222,7 @@ describe("what a person is told", () => {
   });
 
   it("says to bring the project back first for what was retired inside it", async () => {
-    const retired = (until: string) => ({ on: "2026-12-01", until, by: "lea" });
+    const retired = (until: string) => ({ since: "2026-12-01", until, by: "lea" });
     const file = `${shop}/project.yaml`;
     const held = {
       [file]: {
@@ -255,7 +255,7 @@ describe("what a person is told", () => {
           type: "service",
           image: "a.example/b:1",
           runs: "cloud",
-          retired: { on: "2026-12-01", until: day, by: "lea" },
+          retired: { since: "2026-12-01", until: day, by: "lea" },
         },
       });
     expect(await told({ documents: until("2027-01-04") })).toEqual([

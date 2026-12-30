@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Document } from "./documents.ts";
 import { documents } from "./example.test-support.ts";
 import { noAnswer, tools } from "./example-tools.test-support.ts";
 import type { Preparation } from "./prepare.ts";
@@ -153,6 +154,21 @@ describe("the press", () => {
     ).toMatchObject({ outcome: "look-again" });
   });
 
+  it("asks to look again when only something around the fields is another thing", async () => {
+    const file = "projects/shop/components/storefront.yaml";
+    const held = (label: string) => {
+      const files = documents();
+      return tools({
+        documents: new Map([...files, [file, { ...(files.get(file) as Document), label }]]),
+      });
+    };
+    const asked = { path: "retire" as const, answers: { what: "storefront" }, now, who: lea };
+    const seen = await seenBy(lea, asked, held("one"));
+    expect(
+      await press(held("two").adapters, { ...asked, seen, typed: "storefront" }),
+    ).toMatchObject({ outcome: "look-again" });
+  });
+
   it("lets in only who has access", async () => {
     const asked = { ...garden, who: { name: "noa", agent: false } };
     const preparation = await prepare(tools().adapters, asked);
@@ -253,7 +269,7 @@ describe("the list of paths", () => {
 
   it("offers to bring back only when something is retired", async () => {
     const blog = { owner: "sam", members: {}, privacy: "private", runs: "cloud" };
-    const retired = { on: "2026-12-01", until: "2026-12-31", by: "sam" };
+    const retired = { since: "2026-12-01", until: "2026-12-31", by: "sam" };
     const { adapters } = tools({
       documents: documents({ "projects/blog/project.yaml": { ...blog, retired } }),
     });

@@ -93,10 +93,11 @@ export function questionnaire(given: Answers) {
   const ask: Ask = {
     text({ initial = "", check, ...asked }) {
       const answer = answered(asked.key);
-      const value = (typeof answer === "string" ? answer : initial).trim();
+      const whole = (typeof answer === "string" ? answer : initial).trim();
+      const value = whole.slice(0, longest);
       let fault: string | undefined;
       if (answer !== undefined && typeof answer !== "string") fault = "Send one text, not a list.";
-      else if (value.length > longest) fault = `Use ${longest} characters or fewer.`;
+      else if (whole.length > longest) fault = `Use ${longest} characters or fewer.`;
       else fault = check(value);
       questions.push({
         ...asked,

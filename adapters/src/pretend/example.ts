@@ -1,4 +1,4 @@
-import type { Document, Versions } from "@atrium/core";
+import { type Document, filesOf, type Versions } from "@atrium/core";
 
 const everythingFor = (component: number, resource: number) => ({
   "web-app": component,
@@ -11,13 +11,13 @@ const everythingFor = (component: number, resource: number) => ({
   cache: resource,
 });
 
-export const documents: Readonly<Record<string, Document>> = {
+export const documents: Readonly<Record<string, Document>> = filesOf({
   "platform.yaml": {
     domains: ["example.com"],
     first: "cheapest",
     limits: { projects: 5, cost: 25 },
-    "retired-days": 30,
-    "not-retired": ["atrium"],
+    retiredDays: 30,
+    notRetired: ["atrium"],
     places: {
       cloudflare: {
         name: "Cloudflare",
@@ -34,7 +34,7 @@ export const documents: Readonly<Record<string, Document>> = {
       },
     },
   },
-  "people/sam.yaml": { "runs-platform": true },
+  "people/sam.yaml": { runsPlatform: true },
   "people/lea.yaml": {},
   "people/ana.yaml": { limits: { projects: 2, cost: 10 } },
   "projects/shop/project.yaml": {
@@ -67,7 +67,7 @@ export const documents: Readonly<Record<string, Document>> = {
     runs: "cloudflare",
   },
   "projects/shop/resources/shop-queue.yaml": { type: "queue", runs: "google-cloud" },
-  "projects/shop/endpoints/shop.example.com.yaml": { to: "storefront", "open-to": "internet" },
+  "projects/shop/endpoints/shop.example.com.yaml": { to: "storefront", openTo: "internet" },
   "projects/blog/project.yaml": {
     owner: "sam",
     members: { lea: "look" },
@@ -80,7 +80,7 @@ export const documents: Readonly<Record<string, Document>> = {
     runs: "cloudflare",
     uses: [],
   },
-  "projects/blog/endpoints/blog.example.com.yaml": { to: "site", "open-to": "internet" },
+  "projects/blog/endpoints/blog.example.com.yaml": { to: "site", openTo: "internet" },
   "projects/smart-home/project.yaml": {
     owner: "sam",
     members: {},
@@ -98,7 +98,7 @@ export const documents: Readonly<Record<string, Document>> = {
     gigabytes: 10,
     runs: "home",
   },
-};
+});
 
 export const versions: Readonly<Record<string, Versions>> = {
   "code.example.com/lea/storefront": {

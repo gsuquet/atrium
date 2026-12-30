@@ -124,7 +124,7 @@ it("shows no versions where nothing has a preview", async () => {
   expect(partOf(components, "storefront")).not.toHaveProperty("versions");
 });
 
-const retired = { on: "2026-12-20", until: "2027-01-19", by: "lea" };
+const retired = { since: "2026-12-20", until: "2027-01-19", by: "lea" };
 const paid = { type: "database", gigabytes: 5, runs: "paid" };
 
 it("counts what runs, and nothing that is retired", async () => {

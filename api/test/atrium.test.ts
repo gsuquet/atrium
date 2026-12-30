@@ -1,12 +1,14 @@
 import { expect, it } from "vitest";
 import { timeCommit } from "../../checks/timed-commit.ts";
-import { key, start } from "./example-atrium.test-support.ts";
+import { files, key, start } from "./example-atrium.test-support.ts";
 
 it("makes one commit in the name of who asks, and times each part of it", async () => {
   const { github, press, ask } = start();
   const answer = await press();
   expect(await answer.json()).toEqual({ outcome: "saved", run: "1" });
-  expect(github.file("projects/garden/project.yaml")).toContain("owner: sam\n");
+  expect(github.file("projects/garden/project.yaml")).toMatch(
+    /^apiVersion: atrium\.gsuquet\.com\/v1alpha1\nkind: Project\nmetadata:\n {2}name: garden\nspec:\n {2}owner: sam\n/,
+  );
   expect(answer.headers.get("Server-Timing")).toMatch(
     /^sign-in;dur=\d+, read;dur=\d+, propose;dur=\d+, merge;dur=\d+$/,
   );
@@ -119,7 +121,7 @@ it("is timed from outside, with one real commit", async () => {
 });
 
 it("says why there is nothing to time", async () => {
-  const { askAt } = start({ files: { "people/sam.yaml": "{}\n" } });
+  const { askAt } = start({ files: { "people/sam.yaml": files["people/sam.yaml"] ?? "" } });
   const time = (token: string) => timeCommit({ ask: askAt, key: token, name: "garden" });
   await expect(time(key)).rejects.toThrow("platform.yaml has a mistake");
   await expect(time("another-key")).rejects.toThrow("401");

@@ -12,7 +12,7 @@ describe("Retire something", () => {
     expect(written).toEqual({
       [file]: {
         ...documentOf(file),
-        retired: { on: "2026-12-29", until: "2027-01-28", by: "lea" },
+        retired: { since: "2026-12-29", until: "2027-01-28", by: "lea" },
       },
     });
     expect(warnings).toEqual(["shop.example.com stops for everyone on the internet."]);
@@ -68,7 +68,7 @@ describe("Retire something", () => {
         ...documentOf(`${shop}/components/orders.yaml`),
         retired,
       },
-      [`${shop}/endpoints/shop.example.com.yaml`]: { to: "storefront", "open-to": "nobody" },
+      [`${shop}/endpoints/shop.example.com.yaml`]: { to: "storefront", openTo: "nobody" },
     };
     expect(prepareAs("lea", "retire", { what: "shop-db" }, changes)).toMatchObject({
       warnings: [],

@@ -1,5 +1,6 @@
 import type { Document, Json } from "./documents.ts";
 import { documents, worldFor } from "./example.test-support.ts";
+import { specIn } from "./files.ts";
 import type { Answers, Preview, Versions } from "./ports.ts";
 import { type PathId, prepareIn } from "./prepare.ts";
 
@@ -37,6 +38,9 @@ export const versions: ReadonlyMap<string, Versions> = new Map([
   ],
 ]);
 
+const specsOf = (files: Readonly<Record<string, Json>>) =>
+  Object.fromEntries(Object.entries(files).map(([path, file]) => [path, specIn(file)]));
+
 export function prepareAs(
   who: string,
   path: PathId,
@@ -63,11 +67,11 @@ export function prepareAs(
     choices: (key: string) => question(key)?.choices?.map(({ value }) => value),
     row: (name: string) => shown?.changes.find((one) => one.name === name)?.value,
     done: (name: string) => press?.pressed.done.rows.find((one) => one.name === name)?.value,
-    written: press?.edit.kind === "write" ? press.edit.documents : undefined,
+    written: press?.edit.kind === "write" ? specsOf(press.edit.documents) : undefined,
   };
 }
 
-export const documentOf = (path: string) => documents().get(path) as Document;
+export const documentOf = (path: string) => specIn(documents().get(path));
 export const paidShop: Document = {
   owner: "lea",
   members: { sam: "change" },
@@ -75,5 +79,5 @@ export const paidShop: Document = {
   runs: "paid",
 };
 export const homeShop: Document = { owner: "lea", members: {}, privacy: "home", runs: "home" };
-export const retired = { on: "2026-12-01", until: "2026-12-31", by: "lea" };
+export const retired = { since: "2026-12-01", until: "2026-12-31", by: "lea" };
 export const limited = (projects: number, cost: number) => ({ limits: { projects, cost } });

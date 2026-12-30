@@ -291,7 +291,7 @@ describe("what a path says of Live", () => {
 });
 
 describe("what is not true yet", () => {
-  const retired = { on: "2026-12-29", until: "2027-01-28", by: "lea" };
+  const retired = { since: "2026-12-29", until: "2027-01-28", by: "lea" };
   const file = `${shop}/components/storefront.yaml`;
   const gone = {
     [file]: { type: "web-app", repository, runs: "paid", uses: [], retired },
@@ -350,7 +350,7 @@ describe("what is not true yet", () => {
 describe("what a path says after a change that did not work", () => {
   const address = "shop.example.com";
   const endpoint = (audience: string) => ({
-    [`${shop}/endpoints/${address}.yaml`]: { to: "storefront", "open-to": audience },
+    [`${shop}/endpoints/${address}.yaml`]: { to: "storefront", openTo: audience },
   });
   const reaching = { path: "reach", things: [address], summary: "Change it" };
   const asked = (
@@ -425,7 +425,7 @@ describe("what a path says after a change that did not work", () => {
         repository,
         runs: "paid",
         uses: [],
-        retired: { on: "2026-12-29", until: "2027-01-28", by: "lea" },
+        retired: { since: "2026-12-29", until: "2027-01-28", by: "lea" },
       },
     };
     const { row, stays } = await shown([[failed, retire]], files, "bring", { what: "storefront" });

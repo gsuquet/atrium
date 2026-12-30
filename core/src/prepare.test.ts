@@ -83,7 +83,7 @@ it("names the file to correct when a project cannot be read", () => {
   const changes = { [`${shop}/components/orders.yaml`]: { type: "robot", runs: "cloud" } };
   expect(prepareAs("lea", "component", {}, changes).obstacle).toMatchObject({
     title: "A file of shop has a mistake",
-    detail: expect.stringContaining("orders.yaml: type must be one of"),
+    detail: expect.stringContaining("orders.yaml: spec.type must be one of"),
   });
   const sam = prepareAs("sam", "component", { project: "shop" }, changes);
   expect(sam.fault("project")).toContain("orders.yaml has a mistake");
@@ -140,4 +140,21 @@ it("does not tell a stranger that the project of somebody else is retired", () =
   expect(
     prepareAs("noa", "component", {}, { [`${shop}/project.yaml`]: hidden }).obstacle?.title,
   ).toBe("First, start a project");
+});
+
+it.each([
+  ["project", { name: "garden" }],
+  ["component", { project: "shop", name: "plants", source: "a.example/lea/plants" }],
+  [
+    "component",
+    { project: "shop", name: "plants", from: "image", source: "a.example/lea/plants:1" },
+  ],
+  ["endpoint", { what: "storefront", name: "gifts.example.com" }],
+] as const)("shows every text that was written before the press of %s: %j", (path, answers) => {
+  const { questions, shown, state } = prepareAs("lea", path, answers);
+  expect(state).toBe("ready");
+  const written = questions.filter(({ choices }) => !choices).map(({ value }) => value);
+  expect(written.length).toBeGreaterThan(0);
+  const values = JSON.stringify(shown?.changes);
+  for (const text of written) expect(values).toContain(text);
 });

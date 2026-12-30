@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { expect, it } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { pressable } from "../src/testing.ts";
@@ -60,11 +61,13 @@ it("says until when it is kept once it is retired, and brings it back", async ()
 
 it("does not promise what is not kept any more", async () => {
   const path = "projects/shop/resources/shop-db.yaml";
-  const retired = { on: "2020-01-01", until: "2020-01-31", by: "lea" };
+  const retired = { since: "2020-01-01", until: "2020-01-31", by: "lea" };
   const root = atrium({
     documents: {
       ...documents,
-      [path]: { type: "database", runs: "cloudflare", retired },
+      ...filesOf({
+        [path]: { type: "database", runs: "cloudflare", retired },
+      }),
     },
   }).visit(database);
   await see(root, "It was kept until 31 January 2020");
@@ -78,7 +81,9 @@ it("lets who may only look, look", async () => {
     person: "ana",
     documents: {
       ...documents,
-      [path]: { owner: "lea", members, privacy: "public", runs: "cloudflare" },
+      ...filesOf({
+        [path]: { owner: "lea", members, privacy: "public", runs: "cloudflare" },
+      }),
     },
   }).visit(database);
   await see(root, "€0 a month");
@@ -88,7 +93,9 @@ it("lets who may only look, look", async () => {
 
 it("shows the mistake in its file, or that nothing is here", async () => {
   const path = "projects/shop/resources/shop-db.yaml";
-  const { visit } = atrium({ documents: { ...documents, [path]: { type: "base" } } });
+  const { visit } = atrium({
+    documents: { ...documents, ...filesOf({ [path]: { type: "base" } }) },
+  });
   await see(visit(database), "Its file has a mistake", path);
   await see(atrium({ person: "ana" }).visit(database), "Nothing here");
 });

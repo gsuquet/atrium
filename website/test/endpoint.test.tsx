@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { afterEach, expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { pressable } from "../src/testing.ts";
@@ -73,7 +74,9 @@ it("changes nothing for who may only look", async () => {
 });
 
 it("shows the mistake in its file, or that nothing is here", async () => {
-  const { visit } = atrium({ documents: { ...documents, [file]: { to: "nowhere" } } });
+  const { visit } = atrium({
+    documents: { ...documents, ...filesOf({ [file]: { to: "nowhere" } }) },
+  });
   await see(visit(address), "Its file has a mistake", "nowhere");
   await see(atrium({ person: "ana" }).visit(address), "Nothing here");
 });

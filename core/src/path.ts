@@ -1,5 +1,5 @@
 import type { Ask } from "./ask.ts";
-import type { Document, Json } from "./documents.ts";
+import { filesOf, type Specs, specIn } from "./files.ts";
 import type { Edit, Row, Undo, Way } from "./ports.ts";
 import type { Check, World } from "./world.ts";
 
@@ -11,6 +11,8 @@ export interface Obstacle {
   silent?: true;
 }
 
+export type Draft = Exclude<Edit, { kind: "write" }> | { kind: "write"; specs: Specs };
+
 export interface Plan {
   project: string;
   things: readonly string[];
@@ -20,7 +22,7 @@ export interface Plan {
   warnings: string[];
   toType?: string;
   obstacle?: Obstacle;
-  edit: Edit;
+  edit: Draft;
   steps: [string, string];
   done: { title: string; rows: Row[] };
   stays: string;
@@ -43,10 +45,11 @@ export const ok = (text: string): Check => ({ state: "ok", text });
 
 export const isObstacle = (found: object): found is Obstacle => "title" in found;
 
-export const documentAt = (world: World, path: string) =>
-  (world.documents.get(path) ?? {}) as Document;
+export const specAt = (world: World, path: string) => specIn(world.documents.get(path));
 
-export const write = (documents: { readonly [path: string]: Json }): Edit => ({
-  kind: "write",
-  documents,
-});
+export const write = (specs: Specs): Draft => ({ kind: "write", specs });
+
+export const editOf = (world: World, draft: Draft): Edit =>
+  draft.kind === "write"
+    ? { kind: "write", documents: filesOf(draft.specs, world.documents) }
+    : draft;

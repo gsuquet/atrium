@@ -1,4 +1,4 @@
-import { prepare, press as pressPath } from "@atrium/core";
+import { filesOf, prepare, press as pressPath } from "@atrium/core";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
@@ -50,11 +50,11 @@ it("says what you can still bring back, for later", async () => {
   const fast = {
     type: "cache",
     runs: "cloudflare",
-    retired: { on: day(-27), until: day(3), by: "lea" },
+    retired: { since: day(-27), until: day(3), by: "lea" },
   };
   const panel = await openPanel(
     atrium({
-      documents: { ...documents, "projects/shop/resources/fast.yaml": fast },
+      documents: { ...documents, ...filesOf({ "projects/shop/resources/fast.yaml": fast }) },
     }).visit("/projects"),
   );
   await see(panel, "For later (1)", "You can bring fast back until", "Nothing needs you");

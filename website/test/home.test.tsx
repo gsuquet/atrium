@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { afterEach, expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { atrium, find, isAt, press, pressable, see, texts } from "./atrium.tsx";
@@ -86,7 +87,10 @@ it("lets you try again what another change stopped", async () => {
 
 it("says which file has a mistake, and what is wrong", async () => {
   const root = atrium({
-    documents: { ...documents, "projects/shop/components/orders.yaml": { type: "robot" } },
+    documents: {
+      ...documents,
+      ...filesOf({ "projects/shop/components/orders.yaml": { type: "robot" } }),
+    },
   }).visit("/");
   await see(root, "One thing to look at", "A file of shop has a mistake");
   await see(root, "projects/shop/components/orders.yaml", "Correct it in Git");

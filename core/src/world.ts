@@ -1,18 +1,17 @@
-import {
-  type Claim,
-  type Component,
-  type Description,
-  type Endpoint,
-  type Fault,
-  type Limits,
-  type Place,
-  type Platform,
-  type Project,
-  personPath,
-  projectPath,
-  type Resource,
+import type {
+  Claim,
+  Component,
+  Description,
+  Endpoint,
+  Fault,
+  Limits,
+  Place,
+  Platform,
+  Project,
+  Resource,
 } from "./description.ts";
 import type { Documents } from "./documents.ts";
+import { personPath, projectPath } from "./files.ts";
 import type { Run } from "./follow.ts";
 import { costAt } from "./places.ts";
 import type { Versions } from "./ports.ts";

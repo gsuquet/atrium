@@ -5,6 +5,7 @@ import { createAtrium } from "../src/atrium.ts";
 import {
   answers,
   exampleGitHub,
+  file,
   files,
   people,
   repository,
@@ -18,11 +19,18 @@ const pretend = openPretend();
 
 for (let project = 0; project < projects; project += 1) {
   const folder = `projects/project-${project}`;
-  files[`${folder}/project.yaml`] =
-    "owner: sam\nmembers: { lea: change }\nprivacy: public\nruns: cloudflare\n";
+  files[`${folder}/project.yaml`] = file(
+    "Project",
+    `project-${project}`,
+    "owner: sam\n  members: { lea: change }\n  privacy: public\n  runs: cloudflare",
+  );
   for (let component = 0; component < componentsOfEach; component += 1) {
-    files[`${folder}/components/web-${project}-${component}.yaml`] =
-      `type: web-app\nrepository: github.com/sam/web-${project}\nruns: cloudflare\nuses: []\n`;
+    const name = `web-${project}-${component}`;
+    files[`${folder}/components/${name}.yaml`] = file(
+      "Component",
+      name,
+      `type: web-app\n  repository: github.com/sam/web-${project}\n  runs: cloudflare\n  uses: []`,
+    );
   }
 }
 

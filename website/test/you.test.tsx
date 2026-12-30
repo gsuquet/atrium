@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { expect, it, vi } from "vitest";
 import { atrium, find, press, pressable, see, texts } from "./atrium.tsx";
 
@@ -60,7 +61,9 @@ it("names the file that stops the count of the costs", async () => {
   const root = atrium({
     documents: {
       ...documents,
-      "projects/shop/components/orders.yaml": { type: "service", runs: "nowhere" },
+      ...filesOf({
+        "projects/shop/components/orders.yaml": { type: "service", runs: "nowhere" },
+      }),
     },
   }).visit("/you");
   await see(root, "cannot be counted", "projects/shop/components/orders.yaml");

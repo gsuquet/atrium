@@ -1,4 +1,5 @@
-import { type Description, personPath, platformPath, readDocuments } from "./description.ts";
+import { type Description, readDocuments } from "./description.ts";
+import { personPath, platformPath } from "./files.ts";
 import type { Obstacle } from "./path.ts";
 import { previewed } from "./path-versions.ts";
 import type { Adapters, Snapshot, Version, Versions } from "./ports.ts";

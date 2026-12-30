@@ -1,4 +1,4 @@
-import type { Document } from "@atrium/core";
+import { filesOf } from "@atrium/core";
 import { flush } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { go } from "../src/router.ts";
@@ -28,13 +28,13 @@ const change = (root: HTMLElement, question: string) => press(root, `Change ${qu
 const asked = (word: string) =>
   vi.mocked(fetch).mock.calls.filter(([address]) => `${address}`.endsWith(word));
 
-const small: Record<string, Document> = {
+const small = filesOf({
   "platform.yaml": {
     domains: ["example.com"],
     first: "cheapest",
     limits: { projects: 2, cost: 5 },
-    "retired-days": 30,
-    "not-retired": [],
+    retiredDays: 30,
+    notRetired: [],
     places: {
       cloud: { name: "The cloud", previews: true, backups: true, offers: { "web-app": 9 } },
     },
@@ -47,7 +47,7 @@ const small: Record<string, Document> = {
     privacy: "public",
     runs: "cloud",
   },
-};
+});
 
 it("starts a first project, from the first question to the end", async () => {
   const root = atrium({ person: "ana" }).visit("/paths/project");
@@ -276,7 +276,10 @@ it("tells a person who may only look what to do instead", async () => {
 });
 
 it("names the file with a mistake", async () => {
-  const wrong = { ...small, "projects/shop/project.yaml": { owner: "lea", runs: "nowhere" } };
+  const wrong = {
+    ...small,
+    ...filesOf({ "projects/shop/project.yaml": { owner: "lea", runs: "nowhere" } }),
+  };
   const root = atrium({ documents: wrong, versions: {} }).visit("/paths/component");
   await see(
     root,

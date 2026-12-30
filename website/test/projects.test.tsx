@@ -1,3 +1,4 @@
+import { filesOf } from "@atrium/core";
 import { expect, it, vi } from "vitest";
 import { documents } from "../../adapters/src/pretend/example.ts";
 import { atrium, find, isAt, press, pressable, see, texts } from "./atrium.tsx";
@@ -47,8 +48,15 @@ it("names a file with a mistake, also when it hides the whole project", async ()
   const started = atrium({
     documents: {
       ...documents,
-      "projects/shop/components/orders.yaml": { type: "webapp" },
-      "projects/garden/project.yaml": { owner: "lea", members: {}, privacy: "open", runs: "home" },
+      ...filesOf({
+        "projects/shop/components/orders.yaml": { type: "webapp" },
+        "projects/garden/project.yaml": {
+          owner: "lea",
+          members: {},
+          privacy: "open",
+          runs: "home",
+        },
+      }),
     },
   });
   const root = started.visit("/projects");
@@ -91,25 +99,27 @@ it("keeps what is retired apart, and leads to bringing it back", async () => {
 });
 
 it("does not offer what cannot come back, or is not mine", async () => {
-  const retired = { on: "2026-01-01", until: "2026-01-31", by: "lea" };
-  const later = { on: "2026-01-01", until: "2999-01-31", by: "sam" };
+  const retired = { since: "2026-01-01", until: "2026-01-31", by: "lea" };
+  const later = { since: "2026-01-01", until: "2999-01-31", by: "sam" };
   const root = atrium({
     documents: {
       ...documents,
-      "projects/shop/project.yaml": {
-        owner: "lea",
-        members: {},
-        privacy: "public",
-        runs: "cloudflare",
-        retired,
-      },
-      "projects/blog/project.yaml": {
-        owner: "sam",
-        members: { lea: "look" },
-        privacy: "public",
-        runs: "cloudflare",
-        retired: later,
-      },
+      ...filesOf({
+        "projects/shop/project.yaml": {
+          owner: "lea",
+          members: {},
+          privacy: "public",
+          runs: "cloudflare",
+          retired,
+        },
+        "projects/blog/project.yaml": {
+          owner: "sam",
+          members: { lea: "look" },
+          privacy: "public",
+          runs: "cloudflare",
+          retired: later,
+        },
+      }),
     },
   }).visit("/projects");
   await see(root, "Retired (2)", "It was kept until 31 January 2026", "sam can bring it back");

@@ -1,6 +1,13 @@
 import type { Choice, Refused } from "./ask.ts";
-import { type Audience, type Component, type Project, partPath } from "./description.ts";
-import { documentAt, ok, type Path, row, write } from "./path.ts";
+import {
+  type Audience,
+  type Component,
+  isAddress,
+  type Platform,
+  type Project,
+} from "./description.ts";
+import { partPath } from "./files.ts";
+import { ok, type Path, row, specAt, write } from "./path.ts";
 import { componentNamed, mistakeIn, namesOf, noProject, way } from "./path-common.ts";
 import { type Unsettled, unsettled } from "./what-runs.ts";
 import { peopleOf, upper } from "./words.ts";
@@ -45,10 +52,7 @@ export const canHaveEndpoint = ({ type }: Pick<Component, "type">) =>
 
 const answering = (world: World) => world.components.filter(canHaveEndpoint);
 
-const isAddress = (value: string) =>
-  value.length <= 253 &&
-  value.includes(".") &&
-  value.split(".").every((label) => /^(?!-)[a-z0-9-]{1,63}(?<!-)$/.test(label));
+const atHome = (domain: string) => `home.${domain}`;
 
 function unusedHere(world: World, address: string, component: Component): boolean {
   const { endpoints, components } = world.description;
@@ -60,9 +64,40 @@ function unusedHere(world: World, address: string, component: Component): boolea
 const isFree = (world: World, address: string, component: Component) =>
   !world.description.taken.has(`endpoint ${address}`) || unusedHere(world, address, component);
 
+const isShared = ({ domains }: Platform, address: string) =>
+  domains.some((domain) => `.${atHome(domain)}`.endsWith(`.${address}`));
+
+function isKept(world: World, address: string): boolean {
+  const { platform } = world.description;
+  return (
+    platform.domains.some((domain) => address === atHome(domain)) ||
+    platform.reserved.some(
+      (kept) => address === kept || (!isShared(platform, kept) && address.endsWith(`.${kept}`)),
+    )
+  );
+}
+
+function takenAbove(world: World, address: string, project: string): string | undefined {
+  const { endpoints, taken, platform } = world.description;
+  if (endpoints.get(address)?.project === project) return undefined;
+  return address
+    .split(".")
+    .map((_, start, labels) => labels.slice(start).join("."))
+    .slice(1)
+    .find(
+      (above) =>
+        !isShared(platform, above) &&
+        taken.has(`endpoint ${above}`) &&
+        endpoints.get(above)?.project !== project,
+    );
+}
+
 function freeAddress(world: World, component: Component, end: string): string {
   let address = `${component.name}.${end}`;
-  for (let number = 2; !isFree(world, address, component); number += 1) {
+  const { reserved } = world.description.platform;
+  const isOpen = () =>
+    isFree(world, address, component) && !reserved.includes(address) && address !== atHome(end);
+  for (let number = 2; !isOpen(); number += 1) {
     address = `${component.name}-${number}.${end}`;
   }
   return address;
@@ -76,6 +111,7 @@ const underDomain = (world: World, address: string) =>
 const canOpenAgain = (world: World, address: string, to: string) =>
   isAddress(address) &&
   underDomain(world, address) &&
+  !isKept(world, address) &&
   answering(world).some(({ name }) => name === to);
 
 function addressFault(world: World, address: string, component: Component): string | undefined {
@@ -85,6 +121,13 @@ function addressFault(world: World, address: string, component: Component): stri
   }
   if (!underDomain(world, address)) {
     return `Atrium can only open addresses under ${domains.join(" or ")}.`;
+  }
+  if (isKept(world, address)) {
+    return `The platform keeps ${address} for itself. Choose another address.`;
+  }
+  const above = takenAbove(world, address, component.project);
+  if (above) {
+    return `${above} belongs to another project, so only that project can open ${address}.`;
   }
   return isFree(world, address, component)
     ? undefined
@@ -135,7 +178,7 @@ export const endpoint: Path = {
       initial: freeAddress(
         world,
         component,
-        project.privacy === "home" ? `home.${domain}` : `${domain}`,
+        project.privacy === "home" ? atHome(`${domain}`) : `${domain}`,
       ),
       check: (value) => addressFault(world, value, component),
     });
@@ -167,7 +210,7 @@ export const endpoint: Path = {
           : []),
       ],
       edit: write({
-        [path]: { ...documentAt(world, path), to: component.name, "open-to": audience },
+        [path]: { ...specAt(world, path), to: component.name, openTo: audience },
       }),
       steps: ["The address is made safe", `${address} answers`],
       done: { title: `${address} is open`, rows: [row("Open to", upper(people))] },
@@ -273,7 +316,7 @@ export const reach: Path = {
         ...(unsure ? [] : narrows(address, openTo, audience, owner)),
         ...(audience === "internet" ? [openWarning(address)] : []),
       ],
-      edit: write({ [path]: { ...documentAt(world, path), "open-to": audience } }),
+      edit: write({ [path]: { ...specAt(world, path), openTo: audience } }),
       steps: [
         "The new rule is applied",
         closes ? `${address} stops answering` : `${address} answers`,

@@ -1,13 +1,14 @@
-import type {
-  Change,
-  ChangeState,
-  Code,
-  Document,
-  Edit,
-  Json,
-  Proposal,
-  Version,
-  Versions,
+import {
+  type Change,
+  type ChangeState,
+  type Code,
+  type Document,
+  type Edit,
+  type Json,
+  type Proposal,
+  specIn,
+  type Version,
+  type Versions,
 } from "@atrium/core";
 
 export interface PretendStart {
@@ -36,14 +37,6 @@ function moveLive(versions: Versions | undefined, edit: VersionEdit): Versions |
   };
 }
 
-const repositoryIn = (document: Json) =>
-  typeof document === "object" &&
-  document !== null &&
-  "repository" in document &&
-  typeof document.repository === "string"
-    ? document.repository
-    : undefined;
-
 export function pretendCode({ documents, versions, checks }: PretendStart) {
   let revision = 1;
   const files = new Map<string, Json>(Object.entries(documents));
@@ -51,8 +44,8 @@ export function pretendCode({ documents, versions, checks }: PretendStart) {
   const changes: { change: Change; proposal: Proposal }[] = [];
 
   function buildFirst(document: Json) {
-    const repository = repositoryIn(document);
-    if (!repository || repositories.has(repository)) return;
+    const { repository } = specIn(document);
+    if (typeof repository !== "string" || repositories.has(repository)) return;
     const live = {
       id: `first-${revision}`,
       name: "first-version",

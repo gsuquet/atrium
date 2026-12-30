@@ -12,7 +12,7 @@ import type {
 } from "./description.ts";
 import { lastChanges, latestRuns } from "./follow.ts";
 import { type Following, look, readVersions } from "./look.ts";
-import { isObstacle, type Obstacle } from "./path.ts";
+import { isObstacle, type Obstacle, specAt } from "./path.ts";
 import { canComeBack, versionOf } from "./path-common.ts";
 import { canHaveEndpoint } from "./path-endpoint.ts";
 import { notReady, previewed } from "./path-versions.ts";
@@ -234,9 +234,8 @@ async function versionsSeen(adapters: Adapters, world: World, components: readon
 }
 
 function gigabytesOf(world: World, { path }: Resource): { gigabytes?: number } {
-  const document = world.documents.get(path);
-  if (typeof document !== "object" || document === null || !("gigabytes" in document)) return {};
-  return typeof document.gigabytes === "number" ? { gigabytes: document.gigabytes } : {};
+  const { gigabytes } = specAt(world, path);
+  return typeof gigabytes === "number" ? { gigabytes } : {};
 }
 
 const mayOf = (world: World, project: string): ProjectSeen["may"] => {

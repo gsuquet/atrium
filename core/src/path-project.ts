@@ -1,4 +1,5 @@
-import { type Privacy, projectPath } from "./description.ts";
+import type { Privacy } from "./description.ts";
+import { projectPath } from "./files.ts";
 import { projectsObstacle } from "./limits.ts";
 import { isObstacle, ok, type Path, row, write } from "./path.ts";
 import { askPlace, namesOf, retireWay, runsRow, takenProject } from "./path-common.ts";

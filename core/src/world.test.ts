@@ -20,7 +20,7 @@ it("gives who runs the platform no right on the project of somebody else", () =>
 });
 
 it("lists what a person can change, without what is retired or cannot be read", () => {
-  const retired = { on: "2026-12-01", until: "2026-12-31", by: "sam" };
+  const retired = { since: "2026-12-01", until: "2026-12-31", by: "sam" };
   const names = (all: { name: string }[]) => all.map(({ name }) => name);
   const mine = worldFor("sam", {
     "projects/blog/project.yaml": {
@@ -54,7 +54,7 @@ it("counts what a person spends on what still runs in every project they own", (
     [`${shop}/resources/shop-db.yaml`]: { type: "database", runs: "paid" },
   };
   expect(worldFor("lea", changes).spent("lea")).toBe(12);
-  const retired = { on: "2026-12-01", until: "2026-12-31", by: "lea" };
+  const retired = { since: "2026-12-01", until: "2026-12-31", by: "lea" };
   expect(
     worldFor("lea", { ...changes, [`${shop}/components/orders.yaml`]: { ...paid, retired } }).spent(
       "lea",

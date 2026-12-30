@@ -1,14 +1,9 @@
 import type { Ask } from "./ask.ts";
-import {
-  type Component,
-  type Project,
-  partPath,
-  type ResourceType,
-  resourceTypes,
-} from "./description.ts";
+import { type Component, type Project, type ResourceType, resourceTypes } from "./description.ts";
 import type { Document } from "./documents.ts";
+import { partPath } from "./files.ts";
 import { costsOf } from "./limits.ts";
-import { documentAt, isObstacle, ok, type Path, type Plan, row, write } from "./path.ts";
+import { isObstacle, ok, type Path, type Plan, row, specAt, write } from "./path.ts";
 import {
   askPlace,
   askProject,
@@ -37,7 +32,7 @@ function connected(world: World, components: readonly Component[], resource: str
   return Object.fromEntries(
     components.map(({ path, uses }): [string, Document] => [
       path,
-      { ...documentAt(world, path), uses: [...uses, resource] },
+      { ...specAt(world, path), uses: [...uses, resource] },
     ]),
   );
 }

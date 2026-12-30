@@ -12,7 +12,7 @@ const retiredNow = documents({
     type: "web-app",
     repository: "code.example.com/lea/storefront",
     runs: "cloud",
-    retired: { on: "2026-12-29", until: "2027-01-28", by: "lea" },
+    retired: { since: "2026-12-29", until: "2027-01-28", by: "lea" },
   },
 });
 const merged = { state: "merged", at: now, revision: "r2" } as const;
@@ -157,7 +157,7 @@ describe("who can see a run", () => {
   it("offers an undo only while it is possible, and to who may do it", async () => {
     const file = "projects/shop/components/storefront.yaml";
     const document = { type: "web-app", repository: "a.example/b/c", runs: "cloud" };
-    const retired = { on: "2026-12-01", until: "2026-12-31", by: "lea" };
+    const retired = { since: "2026-12-01", until: "2026-12-31", by: "lea" };
     const undoFor = async (name: string, held: Json, more = {}) => {
       const { adapters: tooled } = tools({
         documents: documents({ [file]: held }),
