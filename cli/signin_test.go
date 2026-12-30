@@ -631,7 +631,14 @@ func TestAnInterruptWaitsUntilTheRenewedSessionIsKept(t *testing.T) {
 	}
 	again := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
 	again.Env = append(os.Environ(), "ATRIUM_TEST_INTERRUPTS=1")
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = reader.Close()
+	again.Stderr = writer
 	out, err := again.Output()
+	_ = writer.Close()
 	var ended *exec.ExitError
 	if !errors.As(err, &ended) || ended.ExitCode() != interrupted {
 		t.Errorf("got %v", err)

@@ -136,6 +136,9 @@ func (a *api) renewAlone(place string) error {
 }
 
 func heldBack(do func() error) error {
+	broken := make(chan os.Signal, 1)
+	signal.Notify(broken, syscall.SIGPIPE)
+	defer signal.Stop(broken)
 	came, done, isInterrupted := make(chan os.Signal, 1), make(chan struct{}), make(chan bool)
 	for _, one := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP} {
 		if !signal.Ignored(one) {
@@ -148,7 +151,7 @@ func heldBack(do func() error) error {
 			_, _ = os.Stderr.WriteString("One moment, your session is changing\n")
 			isInterrupted <- true
 		case <-done:
-			isInterrupted <- false
+			isInterrupted <- len(came) > 0
 		}
 	}()
 	err := do()
@@ -270,21 +273,22 @@ func whyRefused(response *http.Response) error {
 	return errRefused
 }
 
-func (c *cli) signOut() error { return heldBack(c.endSession) }
-
-func (c *cli) endSession() error {
+func (c *cli) signOut() error {
 	place, err := c.place()
 	if err != nil {
 		return err
 	}
-	var kept *session
-	err = c.keychain.alone(func() error {
-		if kept, err = c.readSession(place); err != nil {
+	return c.keychain.alone(func() error {
+		kept, err := c.readSession(place)
+		if err != nil {
 			return err
 		}
-		return c.keychain.remove(place)
+		return heldBack(func() error { return c.endSession(place, kept) })
 	})
-	if err != nil {
+}
+
+func (c *cli) endSession(place string, kept *session) error {
+	if err := c.keychain.remove(place); err != nil {
 		return err
 	}
 	if kept == nil {

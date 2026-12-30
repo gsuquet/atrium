@@ -39,7 +39,8 @@ sign in yet, because nobody could try it.
   own. They get nothing, but the person would work as somebody else. So the CLI says who you are.
 * That person can also send you the address that their own CLI opens. If you confirm it on the same computer, their
   terminal gets your session. So confirm only a sign-in that you started yourself.
-* When the answer to a renewal is lost on the way, the session can be over. You then sign in again.
+* When the answer to a renewal is lost on the way, the session can be over. You then sign in again. What the service gave
+  in that moment, or in a sign-in that you stopped, stays there until it ends by itself. Nobody holds it.
 * The browser has to be on the same computer. A code to type on another device is easier to use, and to steal: then
   somebody on any computer can send you theirs.
 * Managed OAuth is in beta. The tests use an example service, written from what Cloudflare publishes.
