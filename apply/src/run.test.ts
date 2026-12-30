@@ -1460,6 +1460,20 @@ describe("a project with the name of a deleted one", () => {
     expect(cloudflare.startedOf("Atrium: storefront")).toBe(now);
   });
 
+  it("marks the new sign-in of an address like the Worker behind it", async () => {
+    const cloudflare = new ExampleCloudflare({
+      ...running,
+      workers: [{ name: "storefront", project: "shop", started: now }],
+      apps: [],
+    });
+    await applied(cloudflare, {
+      ...withFile(project, { started: "x" }),
+      ...withFile(address, { openTo: "sign-in" }),
+    });
+    expect(cloudflare.whoOpens("shop.example.com")).toEqual(["Atrium: sign-in"]);
+    expect(cloudflare.startedOf("Atrium: shop.example.com")).toBe(now);
+  });
+
   it("names the sign-in of a Worker that was not handed over with it", async () => {
     const { workers = [], databases = [], ...rest } = running;
     const cloudflare = new ExampleCloudflare({
