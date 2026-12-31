@@ -15,7 +15,7 @@ import {
   way,
 } from "./path-common.ts";
 import { closedTo, openWarning } from "./path-endpoint.ts";
-import { costOf, keepsData } from "./places.ts";
+import { costOf, keepsData, lossOf } from "./places.ts";
 import type { Way } from "./ports.ts";
 import { unsettled } from "./what-runs.ts";
 import { agree, euros, lower, monthly, namesIn, peopleOf } from "./words.ts";
@@ -127,6 +127,7 @@ function goesOn(world: World, thing: Thing): Resource[] {
 
 function dataRow(world: World, thing: Thing, parts: readonly Part[], until: string) {
   const kept = parts.filter(isKept);
+  const lost = parts.filter(({ type }) => lossOf(type) !== undefined);
   const before = isPart(thing)
     ? []
     : allParts(world).filter(
@@ -140,7 +141,9 @@ function dataRow(world: World, thing: Thing, parts: readonly Part[], until: stri
       ({ name, retired }) =>
         `${name} is retired already, and kept until ${dayInWords(retired?.until ?? world.today)}`,
     ),
-    ...(parts.some(({ type }) => type === "queue") ? ["What waits in a queue can be lost"] : []),
+    ...(lost.length > 0
+      ? [`What ${namesIn(lost)} ${agree(lost, "holds", "hold")} can be lost`]
+      : []),
   ];
   if (told.length > 0) return row("Its data", told.join(". "));
   return row(

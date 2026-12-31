@@ -16,7 +16,15 @@ import { asGroup, groupIn, isGroupWord, meant, readName } from "./owners.ts";
 import { lower, typeNames } from "./words.ts";
 
 export const componentTypes = ["web-app", "service", "background-job", "scheduled-task"] as const;
-export const resourceTypes = ["database", "file-storage", "queue", "cache"] as const;
+export const resourceTypes = [
+  "database",
+  "file-storage",
+  "queue",
+  "cache",
+  "event-stream",
+  "analytics",
+  "git-storage",
+] as const;
 const privacies = ["home", "private", "public"] as const;
 const audiences = ["projects", "platform", "sign-in", "internet", "nobody"] as const;
 

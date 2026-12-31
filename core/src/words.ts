@@ -10,6 +10,9 @@ export const typeNames: Record<Type, string> = {
   "file-storage": "File storage",
   queue: "Queue",
   cache: "Cache",
+  "event-stream": "Event stream",
+  analytics: "Analytics",
+  "git-storage": "Git storage",
 };
 
 export const typeHints: Record<Type, string> = {
@@ -21,6 +24,9 @@ export const typeHints: Record<Type, string> = {
   "file-storage": "For photos, documents and other files.",
   queue: "For work that can wait.",
   cache: "For answers you want fast. It can be lost.",
+  "event-stream": "For events that several components read, in their order.",
+  analytics: "For events you count and compare later.",
+  "git-storage": "For files that keep their whole history.",
 };
 
 export const privacyNames: Record<Privacy, string> = {
@@ -38,7 +44,8 @@ export const peopleOf = (audience: Audience, owner: string): string =>
     nobody: "nobody",
   })[audience];
 
-export const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+export const lower = (text: string) =>
+  /^Git\b/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1);
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const list = (items: readonly string[]) =>

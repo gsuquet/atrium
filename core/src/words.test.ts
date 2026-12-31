@@ -9,6 +9,7 @@ it("lists things as a person would", () => {
     "a, b and c",
   ]);
   expect(lower("Web app")).toBe("web app");
+  expect(lower("Git storage")).toBe("Git storage");
 });
 
 it.each([

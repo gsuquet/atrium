@@ -168,7 +168,7 @@ export const component: Path = {
           ? [
               row(
                 `With it, ${lower(typeNames[storage.type])}`,
-                `${store}, ${storage.gigabytes} GB. ${backupOf(storage.offer)}`,
+                `${store}, ${storage.gigabytes} GB. ${backupOf(storage.type, storage.offer)}`,
               ),
               ...speaksRows(storage.offer),
             ]

@@ -24,5 +24,5 @@ address under one of another project. An address that was there first may stay, 
 A mistake in one project stops the changes of all of them until it is corrected. The checks of the pull request make
 that rare. A new address may also fail until its component has its first code, if Cloudflare refuses it before.
 
-The program could make databases, buckets, queues and caches. Terraform makes the databases, and learns each of the
-others when the platform first offers one.
+The program could make databases, buckets, queues and caches. Terraform makes these too, and
+analytics. It cannot make an event stream yet, and for Git storage there is nothing to make.

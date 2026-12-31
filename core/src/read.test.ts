@@ -375,6 +375,9 @@ it("tells who runs the platform where everything is kept, also in projects of ot
     },
     { type: "queue", name: "Queue" },
     { type: "cache", name: "Cache" },
+    { type: "event-stream", name: "Event stream" },
+    { type: "analytics", name: "Analytics" },
+    { type: "git-storage", name: "Git storage" },
   ]);
 });
 

@@ -91,6 +91,9 @@ const typeIcons: Record<ComponentSeen["type"] | ResourceSeen["type"], IconName> 
   "file-storage": "hard-drive",
   queue: "list-checks",
   cache: "zap",
+  "event-stream": "activity",
+  analytics: "layers",
+  "git-storage": "folder",
 };
 
 export const iconOfType = (type: keyof typeof typeIcons) => typeIcons[type];

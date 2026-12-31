@@ -38,7 +38,7 @@ export {
   versionOf,
 } from "./path-common.ts";
 export { isReady } from "./path-versions.ts";
-export { keepsData } from "./places.ts";
+export { keepsData, lossOf } from "./places.ts";
 export * from "./ports.ts";
 export { isPath, type PathId, type Preparation, type Shown } from "./prepare.ts";
 export {

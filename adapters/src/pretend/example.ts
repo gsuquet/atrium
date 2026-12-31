@@ -10,6 +10,9 @@ const everythingFor = (component: number, resource: number, database: Document) 
   "file-storage": resource,
   queue: resource,
   cache: resource,
+  "event-stream": resource,
+  analytics: resource,
+  "git-storage": resource,
 });
 
 export const documents: Readonly<Record<string, Document>> = filesOf({

@@ -29,6 +29,8 @@ it("finds a path by its name, by what it gives and by another word", async () =>
   expect(titles(root)).toEqual(["Add a component"]);
   search(root, "undo");
   expect(titles(root)).toEqual(["Go back a version"]);
+  search(root, "analytics");
+  expect(titles(root)).toEqual(["Add a resource"]);
   expect(root.textContent).not.toContain("You need these most");
 });
 
