@@ -167,10 +167,26 @@ export const suffixes: Record<ResourceType, string> = {
   cache: "cache",
 };
 
+const previewsEnd = "-previews";
+
 export function takenName(world: World, name: string): string | undefined {
   const { components, resources, taken } = world.description;
   const thing = components.get(name) ?? resources.get(name);
+  const previewed = name.endsWith(previewsEnd) ? name.slice(0, -previewsEnd.length) : "";
+  if (taken.has(previewed) && !resources.has(previewed)) {
+    return `${name} is the name of the previews of ${previewed}. Choose another name.`;
+  }
   return takenText(name, taken.has(name), thing?.retired && world.mayLook(thing.project));
+}
+
+export function takenComponent(world: World, name: string): string | undefined {
+  const previews = `${name}${previewsEnd}`;
+  return (
+    takenName(world, name) ??
+    (world.description.taken.has(previews)
+      ? `The previews of ${name} need the name ${previews}, which exists already. Choose another name.`
+      : undefined)
+  );
 }
 
 export function takenProject(world: World, name: string): string | undefined {

@@ -9,7 +9,7 @@ changes these files, keeps the fields it does not know, and never writes the set
 offers, and at what price, is one more file, `platform.yaml`. Something retired keeps its file, with a mark that says
 until when its data is kept.
 
-**The shape.** Each file looks like a Kubernetes resource: `apiVersion: atrium.gsuquet.com/v1alpha1`, `kind`,
+**The shape.** Each file looks like a Kubernetes resource: `apiVersion: platform.gsuquet.com/v1alpha1`, `kind`,
 `metadata.name` and `spec`. Atrium installs no custom resource definition, and no cluster reads these files. It refuses
 a version or a kind that it does not know, and a name that is not the one in the path.
 

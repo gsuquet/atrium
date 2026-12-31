@@ -723,7 +723,7 @@ describe("A press", () => {
 describe("The versions", () => {
   const { adapters } = createPretend();
   const files = {
-    "projects/shop/components/site.yaml": `apiVersion: atrium.gsuquet.com/v1alpha1
+    "projects/shop/components/site.yaml": `apiVersion: platform.gsuquet.com/v1alpha1
 kind: Component
 metadata: { name: site }
 spec: { type: web-app, repository: code.example.com/lea/storefront, runs: cloud }
@@ -876,7 +876,7 @@ spec: { type: web-app, repository: code.example.com/lea/storefront, runs: cloud 
 describe("A change of versions", () => {
   const one = "code.example.com/lea/one";
   const two = "code.example.com/lea/two";
-  const component = (name: string) => `apiVersion: atrium.gsuquet.com/v1alpha1
+  const component = (name: string) => `apiVersion: platform.gsuquet.com/v1alpha1
 kind: Component
 metadata: { name: ${name} }
 spec: { type: web-app, repository: code.example.com/lea/${name}, runs: cloud }

@@ -167,7 +167,6 @@ Get started with Atrium by running it on your computer.
 ```text
 core/          every rule, in TypeScript that imports nothing, and the ports it needs
 adapters/      one folder for each tool behind a port, and the contract tests they all pass
-apply/         the program that makes what the projects ask for on Cloudflare, run by GitHub Actions and never by the API
 api/           the API in Hono, with one entry for the Worker and one for the container
 website/       the website in Solid, served as static files
 cli/           the CLI in Go
@@ -205,8 +204,6 @@ docs/          how-to guides, explanations, and one page for each big decision
   GitHub App.
 * [How to put a component live](docs/how-to/how-to-put-a-component-live.md): the small file, the rules and the check of
   its repository.
-* [How to apply the projects to Cloudflare](docs/how-to/how-to-apply-the-projects-to-cloudflare.md): what the files
-  in Git make there, and how to look at it first.
 * [About the architecture](docs/explanation/about-architecture.md): the core, its ports, and the words Atrium uses.
 * [About the checks](docs/explanation/about-checks.md): what every change must pass.
 * [Decisions](docs/decisions/): one short page for each big choice.

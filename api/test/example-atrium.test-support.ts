@@ -11,7 +11,7 @@ export const people = { [key]: { login: "sam", rights: "merge" } } as const;
 export const repository = "example/projects";
 export const answers = { name: "garden", audience: "me", need: "nothing", home: "no" };
 export const file = (kind: string, name: string, spec: string) =>
-  `apiVersion: atrium.gsuquet.com/v1alpha1
+  `apiVersion: ${kind === "Repository" ? "atrium" : "platform"}.gsuquet.com/v1alpha1
 kind: ${kind}
 metadata:
   name: ${name}

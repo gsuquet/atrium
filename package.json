@@ -17,12 +17,14 @@
     "wrangler": "4.177.0"
   },
   "name": "atrium",
+  "overrides": {
+    "ws": "8.23.4"
+  },
   "private": true,
   "type": "module",
   "workspaces": [
     "core",
     "adapters",
-    "apply",
     "api",
     "website"
   ]

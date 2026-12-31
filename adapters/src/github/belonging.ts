@@ -1,10 +1,11 @@
-import { apiVersion, type Json, specIn } from "@atrium/core";
+import { type Json, specIn } from "@atrium/core";
 import { CORE_SCHEMA, load } from "js-yaml";
 import type { Blob } from "./files.ts";
 
 export type Belonging = Partial<Blob>;
 
 export const file = ".github/atrium.yaml";
+const apiVersion = "atrium.gsuquet.com/v1alpha1";
 
 interface Named {
   apiVersion?: unknown;
