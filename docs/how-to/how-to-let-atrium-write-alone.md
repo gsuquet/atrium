@@ -52,13 +52,13 @@ so check that one yourself.
 
 ## Let people sign in
 
-The Terraform of `gitops-tenants` already put a sign-in in front of Atrium.
+OpenTofu in `gitops-tenants` already put a sign-in in front of Atrium.
 
 1. Choose who may come in with `openTo`, in `projects/developer-platform/endpoints/atrium.gsuquet.com.yaml` of
    `gitops-tenants`: `platform` lets in the owner of the platform, and `sign-in` the household too. Never choose
    `internet`. The people behind each group are in `access_groups` of `accounts/cloudflare` in `infra`, outside Git: add
    somebody there, and apply it. Ask for a second factor in the sign-in service itself.
-2. Copy the **Application Audience (AUD) tag** of the sign-in of this address: the summary of the Terraform run shows it.
+2. Copy the **Application Audience (AUD) tag** of the sign-in of this address: the summary of its run shows it.
    The team domain is `https://<your team>.cloudflareaccess.com`.
 
 The deployment cannot sign in, so it does not see a wrong team domain or AUD tag, nor a wrong key of the App. **Try it** below
@@ -70,7 +70,7 @@ They never get more.
 
 ## Find the two databases
 
-The Terraform of `gitops-tenants` made the databases `atrium-passkeys` and `atrium-index`. The summary of its run shows
+OpenTofu in `gitops-tenants` made the databases `atrium-passkeys` and `atrium-index`. The summary of its run shows
 the ID of each. Atrium makes the tables itself.
 
 The index is a copy of what is in Git, so you never need a backup of it. It is a database of its own because you can
@@ -139,8 +139,8 @@ To put the versions of a component live as well, go on with
 
 This is a choice: without it, everything works in a browser, and `atrium` in a terminal cannot sign in. Cloudflare
 calls it Managed OAuth, and it is in beta. No terminal has signed in to a real Atrium yet, so try it before you count
-on it. Terraform makes this sign-in, and leaves the settings below as you set them. If the address ever leads
-to another component, Terraform makes a new sign-in, and you set them again.
+on it. OpenTofu makes this sign-in, and leaves the settings below as you set them. If the address ever leads
+to another component, OpenTofu makes a new sign-in, and you set them again.
 
 1. Ask everybody who signs in to add a passkey first, under **You**. Until then, whoever has their session, from a
    browser or a terminal, can add their own.
@@ -166,7 +166,7 @@ one.
 
 * **Somebody took over Atrium, or its private key.** [Suspend the App](https://github.com/settings/installations) on GitHub: this
   stops it at once. Then generate another private key, delete the old one, and undo the changes in Git.
-* **Every new version is taken back.** The service token of the deployment may have ended: make a new one with the Terraform of `infra`, and put it in the secrets of `production`.
+* **Every new version is taken back.** The service token of the deployment may have ended: make a new one with OpenTofu in `infra`, and put it in the secrets of `production`.
 * **Atrium says "Sign in first" to everybody.** The team domain or the AUD tag is wrong.
 * **Atrium cannot save.** The log of the Worker says why. If it says that the repository must merge by itself, a rule is
   missing.

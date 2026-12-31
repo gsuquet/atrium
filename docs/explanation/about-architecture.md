@@ -62,7 +62,7 @@ its commit on `main` in Workers Builds, or else the version of the Worker that h
 `wrangler deploy --tag` writes. The Worker has the name of the component. When nothing says anything about one of the
 components of a change, and none failed, Atrium says that it has no report, never that it works.
 
-What the files ask for is made without Atrium, by the Terraform of
+What the files ask for is made without Atrium, by OpenTofu in
 [`gitops-tenants`](https://github.com/gsuquet/gitops-tenants): Workers, databases, addresses and sign-ins. That
 repository holds the key that changes Cloudflare, and its job makes changes only while the variable
 `CLOUDFLARE_CHANGES` is `true`.
